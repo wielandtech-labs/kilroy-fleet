@@ -1,0 +1,23 @@
+# Kilroy Fleet
+
+Self-hosted, open source vehicle inspections with proof that the driver visited each zone.
+
+This repository holds the plan; there is no code yet.
+
+| File | Purpose |
+| --- | --- |
+| [docs/SPEC.md](docs/SPEC.md) | What the product does, and why |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Milestones, issues and what each one needs first |
+| [docs/CONTRACTS.md](docs/CONTRACTS.md) | Shared names, verdict rules and status changes |
+| [AGENTS.md](AGENTS.md) | Instructions for coding agents |
+| [issues/](issues/) | One file per GitHub issue |
+
+## Issues
+
+The [GitHub issues](../../issues) were created from the files in `issues/` by `scripts/create_issues.py`. GitHub is now the source of truth; the files record the original plan.
+
+Start with "Repository scaffold, licenses and CI". The field test of NFC tags on a real truck can run at the same time and needs a person.
+
+## License
+
+Planned: AGPL-3.0 for the server and dashboard, and Apache-2.0 for the driver app.

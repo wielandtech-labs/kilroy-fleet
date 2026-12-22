@@ -1,0 +1,117 @@
+# Shared contracts
+
+Names and rules that more than one issue depends on. If an issue and this file disagree, this file wins. Change it only in a pull request that says why.
+
+## Conventions
+
+- IDs are UUIDv7. The driver app creates IDs for walkarounds, inspections, scans, answers, defects, photos and signatures. The server creates all others.
+- Times are RFC 3339 in UTC. A calendar day is a `YYYY-MM-DD` string in the site's time zone.
+- Every table except `orgs` has `org_id`. Every query filters on it.
+- Errors are `application/problem+json` with a stable `code` field.
+- Lists use cursor paging: `?limit=50&cursor=...`, returning `next_cursor`.
+- API paths start with `/api/v1`.
+
+## Enums
+
+| Name | Values |
+| --- | --- |
+| `role` | `admin`, `manager`, `mechanic`, `driver` |
+| `permission` (extra) | `certify_repairs` |
+| `inspection_type` | `pre_trip`, `post_trip`, `pre_shift` |
+| `rule_set` | `fmcsa_396`, `none` (M6 adds sets for off-road equipment) |
+| `meter_unit` | `mi`, `km`, `h` |
+| `answer_result` | `ok`, `defect`, `not_applicable` |
+| `defect_severity` | `safety`, `minor` |
+| `defect_status` | `open`, `in_progress`, `waiting_parts`, `resolved`, `closed` |
+| `certification_kind` | `repaired`, `repair_unnecessary` |
+| `scan_method` | `nfc_secure`, `nfc_plain`, `qr`, `none` |
+| `scan_verdict` | `pending`, `strong`, `basic`, `unverified`, `rejected` |
+| `expected_status` | `due`, `done`, `late`, `missed`, `excused` |
+| `vehicle_status` | `ok`, `open_defects`, `do_not_operate` |
+| `tag_status` | `unassigned`, `active`, `damaged`, `retired` |
+
+## Tag address
+
+`{public_url}/t/{public_id}` with these query values on secure tags:
+
+| Key | Meaning |
+| --- | --- |
+| `u` | Tag UID, 14 hex characters |
+| `n` | Read counter, 6 hex characters, most significant byte first |
+| `c` | Signed code (SDMMAC), 16 hex characters |
+
+- `public_id` is 128 random bits in lower-case base32 without padding.
+- The QR code holds the address without query values.
+- The app ignores the host. It sends the full raw string to its own server.
+- Opening the address in a browser shows a help page and records nothing.
+
+## Secure tag verification (NTAG 424 DNA)
+
+Plain UID and counter mirroring, with the MAC input offset equal to the MAC offset, so the MAC covers an empty message.
+
+1. Derive the tag's file-read key: HKDF-SHA256, input = 32-byte master key, salt = `org_id` bytes, info = `"kilroy/tag/v1" || UID || key number`, output 16 bytes.
+2. `SV2 = 3C C3 00 01 00 80 || UID (7 bytes) || counter (3 bytes, least significant byte first)`
+3. `session key = AES-CMAC(file-read key, SV2)`
+4. `full = AES-CMAC(session key, empty message)`
+5. `code` = the bytes of `full` at zero-based positions 1, 3, 5, 7, 9, 11, 13, 15.
+6. Compare in constant time.
+
+Known answer, using an all-zero file-read key (skip step 1):
+
+| UID | Counter, LSB first | `n` | Expected `c` |
+| --- | --- | --- | --- |
+| `04DE5F1EACC040` | `3D0000` | `00003D` | `94EED9EE65337086` |
+
+Reference: NXP application note AN12196.
+
+## Verdict rules
+
+Apply in order. The first match sets the verdict. Store every reason that applies.
+
+| # | Condition | Verdict | Reason code |
+| --- | --- | --- | --- |
+| 1 | `method = none` | `unverified` | the driver's reason: `tag_missing`, `tag_unreadable`, `phone_no_nfc`, `other` |
+| 2 | Tag unknown, or belongs to another org | `rejected` | `unknown_tag` |
+| 3 | Tag was assigned to another vehicle or zone at the scan time | `rejected` | `wrong_zone` |
+| 4 | Tag was retired at the scan time | `rejected` | `retired_tag` |
+| 5 | Secure method, code invalid | `rejected` | `bad_code` |
+| 6 | Secure method, (tag, counter) already used by a different scan ID | `rejected` | `replay` |
+| 7 | Secure method, code valid | `strong` | none |
+| 8 | Plain NFC or QR | `basic` | none |
+
+Flags are added without changing the verdict:
+
+- `counter_order`: for one tag, counter order disagrees with the order of corrected scan times. This is a review hint, because offline phones can sync out of order.
+- `clock_skew`: the phone clock was off by more than 5 minutes at sync.
+- `secure_tag_basic_scan`: a secure tag was scanned by QR or read without a code.
+
+Counter gaps are normal and never flagged. Until M2, `nfc_secure` is not accepted by the API.
+
+Corrected scan time = phone time + (server time at sync - phone time at sync).
+
+An inspection's verification level is the weakest verdict among its required zones, in this order: `rejected`, `unverified`, `basic`, `strong`. While any scan is `pending`, the level is `pending`.
+
+## Defect status changes
+
+| From | To | Who |
+| --- | --- | --- |
+| `open` | `in_progress` | mechanic, manager, admin |
+| `in_progress` | `waiting_parts`, `open` | mechanic, manager, admin |
+| `waiting_parts` | `in_progress` | mechanic, manager, admin |
+| `open`, `in_progress`, `waiting_parts` | `resolved` | anyone with `certify_repairs`, with a signed certification |
+| `resolved` | `closed` | system, when the next driver signs the review |
+| `resolved`, `closed` | `open` | mechanic, manager, admin, with a reason |
+
+`vehicle_status` is always calculated: `do_not_operate` if a `safety` defect is `open`, `in_progress` or `waiting_parts`, or if a manager placed a hold; else `open_defects` if any defect is in one of those statuses; else `ok`.
+
+## Signatures
+
+Store signer, UTC time, the exact statement shown, and the SHA-256 of the signed record serialized with RFC 8785 (JSON Canonicalization Scheme).
+
+## Design limits
+
+These are project decisions, listed in `docs/SPEC.md`. Do not build any of them, even as a helpful extra:
+
+1. A picture or map of the vehicle that updates during an inspection.
+2. A minimum time per zone, a duration limit shown to a driver, or an alert based on duration.
+3. A report of time spent per zone or time between zones.

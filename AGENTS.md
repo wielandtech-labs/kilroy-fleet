@@ -1,0 +1,52 @@
+# Instructions for coding agents
+
+This project is Kilroy Fleet, or Kilroy for short. The server command is `kilroy`. In the docs and code, a "walkaround" is one trip around a vehicle and its trailers, not the product.
+
+Read these before starting any issue:
+
+1. `docs/SPEC.md`: what the product does. Issues cite its requirement IDs, such as INS-4.
+2. `docs/CONTRACTS.md`: shared names, enums, verdict rules and status changes. It wins over an issue.
+
+## Layout
+
+| Path | Contents | License |
+| --- | --- | --- |
+| `api/` | `openapi.yaml`, with one file per area in `api/paths/` and `api/schemas/` | AGPL-3.0 |
+| `server/` | Go module: `cmd/kilroy`, `cmd/tagctl`, `internal/<area>`, `migrations/`, `queries/` | AGPL-3.0 |
+| `web/` | React, TypeScript, Vite | AGPL-3.0 |
+| `mobile/` | Expo app, including its own generated API client | Apache-2.0 |
+| `deploy/` | Compose files and backup scripts | AGPL-3.0 |
+
+Never copy code from `server/` or `web/` into `mobile/`: the licenses differ.
+
+## Commands
+
+Issue 01 creates these. All work from the repo root.
+
+| Command | Does |
+| --- | --- |
+| `make generate` | Rebuilds sqlc, Go and TypeScript API code |
+| `make check` | Generated-code check, lint, types and unit tests for everything |
+| `make test-integration` | Server tests against a real Postgres in a container |
+| `make dev` | Runs Postgres, server and dashboard locally with sample data |
+
+## Working rules
+
+- One issue per pull request. Stay inside its scope; open a new issue for anything else.
+- Change the API file first, then run `make generate`. Never edit generated files.
+- Migrations only go forward. Never edit one that is on `main`.
+- Every endpoint needs a test that another org gets 404 and a test that a role without access gets 403.
+- Write an audit entry for every administrative or compliance action.
+- Submitted inspections, certifications and signatures are never updated or deleted by application code, apart from the retention job.
+- Never log passwords, tokens, PINs, tag keys or signature images.
+- Do not use the phrase "Kilroy was here" in the product, artwork or docs.
+- The app and dashboard never state that a vehicle is safe or compliant.
+- Do not cross the design limits at the end of `docs/CONTRACTS.md`.
+- If the spec is unclear, choose the simpler option that keeps the record accurate, and say so in the pull request.
+- Issues labeled `needs-human` are not for agents.
+
+## Done means
+
+- Every acceptance box in the issue is met and shown by a test, or by a screenshot for visual work.
+- `make check` passes, along with `make test-integration` for server changes.
+- User-facing text is plain English and lives in the translation file.
