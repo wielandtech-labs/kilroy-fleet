@@ -19,7 +19,7 @@ Open a pull request against `main`, with one issue per pull request. By opening 
 
 | Path | License | Header |
 | --- | --- | --- |
-| `mobile/` | [Apache-2.0](mobile/LICENSE) | `SPDX-License-Identifier: Apache-2.0` |
+| `mobile/`, except `mobile/api/client.gen.ts` | [Apache-2.0](mobile/LICENSE) | `SPDX-License-Identifier: Apache-2.0` |
 | Everything else | [AGPL-3.0 or later](LICENSE) | `SPDX-License-Identifier: AGPL-3.0-or-later` |
 
 Put the header in a comment within the first five lines of every source file. Never copy code from `server/` or `web/` into `mobile/`.

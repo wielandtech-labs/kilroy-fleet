@@ -14,7 +14,7 @@ Read these before starting any issue:
 | `api/` | `openapi.yaml`, with one file per area in `api/paths/` and `api/schemas/` | AGPL-3.0 |
 | `server/` | Go module: `cmd/kilroy`, `cmd/tagctl`, `internal/<area>`, `migrations/`, `queries/` | AGPL-3.0 |
 | `web/` | React, TypeScript, Vite | AGPL-3.0 |
-| `mobile/` | Expo app, including its own generated API client | Apache-2.0 |
+| `mobile/` | Expo app, including its own generated API client | Apache-2.0; the generated client is AGPL-3.0 |
 | `deploy/` | Compose files and backup scripts | AGPL-3.0 |
 
 Never copy code from `server/` or `web/` into `mobile/`: the licenses differ.

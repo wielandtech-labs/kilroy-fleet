@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Command licensecheck reports source files whose SPDX license header is
-// missing or wrong. Files in mobile/ are Apache-2.0; all others are AGPL-3.0.
+// missing or wrong. Files in mobile/ are Apache-2.0, apart from its generated API
+// client; all others are AGPL-3.0.
 package main
 
 import (
@@ -19,7 +20,8 @@ import (
 const (
 	defaultLicense = "AGPL-3.0-or-later"
 	mobileLicense  = "Apache-2.0"
-	headerLines    = 5 // room for a shebang, doctype or build tag above the header
+	mobileClient   = "mobile/api/client.gen.ts" // built from the AGPL files in api/
+	headerLines    = 5                          // room for a shebang, doctype or build tag above the header
 )
 
 var (
@@ -84,7 +86,7 @@ func needsHeader(name string) bool {
 // checkFile returns what is wrong with a file's header, or "" if it is right.
 func checkFile(name string, content []byte) string {
 	want := defaultLicense
-	if strings.HasPrefix(name, "mobile/") {
+	if strings.HasPrefix(name, "mobile/") && name != mobileClient {
 		want = mobileLicense
 	}
 	lines := bytes.SplitN(content, []byte("\n"), headerLines+1)

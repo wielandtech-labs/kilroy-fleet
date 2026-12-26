@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# These match the Enums table in docs/CONTRACTS.md, which a test checks.
+
+Role:
+  type: string
+  enum: [admin, manager, mechanic, driver]
+
+Permission:
+  type: string
+  enum: [certify_repairs]
+
+InspectionType:
+  type: string
+  enum: [pre_trip, post_trip, pre_shift]
+
+RuleSet:
+  type: string
+  enum: [fmcsa_396, none]
+
+MeterUnit:
+  type: string
+  enum: [mi, km, h]
+
+AnswerResult:
+  type: string
+  enum: [ok, defect, not_applicable]
+
+DefectSeverity:
+  type: string
+  enum: [safety, minor]
+
+DefectStatus:
+  type: string
+  enum: [open, in_progress, waiting_parts, resolved, closed]
+
+CertificationKind:
+  type: string
+  enum: [repaired, repair_unnecessary]
+
+ScanMethod:
+  type: string
+  enum: [nfc_secure, nfc_plain, qr, none]
+
+ScanVerdict:
+  type: string
+  enum: [pending, strong, basic, unverified, rejected]
+
+ExpectedStatus:
+  type: string
+  enum: [due, done, late, missed, excused]
+
+VehicleStatus:
+  type: string
+  enum: [ok, open_defects, do_not_operate]
+
+TagStatus:
+  type: string
+  enum: [unassigned, active, damaged, retired]

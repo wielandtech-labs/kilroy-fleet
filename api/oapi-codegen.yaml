@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+package: api
+output: ../server/internal/api/api.gen.go
+generate:
+  models: true
+  chi-server: true
+  strict-server: true
+output-options:
+  # Keep shared schemas that no operation uses yet.
+  skip-prune: true
+compatibility:
+  # Enum values such as `ok` and `open` repeat, so their Go names need a prefix.
+  always-prefix-enum-values: true

@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+Meta:
+  type: object
+  required: [server_version, organization_name, minimum_app_version]
+  properties:
+    server_version:
+      type: string
+      example: 1.4.0
+    organization_name:
+      type: string
+      example: Example Freight
+    minimum_app_version:
+      type: string
+      description: The oldest driver app version that this server accepts.
+      example: 1.2.0

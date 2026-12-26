@@ -18,6 +18,8 @@ func TestCheckFile(t *testing.T) {
 	}{
 		{"server AGPL", "server/a.go", "// " + spdx + "AGPL-3.0-or-later\n", true},
 		{"mobile Apache", "mobile/a.ts", "// " + spdx + "Apache-2.0\n", true},
+		{"mobile client AGPL", "mobile/api/client.gen.ts", "// " + spdx + "AGPL-3.0-or-later\n", true},
+		{"mobile client Apache", "mobile/api/client.gen.ts", "// " + spdx + "Apache-2.0\n", false},
 		{"below shebang", "scripts/a.sh", "#!/bin/sh\n# " + spdx + "AGPL-3.0-or-later\n", true},
 		{"block comment", "web/a.css", "/* " + spdx + "AGPL-3.0-or-later */\n", true},
 		{"HTML comment", "web/a.html", "<!doctype html>\n<!-- " + spdx + "AGPL-3.0-or-later -->\n", true},

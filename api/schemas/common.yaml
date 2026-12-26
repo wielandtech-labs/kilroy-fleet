@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+Id:
+  type: string
+  format: uuid
+  description: A UUIDv7.
+  example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+
+NextCursor:
+  type: string
+  nullable: true
+  description: Send this as `cursor` to get the next page. Null on the last page.
+
+Problem:
+  description: An error, as RFC 9457 problem details.
+  type: object
+  required: [title, status, code]
+  properties:
+    type:
+      type: string
+      format: uri-reference
+      default: about:blank
+    title:
+      type: string
+      description: A short summary, the same for every error with this `code`.
+    status:
+      type: integer
+      description: The HTTP status code.
+    detail:
+      type: string
+      description: What went wrong with this request.
+    code:
+      type: string
+      description: A stable name for the error. Clients decide what to do from this, never from the text.
+      pattern: ^[a-z][a-z0-9_]*$
+      example: not_found
