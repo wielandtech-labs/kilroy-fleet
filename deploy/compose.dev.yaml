@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Local development only: the password is public.
+name: kilroy-dev
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: kilroy
+      POSTGRES_PASSWORD: kilroy
+      POSTGRES_DB: kilroy
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "--username=kilroy", "--host=127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+volumes:
+  postgres:

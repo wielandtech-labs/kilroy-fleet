@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+version: "2"
+run:
+  build-tags: [integration]
+linters:
+  enable: [bodyclose, errorlint, gosec, misspell, noctx, unconvert]
+  exclusions:
+    rules:
+      # Tests and developer tools run commands and read files they are given.
+      - path: (_test\.go$|^tools/)
+        linters: [gosec]
+formatters:
+  enable: [gofmt, goimports]
+  settings:
+    goimports:
+      local-prefixes: [github.com/wielandtech-labs/kilroy-fleet]

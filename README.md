@@ -2,7 +2,7 @@
 
 Self-hosted, open source vehicle inspections with proof that the driver visited each zone.
 
-This repository holds the plan; there is no code yet.
+The project is at an early stage: this repository holds the plan and an empty server, dashboard and driver app.
 
 | File | Purpose |
 | --- | --- |
@@ -10,6 +10,8 @@ This repository holds the plan; there is no code yet.
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Milestones, issues and what each one needs first |
 | [docs/CONTRACTS.md](docs/CONTRACTS.md) | Shared names, verdict rules and status changes |
 | [AGENTS.md](AGENTS.md) | Instructions for coding agents |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to build, test and submit a change |
+| [SECURITY.md](SECURITY.md) | How to report a security problem |
 | [issues/](issues/) | One file per GitHub issue |
 
 ## Issues
@@ -20,4 +22,4 @@ Start with "Repository scaffold, licenses and CI". The field test of NFC tags on
 
 ## License
 
-Planned: AGPL-3.0 for the server and dashboard, and Apache-2.0 for the driver app.
+[AGPL-3.0](LICENSE), except for the driver app in `mobile/`, which is [Apache-2.0](mobile/LICENSE).

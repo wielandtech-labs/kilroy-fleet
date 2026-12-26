@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Create the GitHub labels, milestones and issues from issues/*.md.
 
 Needs Python 3.9+ and the GitHub CLI, signed in with `gh auth login`.
