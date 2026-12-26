@@ -350,7 +350,9 @@ type Meta struct {
 	// Example: 1.2.0
 	MinimumAppVersion string `json:"minimum_app_version"`
 
-	// OrganizationName Example: Example Freight
+	// OrganizationName Empty until the server has an organization.
+	//
+	// Example: Example Freight
 	OrganizationName string `json:"organization_name"`
 
 	// ServerVersion Example: 1.4.0

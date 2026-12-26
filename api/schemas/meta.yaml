@@ -8,6 +8,7 @@ Meta:
       example: 1.4.0
     organization_name:
       type: string
+      description: Empty until the server has an organization.
       example: Example Freight
     minimum_app_version:
       type: string

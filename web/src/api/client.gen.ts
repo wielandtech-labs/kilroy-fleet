@@ -65,6 +65,7 @@ export const InspectionType = {
 export interface Meta {
   /** The oldest driver app version that this server accepts. */
   minimum_app_version: string;
+  /** Empty until the server has an organization. */
   organization_name: string;
   server_version: string;
 }

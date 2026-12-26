@@ -18,6 +18,8 @@ trap 'exit 0' INT TERM
 
 docker compose -f deploy/compose.dev.yaml up --detach --wait
 
+export KILROY_DATABASE_URL='postgres://kilroy:kilroy@127.0.0.1:5433/kilroy?sslmode=disable'
+server/bin/kilroy migrate
 server/bin/kilroy serve &
 server=$!
 (cd web && exec node_modules/.bin/vite) &

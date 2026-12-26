@@ -3,9 +3,19 @@ version: "2"
 run:
   build-tags: [integration]
 linters:
-  enable: [bodyclose, errorlint, gosec, misspell, noctx, unconvert]
+  enable: [bodyclose, errorlint, forbidigo, gosec, misspell, noctx, unconvert]
+  settings:
+    forbidigo:
+      # Matches by type, so that renaming the import does not get around the rule.
+      analyze-types: true
+      forbid:
+        - pattern: ^time\.(Now|Since|Until)$
+          pkg: ^time$
+          msg: use the clock package, so that tests can control time
   exclusions:
     rules:
+      - path: ^internal/clock/
+        linters: [forbidigo]
       # Tests and developer tools run commands and read files they are given.
       - path: (_test\.go$|^tools/)
         linters: [gosec]
