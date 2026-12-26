@@ -3,18 +3,29 @@
 # Everything here needs only Go, Node and Docker. Tools run at pinned versions.
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 SQLC := go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.32.0
+OAPI_CODEGEN := go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
 
 # Without cgo, no C compiler is needed.
 export CGO_ENABLED := 0
 
+API_DEPS := api/node_modules/.package-lock.json
 WEB_DEPS := web/node_modules/.package-lock.json
 MOBILE_DEPS := mobile/node_modules/.package-lock.json
 
-.PHONY: generate check check-generated check-licenses check-server check-web check-mobile test-integration dev
+.PHONY: generate generate-db generate-api check check-generated check-licenses check-server check-web check-mobile test-integration dev
 
-generate:
+generate: generate-db generate-api
+
+generate-db:
 	rm -f server/internal/db/*.gen.go server/internal/db/db.go server/internal/db/models.go
 	cd server && $(SQLC) generate
+
+# The first step also rejects an API definition that breaks the project's rules.
+generate-api: $(API_DEPS)
+	cd server && go run ./tools/openapi ../api/openapi.yaml ../api/dist/openapi.json
+	rm -f server/internal/api/*.gen.go web/src/api/*.gen.ts mobile/api/*.gen.ts
+	cd api && $(OAPI_CODEGEN) -config oapi-codegen.yaml dist/openapi.json
+	cd api && npm run generate
 
 # Generation runs first because it can rewrite files that the other checks read.
 check:
@@ -27,10 +38,11 @@ check-generated:
 check-licenses:
 	cd server && go run ./tools/licensecheck ..
 
+# Some tests read api/ and docs/, and Go's test cache ignores files outside server/.
 check-server:
 	cd server && go mod tidy -diff
 	cd server && $(GOLANGCI_LINT) run ./...
-	cd server && go test ./...
+	cd server && go test -count=1 ./...
 
 check-web: $(WEB_DEPS)
 	cd web && npm run lint && npm run build && npm test

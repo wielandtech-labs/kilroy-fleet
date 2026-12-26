@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+openapi: 3.0.3
+info:
+  title: Kilroy Fleet API
+  version: "1"
+servers:
+  - url: /
+
+# One line per path. Each operation declares its own `security`; there is no default.
+paths:
+  /api/v1/meta:
+    $ref: paths/meta.yaml
+
+components:
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      description: The most items to return.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+    Cursor:
+      name: cursor
+      in: query
+      description: The `next_cursor` of the previous page. Leave it out for the first page.
+      schema:
+        type: string
+
+  responses:
+    Error:
+      description: The request failed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: schemas/common.yaml#/Problem
+
+  # Shared schemas, listed so that generated code has them before an operation
+  # uses them. A schema that only one area uses does not belong here.
+  schemas:
+    Id:
+      $ref: schemas/common.yaml#/Id
+    NextCursor:
+      $ref: schemas/common.yaml#/NextCursor
+    Problem:
+      $ref: schemas/common.yaml#/Problem
+    AnswerResult:
+      $ref: schemas/enums.yaml#/AnswerResult
+    CertificationKind:
+      $ref: schemas/enums.yaml#/CertificationKind
+    DefectSeverity:
+      $ref: schemas/enums.yaml#/DefectSeverity
+    DefectStatus:
+      $ref: schemas/enums.yaml#/DefectStatus
+    ExpectedStatus:
+      $ref: schemas/enums.yaml#/ExpectedStatus
+    InspectionType:
+      $ref: schemas/enums.yaml#/InspectionType
+    MeterUnit:
+      $ref: schemas/enums.yaml#/MeterUnit
+    Permission:
+      $ref: schemas/enums.yaml#/Permission
+    Role:
+      $ref: schemas/enums.yaml#/Role
+    RuleSet:
+      $ref: schemas/enums.yaml#/RuleSet
+    ScanMethod:
+      $ref: schemas/enums.yaml#/ScanMethod
+    ScanVerdict:
+      $ref: schemas/enums.yaml#/ScanVerdict
+    TagStatus:
+      $ref: schemas/enums.yaml#/TagStatus
+    VehicleStatus:
+      $ref: schemas/enums.yaml#/VehicleStatus

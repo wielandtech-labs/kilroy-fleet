@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+get:
+  operationId: getMeta
+  summary: Describe this server
+  description: Public, because the driver app reads it before sign-in.
+  security: []
+  responses:
+    "200":
+      description: The server's details.
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/meta.yaml#/Meta
+    default:
+      $ref: ../openapi.yaml#/components/responses/Error

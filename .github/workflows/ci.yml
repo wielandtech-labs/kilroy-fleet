@@ -33,6 +33,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: |
+            api/package-lock.json
             web/package-lock.json
             mobile/package-lock.json
       - run: make check
