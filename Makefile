@@ -42,6 +42,8 @@ check-licenses:
 check-server:
 	cd server && go mod tidy -diff
 	cd server && $(GOLANGCI_LINT) run ./...
+	@echo "Checking that the linter rejects time.Now"
+	@cd server && $(GOLANGCI_LINT) run ./testdata/clocklint 2>&1 | grep -q "use the clock package"
 	cd server && go test -count=1 ./...
 
 check-web: $(WEB_DEPS)

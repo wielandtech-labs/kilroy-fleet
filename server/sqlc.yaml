@@ -10,3 +10,5 @@ sql:
         out: internal/db
         sql_package: pgx/v5
         output_files_suffix: .gen
+        # Leaves out the tables that only River uses.
+        omit_unused_structs: true

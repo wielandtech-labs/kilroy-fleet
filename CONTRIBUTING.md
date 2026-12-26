@@ -11,6 +11,12 @@ You need Go, Node, Docker, Git and `make`. The Makefile fetches every other tool
 
 [AGENTS.md](AGENTS.md) has the working rules. They apply to people as well as coding agents.
 
+## Server code
+
+- Add a migration as `server/migrations/NNNNN_name.sql`, starting with `-- +goose Up`. Migrations only go forward, so leave out `Down`.
+- In an integration test, `testdb.New(t)` returns a migrated database that only that test uses.
+- Take the time from a `clock.Clock`. The linter rejects `time.Now` outside `server/internal/clock`.
+
 ## Submit a change
 
 Open a pull request against `main`, with one issue per pull request. By opening it, you agree that your change is licensed under the license that covers each file, as listed below.

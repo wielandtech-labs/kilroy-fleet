@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Package server is the HTTP server: routes, middleware, health checks and shutdown.
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/clock"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/jobs"
+)
+
+// shutdownTimeout is how long open requests get to finish. Docker kills a container 10
+// seconds after asking it to stop.
+const shutdownTimeout = 8 * time.Second
+
+// Server holds what the handlers need.
+type Server struct {
+	Pool    *pgxpool.Pool
+	Jobs    *jobs.Client
+	Logger  *slog.Logger
+	Clock   clock.Clock
+	Version string
+}
+
+var _ api.StrictServerInterface = (*Server)(nil)
+
+// Handler returns every route the server answers.
+func (s *Server) Handler() http.Handler {
+	r := chi.NewRouter()
+	r.Use(s.logRequests, s.recoverPanics)
+	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
+		writeProblem(w, http.StatusNotFound, "not_found", "Not found", "")
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, req *http.Request) {
+		for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
+			if r.Match(chi.NewRouteContext(), method, req.URL.Path) {
+				w.Header().Add("Allow", method)
+			}
+		}
+		writeProblem(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed", "")
+	})
+
+	r.Get("/", func(w http.ResponseWriter, _ *http.Request) { writeText(w, "Kilroy Fleet") })
+	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { writeText(w, "ok") })
+	r.Get("/readyz", s.readyz)
+
+	strict := api.NewStrictHandlerWithOptions(s, nil, api.StrictHTTPServerOptions{
+		RequestErrorHandlerFunc:  badRequest,
+		ResponseErrorHandlerFunc: s.internalError,
+	})
+	return api.HandlerWithOptions(strict, api.ChiServerOptions{BaseRouter: r, ErrorHandlerFunc: badRequest})
+}
+
+// Run answers requests on listener and works background jobs until ctx is done, then
+// lets both finish what they started.
+func (s *Server) Run(ctx context.Context, listener net.Listener) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	srv := &http.Server{
+		Handler:           s.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		ErrorLog:          slog.NewLogLogger(s.Logger.Handler(), slog.LevelWarn),
+	}
+
+	var background sync.WaitGroup
+	var jobsErr error
+	background.Go(func() { jobsErr = s.Jobs.Run(ctx, s.ready) })
+
+	failed := make(chan error, 1)
+	go func() { failed <- srv.Serve(listener) }()
+	s.Logger.InfoContext(ctx, "listening", "address", listener.Addr().String(), "version", s.Version)
+
+	var httpErr error
+	select {
+	case httpErr = <-failed:
+		cancel()
+	case <-ctx.Done():
+		s.Logger.InfoContext(ctx, "shutting down")
+		shutdownCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+		defer stop()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			_ = srv.Close()
+			httpErr = fmt.Errorf("finish open requests: %w", err)
+		}
+	}
+	background.Wait()
+	return errors.Join(httpErr, jobsErr)
+}
