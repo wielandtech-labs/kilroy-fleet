@@ -22,4 +22,4 @@ Start with "Repository scaffold, licenses and CI". The field test of NFC tags on
 
 ## License
 
-[AGPL-3.0 or later](LICENSE), except for the driver app in `mobile/`, which is [Apache-2.0](mobile/LICENSE).
+[AGPL-3.0 or later](LICENSE), except for the driver app in `mobile/`, which is [Apache-2.0](mobile/LICENSE) apart from its generated API client.
