@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
 )
 
 // minimumAppVersion is the oldest driver app this server works with. Raise it when an
@@ -13,10 +14,14 @@ import (
 const minimumAppVersion = "0.0.0"
 
 // GetMeta describes this server to the driver app before sign-in.
-func (s *Server) GetMeta(context.Context, api.GetMetaRequestObject) (api.GetMetaResponseObject, error) {
+func (s *Server) GetMeta(ctx context.Context, _ api.GetMetaRequestObject) (api.GetMetaResponseObject, error) {
+	name, err := db.New(s.Pool).FirstOrgName(ctx)
+	if err != nil {
+		return nil, err
+	}
 	return api.GetMeta200JSONResponse{
 		ServerVersion:     s.Version,
-		OrganizationName:  "", // organizations do not exist yet
+		OrganizationName:  name,
 		MinimumAppVersion: minimumAppVersion,
 	}, nil
 }

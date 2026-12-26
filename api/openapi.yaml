@@ -10,8 +10,18 @@ servers:
 paths:
   /api/v1/meta:
     $ref: paths/meta.yaml
+  /api/v1/users:
+    $ref: paths/users.yaml#/collection
+  /api/v1/users/{user_id}:
+    $ref: paths/users.yaml#/item
 
 components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: kilroy_session
+
   parameters:
     Limit:
       name: limit

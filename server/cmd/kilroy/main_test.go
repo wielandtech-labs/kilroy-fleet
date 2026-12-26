@@ -9,8 +9,13 @@ import (
 	"testing"
 )
 
-func TestRunRejectsUnknownCommands(t *testing.T) {
-	for _, args := range [][]string{nil, {"help"}, {"serve", "extra"}} {
+func TestRunRejectsInvalidCommands(t *testing.T) {
+	for _, args := range [][]string{
+		nil, {"help"}, {"serve", "extra"}, {"admin"}, {"admin", "delete"}, {"admin", "create"},
+		{"admin", "create", "--org", "Example Freight", "--name", "Dana"},
+		{"admin", "create", "--org", "Example Freight", "--name", "Dana", "--email", "dana@example.com", "extra"},
+		{"admin", "create", "--password", "x"},
+	} {
 		if err := run(t.Context(), args, func(string) string { return "" }, io.Discard); !errors.Is(err, errUsage) {
 			t.Errorf("run(%q) = %v, want the usage error", args, err)
 		}

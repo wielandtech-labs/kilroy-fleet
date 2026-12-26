@@ -80,10 +80,16 @@ export const MeterUnit = {
 } as const;
 
 /**
- * Send this as `cursor` to get the next page. Null on the last page.
- * @nullable
+ * Used to sign in, so no two accounts on a server share one. Stored in lower case.
+ * @maxLength 254
  */
-export type NextCursor = string | null;
+export type UserEmail = string;
+
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+export type UserName = string;
 
 export type Permission = typeof Permission[keyof typeof Permission];
 
@@ -91,6 +97,40 @@ export type Permission = typeof Permission[keyof typeof Permission];
 export const Permission = {
   certify_repairs: 'certify_repairs',
 } as const;
+
+/**
+ * Permissions on top of those the roles give.
+ */
+export type UserPermissions = Permission[];
+
+export type Role = typeof Role[keyof typeof Role];
+
+
+export const Role = {
+  admin: 'admin',
+  manager: 'manager',
+  mechanic: 'mechanic',
+  driver: 'driver',
+} as const;
+
+/**
+ * Everything the user may do comes from all their roles together.
+ * @minItems 1
+ */
+export type UserRoles = Role[];
+
+export interface NewUser {
+  email: UserEmail;
+  name: UserName;
+  permissions?: UserPermissions;
+  roles: UserRoles;
+}
+
+/**
+ * Send this as `cursor` to get the next page. Null on the last page.
+ * @nullable
+ */
+export type NextCursor = string | null;
 
 /**
  * An error, as RFC 9457 problem details.
@@ -109,16 +149,6 @@ export interface Problem {
   title: string;
   type?: string;
 }
-
-export type Role = typeof Role[keyof typeof Role];
-
-
-export const Role = {
-  admin: 'admin',
-  manager: 'manager',
-  mechanic: 'mechanic',
-  driver: 'driver',
-} as const;
 
 export type RuleSet = typeof RuleSet[keyof typeof RuleSet];
 
@@ -159,6 +189,29 @@ export const TagStatus = {
   retired: 'retired',
 } as const;
 
+export interface User {
+  /** False once the user is deactivated. Users are never deleted, because records name them. */
+  active: boolean;
+  email: UserEmail;
+  id: Id;
+  name: UserName;
+  permissions: UserPermissions;
+  roles: UserRoles;
+}
+
+export interface UserChanges {
+  active?: boolean;
+  email?: UserEmail;
+  name?: UserName;
+  permissions?: UserPermissions;
+  roles?: UserRoles;
+}
+
+export interface UserList {
+  items: User[];
+  next_cursor: NextCursor | null;
+}
+
 export type VehicleStatus = typeof VehicleStatus[keyof typeof VehicleStatus];
 
 
@@ -183,12 +236,49 @@ export type CursorParameter = string;
  */
 export type LimitParameter = number;
 
+export type ListUsersParams = {
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
 export type HTTPStatusCode1xx = 100 | 101 | 102 | 103;
 export type HTTPStatusCode2xx = 200 | 201 | 202 | 203 | 204 | 205 | 206 | 207;
 export type HTTPStatusCode3xx = 300 | 301 | 302 | 303 | 304 | 305 | 307 | 308;
 export type HTTPStatusCode4xx = 400 | 401 | 402 | 403 | 404 | 405 | 406 | 407 | 408 | 409 | 410 | 411 | 412 | 413 | 414 | 415 | 416 | 417 | 418 | 419 | 420 | 421 | 422 | 423 | 424 | 426 | 428 | 429 | 431 | 451;
 export type HTTPStatusCode5xx = 500 | 501 | 502 | 503 | 504 | 505 | 507 | 511;
 export type HTTPStatusCodes = HTTPStatusCode1xx | HTTPStatusCode2xx | HTTPStatusCode3xx | HTTPStatusCode4xx | HTTPStatusCode5xx;
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
+const jsonRequestOptions = <Method extends string>(method: Method, body: unknown, headers: globalThis.Parameters<typeof getHeaders>[number]) => ({
+  method,
+  headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
+  body: JSON.stringify(body),
+});
 
 export type getMetaResponse200 = {
   data: Meta
@@ -237,4 +327,161 @@ export const getMeta = async ( options?: RequestInit): Promise<getMetaResponse> 
 
   const data: getMetaResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getMetaResponse
+}
+
+
+
+export type listUsersResponse200 = {
+  data: UserList
+  status: 200
+}
+
+export type listUsersResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listUsersResponseSuccess = (listUsersResponse200) & {
+  headers: Headers;
+};
+export type listUsersResponseError = (listUsersResponseDefault) & {
+  headers: Headers;
+};
+
+export type listUsersResponse = (listUsersResponseSuccess | listUsersResponseError)
+
+export const getListUsersUrl = (params?: ListUsersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/users?${stringifiedParams}` : `/api/v1/users`
+}
+
+/**
+ * Admins only. Includes deactivated users. The oldest accounts come first.
+ * @summary List the organization's users
+ */
+export const listUsers = async (params?: ListUsersParams, options?: RequestInit): Promise<listUsersResponse> => {
+
+  const res = await fetch(getListUsersUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listUsersResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listUsersResponse
+}
+
+
+
+export type createUserResponse201 = {
+  data: User
+  status: 201
+}
+
+export type createUserResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 201>
+}
+
+export type createUserResponseSuccess = (createUserResponse201) & {
+  headers: Headers;
+};
+export type createUserResponseError = (createUserResponseDefault) & {
+  headers: Headers;
+};
+
+export type createUserResponse = (createUserResponseSuccess | createUserResponseError)
+
+export const getCreateUserUrl = () => {
+
+
+
+
+  return `/api/v1/users`
+}
+
+/**
+ * Admins only. Fails with `email_taken` if another account uses the address.
+ * @summary Add a user
+ */
+export const createUser = async (newUser: NewUser, options?: RequestInit): Promise<createUserResponse> => {
+
+  const res = await fetch(getCreateUserUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newUser, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createUserResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createUserResponse
+}
+
+
+
+export type updateUserResponse200 = {
+  data: User
+  status: 200
+}
+
+export type updateUserResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type updateUserResponseSuccess = (updateUserResponse200) & {
+  headers: Headers;
+};
+export type updateUserResponseError = (updateUserResponseDefault) & {
+  headers: Headers;
+};
+
+export type updateUserResponse = (updateUserResponseSuccess | updateUserResponseError)
+
+export const getUpdateUserUrl = (userId: Id,) => {
+
+
+
+
+  return `/api/v1/users/${userId}`
+}
+
+/**
+ * Admins only. Changes only the fields that are sent. Fails with `last_admin` if the organization would have no active admin left, and with `email_taken` if another account uses the address.
+ * @summary Edit, deactivate or reactivate a user
+ */
+export const updateUser = async (userId: Id,
+    userChanges: UserChanges, options?: RequestInit): Promise<updateUserResponse> => {
+
+  const res = await fetch(getUpdateUserUrl(userId),
+  {
+    ...options,
+    ...jsonRequestOptions('PATCH', userChanges, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: updateUserResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as updateUserResponse
 }

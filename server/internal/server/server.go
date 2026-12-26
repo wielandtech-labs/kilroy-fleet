@@ -58,9 +58,13 @@ func (s *Server) Handler() http.Handler {
 
 	strict := api.NewStrictHandlerWithOptions(s, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  badRequest,
-		ResponseErrorHandlerFunc: s.internalError,
+		ResponseErrorHandlerFunc: s.failed,
 	})
-	return api.HandlerWithOptions(strict, api.ChiServerOptions{BaseRouter: r, ErrorHandlerFunc: badRequest})
+	return api.HandlerWithOptions(strict, api.ChiServerOptions{
+		BaseRouter:       r,
+		Middlewares:      []api.MiddlewareFunc{requireActor},
+		ErrorHandlerFunc: badRequest,
+	})
 }
 
 // Run answers requests on listener and works background jobs until ctx is done, then

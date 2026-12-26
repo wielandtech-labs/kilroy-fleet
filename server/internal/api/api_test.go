@@ -12,7 +12,10 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
 )
 
-type stub struct{ response api.GetMetaResponseObject }
+type stub struct {
+	api.StrictServerInterface
+	response api.GetMetaResponseObject
+}
 
 func (s stub) GetMeta(context.Context, api.GetMetaRequestObject) (api.GetMetaResponseObject, error) {
 	return s.response, nil
@@ -43,7 +46,7 @@ func TestGetMeta(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			handler := api.Handler(api.NewStrictHandler(stub{tt.response}, nil))
+			handler := api.Handler(api.NewStrictHandler(stub{response: tt.response}, nil))
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/meta", nil))
 

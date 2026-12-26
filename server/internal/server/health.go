@@ -23,7 +23,9 @@ var (
 func (s *Server) ready(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, readyTimeout)
 	defer cancel()
-	if _, err := db.New(s.Pool).Ping(ctx); err != nil {
+	if _, err := db.New(s.Pool).Ping(ctx); db.IsRoleMissing(err) {
+		return errMigrationsPending
+	} else if err != nil {
 		return errors.Join(errDatabaseDown, err)
 	}
 	pending, err := migrate.Pending(ctx, s.Pool)

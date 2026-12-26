@@ -13,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/migrate"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/testdb"
@@ -34,6 +36,44 @@ func TestUp(t *testing.T) {
 		}
 	}
 	wantPending(t, pool, false)
+}
+
+// Hosted Postgres services give their customers a user that can create roles but is not a
+// superuser.
+func TestUpWithoutSuperuser(t *testing.T) {
+	t.Parallel()
+	// Its own container, because roles are shared by every database in one.
+	container, err := postgres.Run(t.Context(), testdb.Image, postgres.BasicWaitStrategies())
+	testcontainers.CleanupContainer(t, container)
+	if err != nil {
+		t.Fatalf("start Postgres: %v", err)
+	}
+	url, err := container.ConnectionString(t.Context(), "sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	super, err := pgxpool.New(t.Context(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(super.Close)
+	for _, sql := range []string{"CREATE ROLE owner LOGIN CREATEROLE PASSWORD 'owner'", "CREATE DATABASE owned OWNER owner"} {
+		if _, err := super.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := super.Config()
+	cfg.ConnConfig.User, cfg.ConnConfig.Password, cfg.ConnConfig.Database = "owner", "owner", "owned"
+	owner, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(owner.Close)
+
+	if err := migrate.Up(t.Context(), owner, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	wantPending(t, testdb.AsApp(t, owner), false)
 }
 
 func wantPending(t *testing.T, pool *pgxpool.Pool, want bool) {
