@@ -1,0 +1,8 @@
+{
+  "expo": {
+    "name": "Kilroy Fleet",
+    "slug": "kilroy-fleet",
+    "version": "0.0.0",
+    "platforms": ["ios", "android"]
+  }
+}
