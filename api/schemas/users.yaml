@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+UserName:
+  type: string
+  minLength: 1
+  maxLength: 200
+  example: Dana Reyes
+
+UserEmail:
+  type: string
+  maxLength: 254
+  description: Used to sign in, so no two accounts on a server share one. Stored in lower case.
+  example: dana@example.com
+
+UserRoles:
+  type: array
+  description: Everything the user may do comes from all their roles together.
+  minItems: 1
+  items:
+    $ref: enums.yaml#/Role
+
+UserPermissions:
+  type: array
+  description: Permissions on top of those the roles give.
+  items:
+    $ref: enums.yaml#/Permission
+
+User:
+  type: object
+  required: [id, name, email, roles, permissions, active]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    name:
+      $ref: "#/UserName"
+    email:
+      $ref: "#/UserEmail"
+    roles:
+      $ref: "#/UserRoles"
+    permissions:
+      $ref: "#/UserPermissions"
+    active:
+      type: boolean
+      description: False once the user is deactivated. Users are never deleted, because records name them.
+
+UserList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/User"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+NewUser:
+  type: object
+  required: [name, email, roles]
+  properties:
+    name:
+      $ref: "#/UserName"
+    email:
+      $ref: "#/UserEmail"
+    roles:
+      $ref: "#/UserRoles"
+    permissions:
+      $ref: "#/UserPermissions"
+
+UserChanges:
+  type: object
+  properties:
+    name:
+      $ref: "#/UserName"
+    email:
+      $ref: "#/UserEmail"
+    roles:
+      $ref: "#/UserRoles"
+    permissions:
+      $ref: "#/UserPermissions"
+    active:
+      type: boolean

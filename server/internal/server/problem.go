@@ -4,6 +4,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 
@@ -31,8 +32,22 @@ func badRequest(w http.ResponseWriter, _ *http.Request, err error) {
 	writeProblem(w, http.StatusBadRequest, "bad_request", "Bad request", err.Error())
 }
 
-// internalError logs the error and keeps its text from the client.
-func (s *Server) internalError(w http.ResponseWriter, r *http.Request, err error) {
+// problemError is an error that the client is told about. Handlers return one for
+// anything other than success.
+type problemError struct {
+	status              int
+	code, title, detail string
+}
+
+func (e *problemError) Error() string { return e.code + ": " + e.detail }
+
+// failed sends the error a handler returned. It logs any that is not a problemError and
+// keeps its text from the client.
+func (s *Server) failed(w http.ResponseWriter, r *http.Request, err error) {
+	if p, ok := errors.AsType[*problemError](err); ok {
+		writeProblem(w, p.status, p.code, p.title, p.detail)
+		return
+	}
 	s.Logger.ErrorContext(r.Context(), "request failed", "error", err)
 	writeProblem(w, http.StatusInternalServerError, "internal", "Internal server error", "")
 }

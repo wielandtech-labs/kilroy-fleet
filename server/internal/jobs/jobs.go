@@ -44,7 +44,12 @@ type Client struct {
 
 // New returns a client that works the given kinds of job once Run is called.
 func New(pool *pgxpool.Pool, logger *slog.Logger, workers ...Worker) (*Client, error) {
-	cfg := &river.Config{Logger: logger, SoftStopTimeout: softStop}
+	cfg := &river.Config{
+		Logger:          logger,
+		SoftStopTimeout: softStop,
+		// Rebuilding indexes takes the tables' owner, which the server's role is not.
+		ReindexerIndexNames: []string{},
+	}
 	if len(workers) > 0 { // River refuses to start without any
 		cfg.Queues = map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: maxWorkers}}
 		cfg.Workers = river.NewWorkers()

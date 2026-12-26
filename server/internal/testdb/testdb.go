@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/migrate"
 )
 
@@ -34,19 +35,34 @@ var (
 )
 
 // New returns a connection pool for a new database with every migration applied. The
-// database is dropped when the test ends, so tests can run in parallel.
+// pool works as the application role, as the server does. The database is dropped when
+// the test ends, so tests can run in parallel.
 func New(t testing.TB) *pgxpool.Pool {
 	t.Helper()
-	return create(t, template)
+	return AsApp(t, create(t, template))
 }
 
-// NewEmpty is like New, but without any migrations.
+// AsApp returns another pool for the same database that works as the application role.
+func AsApp(t testing.TB, pool *pgxpool.Pool) *pgxpool.Pool {
+	t.Helper()
+	cfg := pool.Config()
+	db.UseAppRole(cfg)
+	app, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	t.Cleanup(app.Close)
+	return app
+}
+
+// NewEmpty returns a pool for a new database without any migrations. It works as the
+// database's owner, as `kilroy migrate` does.
 func NewEmpty(t testing.TB) *pgxpool.Pool {
 	t.Helper()
 	return create(t, "template0")
 }
 
-// URL returns the address of the pool's database.
+// URL returns the address of the pool's database, for connecting as its owner.
 func URL(pool *pgxpool.Pool) string {
 	c := pool.Config().ConnConfig
 	return fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=disable", c.User, c.Password, c.Host, c.Port, c.Database)

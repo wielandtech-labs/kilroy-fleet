@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+collection:
+  get:
+    operationId: listUsers
+    summary: List the organization's users
+    description: Admins only. Includes deactivated users. The oldest accounts come first.
+    security:
+      - session: []
+    parameters:
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of users.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/users.yaml#/UserList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  post:
+    operationId: createUser
+    summary: Add a user
+    description: >-
+      Admins only. Fails with `email_taken` if another account uses the address.
+    security:
+      - session: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/users.yaml#/NewUser
+    responses:
+      "201":
+        description: The new user.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/users.yaml#/User
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+item:
+  parameters:
+    - name: user_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  patch:
+    operationId: updateUser
+    summary: Edit, deactivate or reactivate a user
+    description: >-
+      Admins only. Changes only the fields that are sent. Fails with `last_admin` if
+      the organization would have no active admin left, and with `email_taken` if
+      another account uses the address.
+    security:
+      - session: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/users.yaml#/UserChanges
+    responses:
+      "200":
+        description: The user after the change.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/users.yaml#/User
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

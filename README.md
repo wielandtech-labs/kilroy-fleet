@@ -22,13 +22,21 @@ Start with "Repository scaffold, licenses and CI". The field test of NFC tags on
 
 ## Run the server
 
-`kilroy migrate` updates the database, and `kilroy serve` runs the server. Both read their settings from environment variables:
+| Command | Does |
+| --- | --- |
+| `kilroy migrate` | Updates the database |
+| `kilroy admin create --org "Example Freight" --name "Dana Reyes" --email dana@example.com` | Adds the first organization and its first admin, once |
+| `kilroy serve` | Runs the server |
+
+They read their settings from environment variables:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `KILROY_DATABASE_URL` | none, required | Postgres address, such as `postgres://user:password@host:5432/kilroy` |
 | `KILROY_LISTEN_ADDR` | `127.0.0.1:8080` | Address and port to listen on; `:8080` means every address |
 | `KILROY_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
+
+`kilroy migrate` creates a Postgres role named `kilroy_app`, so the user in `KILROY_DATABASE_URL` must be allowed to create roles. The other commands switch to that role, which can add audit entries but not change or delete them.
 
 `/healthz` answers while the server runs. `/readyz` fails while Postgres is down or migrations are pending.
 

@@ -8,11 +8,16 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/testdb"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
 )
 
 // Runs both commands as an operator would, from an empty database to a clean stop.
@@ -67,5 +72,48 @@ func TestMigrateThenServe(t *testing.T) {
 	stop()
 	if err := <-done; err != nil {
 		t.Errorf("serve did not stop cleanly: %v", err)
+	}
+}
+
+func TestAdminCreate(t *testing.T) {
+	pool := testdb.NewEmpty(t)
+	getenv := func(name string) string {
+		if name == "KILROY_DATABASE_URL" {
+			return testdb.URL(pool)
+		}
+		return ""
+	}
+	create := func(email string) error {
+		return run(t.Context(), []string{"admin", "create", "--org", "Example Freight", "--name", "Dana", "--email", email}, getenv, t.Output())
+	}
+	if err := create("dana@example.com"); err == nil || !strings.Contains(err.Error(), "kilroy migrate") {
+		t.Errorf("before migrating: error = %v, want one that says what to run", err)
+	}
+	if err := run(t.Context(), []string{"migrate"}, getenv, t.Output()); err != nil {
+		t.Fatal(err)
+	}
+
+	// Two at once: only one org can be the first.
+	errs := make(chan error, 2)
+	for _, email := range []string{"dana@example.com", "sam@example.com"} {
+		go func() { errs <- create(email) }()
+	}
+	first, second := <-errs, <-errs
+	if first != nil {
+		first, second = second, first
+	}
+	if first != nil || !errors.Is(second, users.ErrOrgExists) {
+		t.Fatalf("errors = %v and %v, want one success and one refusal", first, second)
+	}
+
+	rows, _ := pool.Query(t.Context(), `
+		SELECT o.name || ', ' || u.name || ', ' || r.role
+		FROM orgs o JOIN users u ON u.org_id = o.id AND u.active JOIN user_roles r ON r.user_id = u.id`)
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != "Example Freight, Dana, admin" {
+		t.Errorf("created %q", got)
 	}
 }

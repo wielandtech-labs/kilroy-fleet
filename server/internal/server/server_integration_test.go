@@ -105,7 +105,14 @@ func TestMeta(t *testing.T) {
 	if status := get(t, s.url+"/api/v1/meta", &meta); status != http.StatusOK {
 		t.Fatalf("GET /api/v1/meta = %d, want 200", status)
 	}
-	if want := (api.Meta{ServerVersion: "1.2.3", MinimumAppVersion: minimumAppVersion}); meta != want {
+	want := api.Meta{ServerVersion: "1.2.3", MinimumAppVersion: minimumAppVersion}
+	if meta != want {
+		t.Errorf("meta without an organization = %+v, want %+v", meta, want)
+	}
+
+	newFleet(t, s.Server)
+	want.OrganizationName = "Example Freight"
+	if get(t, s.url+"/api/v1/meta", &meta); meta != want {
 		t.Errorf("meta = %+v, want %+v", meta, want)
 	}
 }
@@ -113,7 +120,7 @@ func TestMeta(t *testing.T) {
 func TestReadyzFailsWhileMigrationsArePending(t *testing.T) {
 	t.Parallel()
 	pool := testdb.NewEmpty(t)
-	s := startServer(t, pool)
+	s := startServer(t, testdb.AsApp(t, pool))
 	wantNotReady(t, s.url, errMigrationsPending)
 
 	if err := migrate.Up(t.Context(), pool, s.Logger); err != nil {
@@ -180,7 +187,7 @@ func TestShutdownLetsJobsFinish(t *testing.T) {
 	t.Parallel()
 	pool := testdb.NewEmpty(t)
 	worker := &slowWorker{started: make(chan struct{}), finish: make(chan struct{}), finished: make(chan struct{})}
-	s := startServer(t, pool, jobs.Work(worker))
+	s := startServer(t, testdb.AsApp(t, pool), jobs.Work(worker))
 	if err := migrate.Up(t.Context(), pool, s.Logger); err != nil {
 		t.Fatal(err)
 	}
