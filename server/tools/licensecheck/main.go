@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Command licensecheck reports source files whose SPDX license header is
 // missing or wrong. Files in mobile/ are Apache-2.0; all others are AGPL-3.0.
@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	defaultLicense = "AGPL-3.0-only"
+	defaultLicense = "AGPL-3.0-or-later"
 	mobileLicense  = "Apache-2.0"
 	headerLines    = 5 // room for a shebang, doctype or build tag above the header
 )

@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Runs Postgres, the server and the dashboard until one stops or you press Ctrl+C.
 set -eu
 cd "$(dirname "$0")/.."

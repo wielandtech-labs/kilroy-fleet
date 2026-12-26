@@ -14,7 +14,7 @@ const ping = `-- name: Ping :one
 SELECT 1::int AS ok
 `
 
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-or-later
 func (q *Queries) Ping(ctx context.Context) (int32, error) {
 	row := q.db.QueryRow(ctx, ping)
 	var ok int32

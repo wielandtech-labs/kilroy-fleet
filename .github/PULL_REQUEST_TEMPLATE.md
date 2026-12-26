@@ -14,5 +14,4 @@ Paste the results of `make check`, and of `make test-integration` for server cha
 
 ## Checklist
 
-- [ ] Every commit is signed off (see `CONTRIBUTING.md`)
 - [ ] No design limit in `docs/CONTRACTS.md` is crossed

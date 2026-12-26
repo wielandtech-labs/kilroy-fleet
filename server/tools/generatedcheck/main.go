@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Command generatedcheck runs a generator and fails if any file in the
 // repository changed, which means the generated files were out of date.
