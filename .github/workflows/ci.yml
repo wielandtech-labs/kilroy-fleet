@@ -37,6 +37,7 @@ jobs:
             web/package-lock.json
             mobile/package-lock.json
       - run: make check
+      - run: make fuzz
 
   test-integration:
     runs-on: ubuntu-latest

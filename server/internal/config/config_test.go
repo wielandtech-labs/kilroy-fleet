@@ -4,10 +4,15 @@ package config_test
 
 import (
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/config"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/tagcrypto"
 )
 
 const databaseURL = "postgres://kilroy:hunter2@db.example:5432/kilroy"
@@ -63,5 +68,48 @@ func TestLoadNamesEveryInvalidVariable(t *testing.T) {
 func TestLoadNeedsDatabase(t *testing.T) {
 	if _, err := load(nil); err == nil || !strings.Contains(err.Error(), "KILROY_DATABASE_URL is not set") {
 		t.Errorf("error = %v", err)
+	}
+}
+
+func TestLoadTagKeys(t *testing.T) {
+	const key = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+	write := func(content string) string {
+		path := filepath.Join(t.TempDir(), "tag-keys")
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+
+	for name, env := range map[string]map[string]string{
+		"variable": {"KILROY_TAG_KEYS": "7:" + key},
+		"file":     {"KILROY_TAG_KEYS_FILE": write("7:" + key + "\n")},
+	} {
+		env["KILROY_DATABASE_URL"] = databaseURL
+		cfg, err := load(env)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if _, err := cfg.TagKeys.DeriveTagKey(7, uuid.Max, tagcrypto.UID{}, 0); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	for name, env := range map[string]map[string]string{
+		"both":                {"KILROY_TAG_KEYS": "7:" + key, "KILROY_TAG_KEYS_FILE": write("7:" + key)},
+		"no version":          {"KILROY_TAG_KEYS": key},
+		"all zeros":           {"KILROY_TAG_KEYS": "1:" + strings.Repeat("0", 64)},
+		"all zeros in a file": {"KILROY_TAG_KEYS_FILE": write("1:" + strings.Repeat("0", 64))},
+		"empty file":          {"KILROY_TAG_KEYS_FILE": write("")},
+		"key as file name":    {"KILROY_TAG_KEYS_FILE": "7:" + key},
+	} {
+		env["KILROY_DATABASE_URL"] = databaseURL
+		_, err := load(env)
+		if err == nil || !strings.Contains(err.Error(), "KILROY_TAG_KEYS") {
+			t.Errorf("%s: error = %v", name, err)
+		} else if strings.Contains(err.Error(), key[:8]) {
+			t.Errorf("%s: the error shows the key: %v", name, err)
+		}
 	}
 }
