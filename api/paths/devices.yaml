@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+collection:
+  get:
+    operationId: listDevices
+    summary: List the devices a user is signed in on
+    description: Lists the caller's own devices. Admins can name any user in the organization.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - name: user_id
+        in: query
+        description: Whose devices to list. Leave it out for your own.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of devices. The earliest sign-ins come first.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/devices.yaml#/DeviceList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+item:
+  parameters:
+    - name: device_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  delete:
+    operationId: revokeDevice
+    summary: Sign a device out
+    description: Works on the caller's own devices. Admins can revoke any device in the organization.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "204":
+        description: The device is signed out.
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

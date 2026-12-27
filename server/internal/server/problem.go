@@ -6,7 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
 )
@@ -37,6 +40,7 @@ func badRequest(w http.ResponseWriter, _ *http.Request, err error) {
 type problemError struct {
 	status              int
 	code, title, detail string
+	retryAfter          time.Duration // sent if it is not zero
 }
 
 func (e *problemError) Error() string { return e.code + ": " + e.detail }
@@ -45,6 +49,9 @@ func (e *problemError) Error() string { return e.code + ": " + e.detail }
 // keeps its text from the client.
 func (s *Server) failed(w http.ResponseWriter, r *http.Request, err error) {
 	if p, ok := errors.AsType[*problemError](err); ok {
+		if p.retryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(p.retryAfter.Seconds()))))
+		}
 		writeProblem(w, p.status, p.code, p.title, p.detail)
 		return
 	}

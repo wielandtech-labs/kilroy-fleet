@@ -10,13 +10,16 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/auth"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/clock"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/jobs"
 )
@@ -27,11 +30,18 @@ const shutdownTimeout = 8 * time.Second
 
 // Server holds what the handlers need.
 type Server struct {
-	Pool    *pgxpool.Pool
-	Jobs    *jobs.Client
-	Logger  *slog.Logger
-	Clock   clock.Clock
-	Version string
+	Pool      *pgxpool.Pool
+	Jobs      *jobs.Client
+	Logger    *slog.Logger
+	Clock     clock.Clock
+	Version   string
+	PublicURL string // the address people open, without a slash at the end
+
+	// TrustedProxies are the networks of reverse proxies, whose X-Forwarded-For header is
+	// believed.
+	TrustedProxies []netip.Prefix
+
+	limits auth.Limits
 }
 
 var _ api.StrictServerInterface = (*Server)(nil)
@@ -39,7 +49,7 @@ var _ api.StrictServerInterface = (*Server)(nil)
 // Handler returns every route the server answers.
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
-	r.Use(s.logRequests, s.recoverPanics)
+	r.Use(s.logRequests, s.recoverPanics, s.clientIP())
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		writeProblem(w, http.StatusNotFound, "not_found", "Not found", "")
 	})
@@ -62,9 +72,21 @@ func (s *Server) Handler() http.Handler {
 	})
 	return api.HandlerWithOptions(strict, api.ChiServerOptions{
 		BaseRouter:       r,
-		Middlewares:      []api.MiddlewareFunc{requireActor},
+		Middlewares:      []api.MiddlewareFunc{s.authorize},
 		ErrorHandlerFunc: badRequest,
 	})
+}
+
+// clientIP finds the address a request came from, which limits sign-in attempts.
+func (s *Server) clientIP() func(http.Handler) http.Handler {
+	if len(s.TrustedProxies) == 0 {
+		return middleware.ClientIPFromRemoteAddr
+	}
+	prefixes := make([]string, len(s.TrustedProxies))
+	for i, p := range s.TrustedProxies {
+		prefixes[i] = p.String()
+	}
+	return middleware.ClientIPFromXFF(prefixes...)
 }
 
 // Run answers requests on listener and works background jobs until ctx is done, then
