@@ -61,15 +61,17 @@ function Draft({ type, inspection, versions }: { type: VehicleType; inspection: 
   const start = useSave({
     save: (from?: TemplateVersionSummary) => call(createTemplateDraft({ vehicle_type_id: type.id, inspection_type: inspection, from_version_id: from?.id })),
     refresh: templatesKey,
-    onSaved: ({ id }) => navigate(`/templates/drafts/${id}`),
   })
   const draft = drafts.data?.find((row) => row.vehicle_type_id === type.id && row.inspection_type === inspection)
   const current = versions.findLast((version) => version.inspection_type === inspection)
   // Copying keeps the zones, and with them the tags, the same in both inspections.
   const others = Object.values(InspectionType).flatMap((other) =>
     versions.findLast((version) => version.inspection_type === other && other !== inspection) ?? [])
+  const begin = (from?: TemplateVersionSummary) => {
+    if (!start.isPending) start.mutate(from, { onSuccess: ({ id }) => navigate(`/templates/drafts/${id}`) })
+  }
   const startFrom = (label: string, from?: TemplateVersionSummary) => (
-    <button key={from?.id ?? ''} type="button" aria-disabled={start.isPending} onClick={() => { if (!start.isPending) start.mutate(from) }}>{label}</button>
+    <button key={from?.id ?? ''} type="button" aria-disabled={start.isPending} onClick={() => begin(from)}>{label}</button>
   )
 
   let content
