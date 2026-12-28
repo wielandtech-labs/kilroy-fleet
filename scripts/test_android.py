@@ -178,10 +178,21 @@ def screen() -> list[ET.Element]:
         return []
 
 
+def dismiss_system_dialog(nodes: list[ET.Element]) -> list[ET.Element]:
+    """On a busy computer, the emulator's own status bar can hang and cover the app. A dialog about the app stays."""
+    if not any(label(node) == "System UI isn't responding" for node in nodes):
+        return nodes
+    print("The emulator's System UI was slow")
+    for node in nodes:
+        if label(node) == "Wait":
+            tap(node)
+    return []
+
+
 def find(pattern: str, wait: float = 60, kind: str = "") -> ET.Element:
     end = time.monotonic() + wait
     while True:
-        nodes = screen()
+        nodes = dismiss_system_dialog(screen())
         for node in nodes:
             if re.search(pattern, label(node)) and (node.get("class") or "").endswith(kind):
                 return node
@@ -222,7 +233,7 @@ def scroll_to(pattern: str) -> ET.Element:
     """Moves the page up until something is in its middle part, where it can be pressed."""
     width, height = map(int, re.findall(r"\d+", adb("shell", "wm", "size"))[-2:])
     for _ in range(25):
-        for node in screen():
+        for node in dismiss_system_dialog(screen()):
             if re.search(pattern, label(node)) and height * 0.12 < sum(bounds(node)[1::2]) / 2 < height * 0.88:
                 return node
         adb("shell", "input", "swipe", *map(str, (width // 2, height * 2 // 3, width // 2, height * 2 // 5, 600)))
