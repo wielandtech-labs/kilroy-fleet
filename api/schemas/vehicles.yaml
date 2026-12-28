@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+UnitNumber:
+  type: string
+  minLength: 1
+  maxLength: 200
+  description: The fleet's own name for the vehicle. No two active vehicles share one, ignoring case.
+  example: T-104
+
+VehicleLifecycle:
+  type: string
+  description: Whether the fleet still has the vehicle. This says nothing about its condition.
+  enum: [active, retired]
+
+VehicleWarning:
+  type: string
+  description: >-
+    `vin_check_digit` means that the VIN does not match its own check digit. It is often a
+    typing mistake, but not every country uses check digits.
+  enum: [vin_check_digit]
+
+Vehicle:
+  description: It has a VIN, a serial number or both.
+  type: object
+  required: [id, unit_number, type_id, site_id, vin, serial_number, plate, meter_unit, status, warnings]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    unit_number:
+      $ref: "#/UnitNumber"
+    type_id:
+      $ref: common.yaml#/Id
+    site_id:
+      $ref: common.yaml#/Id
+    vin:
+      type: string
+      nullable: true
+      description: 17 letters and digits, without I, O and Q.
+      example: 1M8GDM9AXKP042788
+    serial_number:
+      type: string
+      maxLength: 200
+      nullable: true
+    plate:
+      type: string
+      maxLength: 200
+      nullable: true
+    meter_unit:
+      $ref: enums.yaml#/MeterUnit
+    status:
+      $ref: "#/VehicleLifecycle"
+    warnings:
+      type: array
+      items:
+        $ref: "#/VehicleWarning"
+
+VehicleList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/Vehicle"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+NewVehicle:
+  description: It needs a VIN, a serial number or both.
+  type: object
+  required: [unit_number, type_id, site_id, meter_unit]
+  properties:
+    unit_number:
+      $ref: "#/UnitNumber"
+    type_id:
+      $ref: common.yaml#/Id
+    site_id:
+      $ref: common.yaml#/Id
+    vin:
+      type: string
+      description: 17 letters and digits, without I, O and Q.
+      example: 1M8GDM9AXKP042788
+    serial_number:
+      type: string
+      maxLength: 200
+    plate:
+      type: string
+      maxLength: 200
+    meter_unit:
+      $ref: enums.yaml#/MeterUnit
+
+VehicleChanges:
+  type: object
+  properties:
+    unit_number:
+      $ref: "#/UnitNumber"
+    type_id:
+      $ref: common.yaml#/Id
+    site_id:
+      $ref: common.yaml#/Id
+    vin:
+      type: string
+      description: 17 letters and digits, without I, O and Q. Send an empty string to remove it.
+      example: 1M8GDM9AXKP042788
+    serial_number:
+      type: string
+      maxLength: 200
+      description: Send an empty string to remove it.
+    plate:
+      type: string
+      maxLength: 200
+      description: Send an empty string to remove it.
+    meter_unit:
+      $ref: enums.yaml#/MeterUnit
+    status:
+      $ref: "#/VehicleLifecycle"
+
+VehicleImport:
+  type: object
+  required: [dry_run, created, updated, unchanged, warnings]
+  properties:
+    dry_run:
+      type: boolean
+    created:
+      type: integer
+    updated:
+      type: integer
+    unchanged:
+      type: integer
+    warnings:
+      type: array
+      description: Values that were accepted, but look wrong.
+      items:
+        $ref: "#/VehicleImportIssue"
+
+VehicleImportProblem:
+  allOf:
+    - $ref: common.yaml#/Problem
+    - type: object
+      required: [errors]
+      properties:
+        errors:
+          type: array
+          items:
+            $ref: "#/VehicleImportIssue"
+
+VehicleImportIssue:
+  type: object
+  required: [row, column, message]
+  properties:
+    row:
+      type: integer
+      description: The row as a spreadsheet numbers it, so the headers are row 1.
+      example: 2
+    column:
+      type: string
+      description: The header of the column, or empty if the problem is with the whole row.
+      example: site
+    message:
+      type: string
+      example: there is no site named "North"

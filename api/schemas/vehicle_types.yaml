@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+VehicleTypeName:
+  type: string
+  minLength: 1
+  maxLength: 200
+  example: Straight truck
+
+AllowedInspectionTypes:
+  type: array
+  description: The inspections that vehicles of this type can have.
+  minItems: 1
+  items:
+    $ref: enums.yaml#/InspectionType
+
+VehicleType:
+  type: object
+  required: [id, name, inspection_types, rule_set]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    name:
+      $ref: "#/VehicleTypeName"
+    inspection_types:
+      $ref: "#/AllowedInspectionTypes"
+    rule_set:
+      $ref: enums.yaml#/RuleSet
+
+VehicleTypeList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/VehicleType"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+NewVehicleType:
+  type: object
+  required: [name, inspection_types, rule_set]
+  properties:
+    name:
+      $ref: "#/VehicleTypeName"
+    inspection_types:
+      $ref: "#/AllowedInspectionTypes"
+    rule_set:
+      $ref: enums.yaml#/RuleSet
+
+VehicleTypeChanges:
+  type: object
+  properties:
+    name:
+      $ref: "#/VehicleTypeName"
+    inspection_types:
+      $ref: "#/AllowedInspectionTypes"
+    rule_set:
+      $ref: enums.yaml#/RuleSet

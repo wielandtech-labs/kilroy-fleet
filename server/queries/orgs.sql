@@ -15,5 +15,5 @@ INSERT INTO orgs (id, name, created_at) VALUES ($1, $2, $3);
 SELECT coalesce((SELECT name FROM orgs ORDER BY created_at, id LIMIT 1), '')::text AS name;
 
 -- name: LockOrg :exec
--- Makes changes to one org's users happen one at a time.
+-- Makes changes to one org's users or fleet happen one at a time.
 SELECT id FROM orgs WHERE id = $1 FOR NO KEY UPDATE;

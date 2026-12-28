@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -319,6 +320,24 @@ func (e TagStatus) Valid() bool {
 	}
 }
 
+// Defines values for VehicleLifecycle.
+const (
+	VehicleLifecycleActive  VehicleLifecycle = "active"
+	VehicleLifecycleRetired VehicleLifecycle = "retired"
+)
+
+// Valid indicates whether the value is a known member of the VehicleLifecycle enum.
+func (e VehicleLifecycle) Valid() bool {
+	switch e {
+	case VehicleLifecycleActive:
+		return true
+	case VehicleLifecycleRetired:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for VehicleStatus.
 const (
 	VehicleStatusDoNotOperate VehicleStatus = "do_not_operate"
@@ -339,6 +358,24 @@ func (e VehicleStatus) Valid() bool {
 		return false
 	}
 }
+
+// Defines values for VehicleWarning.
+const (
+	VehicleWarningVinCheckDigit VehicleWarning = "vin_check_digit"
+)
+
+// Valid indicates whether the value is a known member of the VehicleWarning enum.
+func (e VehicleWarning) Valid() bool {
+	switch e {
+	case VehicleWarningVinCheckDigit:
+		return true
+	default:
+		return false
+	}
+}
+
+// AllowedInspectionTypes The inspections that vehicles of this type can have.
+type AllowedInspectionTypes = []InspectionType
 
 // AnswerResult defines model for AnswerResult.
 type AnswerResult string
@@ -447,6 +484,17 @@ type MeterUnit string
 // NewPassword defines model for NewPassword.
 type NewPassword = string
 
+// NewSite defines model for NewSite.
+type NewSite struct {
+	// Name Example: North yard
+	Name SiteName `json:"name"`
+
+	// TimeZone An IANA time zone name. It decides when a day starts at the site.
+	//
+	// Example: America/Chicago
+	TimeZone TimeZone `json:"time_zone"`
+}
+
 // NewUser defines model for NewUser.
 type NewUser struct {
 	// Email Used to sign in, so no two accounts on a server share one. Stored in lower case.
@@ -462,6 +510,43 @@ type NewUser struct {
 
 	// Roles Everything the user may do comes from all their roles together.
 	Roles UserRoles `json:"roles"`
+}
+
+// NewVehicle It needs a VIN, a serial number or both.
+type NewVehicle struct {
+	MeterUnit    MeterUnit `json:"meter_unit"`
+	Plate        *string   `json:"plate,omitempty"`
+	SerialNumber *string   `json:"serial_number,omitempty"`
+
+	// SiteId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	SiteId Id `json:"site_id"`
+
+	// TypeId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	TypeId Id `json:"type_id"`
+
+	// UnitNumber The fleet's own name for the vehicle. No two active vehicles share one, ignoring case.
+	//
+	// Example: T-104
+	UnitNumber UnitNumber `json:"unit_number"`
+
+	// Vin 17 letters and digits, without I, O and Q.
+	//
+	// Example: 1M8GDM9AXKP042788
+	Vin *string `json:"vin,omitempty"`
+}
+
+// NewVehicleType defines model for NewVehicleType.
+type NewVehicleType struct {
+	// InspectionTypes The inspections that vehicles of this type can have.
+	InspectionTypes AllowedInspectionTypes `json:"inspection_types"`
+
+	// Name Example: Straight truck
+	Name    VehicleTypeName `json:"name"`
+	RuleSet RuleSet         `json:"rule_set"`
 }
 
 // NextCursor Send this as `cursor` to get the next page. Null on the last page.
@@ -532,8 +617,56 @@ type Session struct {
 	User User `json:"user"`
 }
 
+// Site defines model for Site.
+type Site struct {
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// Name Example: North yard
+	Name SiteName `json:"name"`
+
+	// TimeZone An IANA time zone name. It decides when a day starts at the site.
+	//
+	// Example: America/Chicago
+	TimeZone TimeZone `json:"time_zone"`
+}
+
+// SiteChanges defines model for SiteChanges.
+type SiteChanges struct {
+	// Name Example: North yard
+	Name *SiteName `json:"name,omitempty"`
+
+	// TimeZone An IANA time zone name. It decides when a day starts at the site.
+	//
+	// Example: America/Chicago
+	TimeZone *TimeZone `json:"time_zone,omitempty"`
+}
+
+// SiteList defines model for SiteList.
+type SiteList struct {
+	Items []Site `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// SiteName Example: North yard
+type SiteName = string
+
 // TagStatus defines model for TagStatus.
 type TagStatus string
+
+// TimeZone An IANA time zone name. It decides when a day starts at the site.
+//
+// Example: America/Chicago
+type TimeZone = string
+
+// UnitNumber The fleet's own name for the vehicle. No two active vehicles share one, ignoring case.
+//
+// Example: T-104
+type UnitNumber = string
 
 // User defines model for User.
 type User struct {
@@ -601,8 +734,173 @@ type UserPermissions = []Permission
 // UserRoles Everything the user may do comes from all their roles together.
 type UserRoles = []Role
 
+// Vehicle It has a VIN, a serial number or both.
+type Vehicle struct {
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id           Id        `json:"id"`
+	MeterUnit    MeterUnit `json:"meter_unit"`
+	Plate        *string   `json:"plate"`
+	SerialNumber *string   `json:"serial_number"`
+
+	// SiteId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	SiteId Id `json:"site_id"`
+
+	// Status Whether the fleet still has the vehicle. This says nothing about its condition.
+	Status VehicleLifecycle `json:"status"`
+
+	// TypeId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	TypeId Id `json:"type_id"`
+
+	// UnitNumber The fleet's own name for the vehicle. No two active vehicles share one, ignoring case.
+	//
+	// Example: T-104
+	UnitNumber UnitNumber `json:"unit_number"`
+
+	// Vin 17 letters and digits, without I, O and Q.
+	//
+	// Example: 1M8GDM9AXKP042788
+	Vin      *string          `json:"vin"`
+	Warnings []VehicleWarning `json:"warnings"`
+}
+
+// VehicleChanges defines model for VehicleChanges.
+type VehicleChanges struct {
+	MeterUnit *MeterUnit `json:"meter_unit,omitempty"`
+
+	// Plate Send an empty string to remove it.
+	Plate *string `json:"plate,omitempty"`
+
+	// SerialNumber Send an empty string to remove it.
+	SerialNumber *string `json:"serial_number,omitempty"`
+
+	// SiteId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	SiteId *Id `json:"site_id,omitempty"`
+
+	// Status Whether the fleet still has the vehicle. This says nothing about its condition.
+	Status *VehicleLifecycle `json:"status,omitempty"`
+
+	// TypeId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	TypeId *Id `json:"type_id,omitempty"`
+
+	// UnitNumber The fleet's own name for the vehicle. No two active vehicles share one, ignoring case.
+	//
+	// Example: T-104
+	UnitNumber *UnitNumber `json:"unit_number,omitempty"`
+
+	// Vin 17 letters and digits, without I, O and Q. Send an empty string to remove it.
+	//
+	// Example: 1M8GDM9AXKP042788
+	Vin *string `json:"vin,omitempty"`
+}
+
+// VehicleImport defines model for VehicleImport.
+type VehicleImport struct {
+	Created   int  `json:"created"`
+	DryRun    bool `json:"dry_run"`
+	Unchanged int  `json:"unchanged"`
+	Updated   int  `json:"updated"`
+
+	// Warnings Values that were accepted, but look wrong.
+	Warnings []VehicleImportIssue `json:"warnings"`
+}
+
+// VehicleImportIssue defines model for VehicleImportIssue.
+type VehicleImportIssue struct {
+	// Column The header of the column, or empty if the problem is with the whole row.
+	//
+	// Example: site
+	Column string `json:"column"`
+
+	// Message Example: there is no site named "North"
+	Message string `json:"message"`
+
+	// Row The row as a spreadsheet numbers it, so the headers are row 1.
+	//
+	// Example: 2
+	Row int `json:"row"`
+}
+
+// VehicleImportProblem defines model for VehicleImportProblem.
+type VehicleImportProblem struct {
+	// Code A stable name for the error. Clients decide what to do from this, never from the text.
+	//
+	// Example: not_found
+	Code string `json:"code"`
+
+	// Detail What went wrong with this request.
+	Detail *string              `json:"detail,omitempty"`
+	Errors []VehicleImportIssue `json:"errors"`
+
+	// Status The HTTP status code.
+	Status int `json:"status"`
+
+	// Title A short summary, the same for every error with this `code`.
+	Title string  `json:"title"`
+	Type  *string `json:"type,omitempty"`
+}
+
+// VehicleLifecycle Whether the fleet still has the vehicle. This says nothing about its condition.
+type VehicleLifecycle string
+
+// VehicleList defines model for VehicleList.
+type VehicleList struct {
+	Items []Vehicle `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
 // VehicleStatus defines model for VehicleStatus.
 type VehicleStatus string
+
+// VehicleType defines model for VehicleType.
+type VehicleType struct {
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// InspectionTypes The inspections that vehicles of this type can have.
+	InspectionTypes AllowedInspectionTypes `json:"inspection_types"`
+
+	// Name Example: Straight truck
+	Name    VehicleTypeName `json:"name"`
+	RuleSet RuleSet         `json:"rule_set"`
+}
+
+// VehicleTypeChanges defines model for VehicleTypeChanges.
+type VehicleTypeChanges struct {
+	// InspectionTypes The inspections that vehicles of this type can have.
+	InspectionTypes *AllowedInspectionTypes `json:"inspection_types,omitempty"`
+
+	// Name Example: Straight truck
+	Name    *VehicleTypeName `json:"name,omitempty"`
+	RuleSet *RuleSet         `json:"rule_set,omitempty"`
+}
+
+// VehicleTypeList defines model for VehicleTypeList.
+type VehicleTypeList struct {
+	Items []VehicleType `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// VehicleTypeName Example: Straight truck
+type VehicleTypeName = string
+
+// VehicleWarning `vin_check_digit` means that the VIN does not match its own check digit. It is often a typing mistake, but not every country uses check digits.
+type VehicleWarning string
 
 // Cursor defines model for Cursor.
 type Cursor = string
@@ -625,6 +923,15 @@ type ListDevicesParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListSitesParams defines parameters for ListSites.
+type ListSitesParams struct {
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
 	// Limit The most items to return.
@@ -632,6 +939,30 @@ type ListUsersParams struct {
 
 	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListVehicleTypesParams defines parameters for ListVehicleTypes.
+type ListVehicleTypesParams struct {
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListVehiclesParams defines parameters for ListVehicles.
+type ListVehiclesParams struct {
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ImportVehiclesParams defines parameters for ImportVehicles.
+type ImportVehiclesParams struct {
+	// DryRun Check the file and answer as the import would, but save nothing.
+	DryRun *bool `form:"dry_run,omitempty" json:"dry_run,omitempty"`
 }
 
 // SignInAppJSONRequestBody defines body for SignInApp for application/json ContentType.
@@ -649,11 +980,29 @@ type ResetPasswordJSONRequestBody = PasswordReset
 // SignInJSONRequestBody defines body for SignIn for application/json ContentType.
 type SignInJSONRequestBody = Credentials
 
+// CreateSiteJSONRequestBody defines body for CreateSite for application/json ContentType.
+type CreateSiteJSONRequestBody = NewSite
+
+// UpdateSiteJSONRequestBody defines body for UpdateSite for application/json ContentType.
+type UpdateSiteJSONRequestBody = SiteChanges
+
 // CreateUserJSONRequestBody defines body for CreateUser for application/json ContentType.
 type CreateUserJSONRequestBody = NewUser
 
 // UpdateUserJSONRequestBody defines body for UpdateUser for application/json ContentType.
 type UpdateUserJSONRequestBody = UserChanges
+
+// CreateVehicleTypeJSONRequestBody defines body for CreateVehicleType for application/json ContentType.
+type CreateVehicleTypeJSONRequestBody = NewVehicleType
+
+// UpdateVehicleTypeJSONRequestBody defines body for UpdateVehicleType for application/json ContentType.
+type UpdateVehicleTypeJSONRequestBody = VehicleTypeChanges
+
+// CreateVehicleJSONRequestBody defines body for CreateVehicle for application/json ContentType.
+type CreateVehicleJSONRequestBody = NewVehicle
+
+// UpdateVehicleJSONRequestBody defines body for UpdateVehicle for application/json ContentType.
+type UpdateVehicleJSONRequestBody = VehicleChanges
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -687,6 +1036,15 @@ type ServerInterface interface {
 	// SignIn Sign in to the dashboard
 	// (POST /api/v1/session)
 	SignIn(w http.ResponseWriter, r *http.Request)
+	// ListSites List the organization's sites
+	// (GET /api/v1/sites)
+	ListSites(w http.ResponseWriter, r *http.Request, params ListSitesParams)
+	// CreateSite Add a site
+	// (POST /api/v1/sites)
+	CreateSite(w http.ResponseWriter, r *http.Request)
+	// UpdateSite Edit a site
+	// (PATCH /api/v1/sites/{site_id})
+	UpdateSite(w http.ResponseWriter, r *http.Request, siteId Id)
 	// ListUsers List the organization's users
 	// (GET /api/v1/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -699,6 +1057,33 @@ type ServerInterface interface {
 	// CreatePasswordReset Make a password reset link for a user
 	// (POST /api/v1/users/{user_id}/password-reset)
 	CreatePasswordReset(w http.ResponseWriter, r *http.Request, userId Id)
+	// ListVehicleTypes List the organization's vehicle types
+	// (GET /api/v1/vehicle-types)
+	ListVehicleTypes(w http.ResponseWriter, r *http.Request, params ListVehicleTypesParams)
+	// CreateVehicleType Add a vehicle type
+	// (POST /api/v1/vehicle-types)
+	CreateVehicleType(w http.ResponseWriter, r *http.Request)
+	// UpdateVehicleType Edit a vehicle type
+	// (PATCH /api/v1/vehicle-types/{vehicle_type_id})
+	UpdateVehicleType(w http.ResponseWriter, r *http.Request, vehicleTypeId Id)
+	// ListVehicles List the organization's vehicles
+	// (GET /api/v1/vehicles)
+	ListVehicles(w http.ResponseWriter, r *http.Request, params ListVehiclesParams)
+	// CreateVehicle Add a vehicle
+	// (POST /api/v1/vehicles)
+	CreateVehicle(w http.ResponseWriter, r *http.Request)
+	// ExportVehicles Export the active vehicles as CSV
+	// (GET /api/v1/vehicles/export)
+	ExportVehicles(w http.ResponseWriter, r *http.Request)
+	// ImportVehicles Import vehicles from CSV
+	// (POST /api/v1/vehicles/import)
+	ImportVehicles(w http.ResponseWriter, r *http.Request, params ImportVehiclesParams)
+	// GetVehicle Show a vehicle
+	// (GET /api/v1/vehicles/{vehicle_id})
+	GetVehicle(w http.ResponseWriter, r *http.Request, vehicleId Id)
+	// UpdateVehicle Edit, retire or reactivate a vehicle
+	// (PATCH /api/v1/vehicles/{vehicle_id})
+	UpdateVehicle(w http.ResponseWriter, r *http.Request, vehicleId Id)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -764,6 +1149,24 @@ func (_ Unimplemented) SignIn(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListSites List the organization's sites
+// (GET /api/v1/sites)
+func (_ Unimplemented) ListSites(w http.ResponseWriter, r *http.Request, params ListSitesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateSite Add a site
+// (POST /api/v1/sites)
+func (_ Unimplemented) CreateSite(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateSite Edit a site
+// (PATCH /api/v1/sites/{site_id})
+func (_ Unimplemented) UpdateSite(w http.ResponseWriter, r *http.Request, siteId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListUsers List the organization's users
 // (GET /api/v1/users)
 func (_ Unimplemented) ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams) {
@@ -785,6 +1188,60 @@ func (_ Unimplemented) UpdateUser(w http.ResponseWriter, r *http.Request, userId
 // CreatePasswordReset Make a password reset link for a user
 // (POST /api/v1/users/{user_id}/password-reset)
 func (_ Unimplemented) CreatePasswordReset(w http.ResponseWriter, r *http.Request, userId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListVehicleTypes List the organization's vehicle types
+// (GET /api/v1/vehicle-types)
+func (_ Unimplemented) ListVehicleTypes(w http.ResponseWriter, r *http.Request, params ListVehicleTypesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateVehicleType Add a vehicle type
+// (POST /api/v1/vehicle-types)
+func (_ Unimplemented) CreateVehicleType(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateVehicleType Edit a vehicle type
+// (PATCH /api/v1/vehicle-types/{vehicle_type_id})
+func (_ Unimplemented) UpdateVehicleType(w http.ResponseWriter, r *http.Request, vehicleTypeId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListVehicles List the organization's vehicles
+// (GET /api/v1/vehicles)
+func (_ Unimplemented) ListVehicles(w http.ResponseWriter, r *http.Request, params ListVehiclesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateVehicle Add a vehicle
+// (POST /api/v1/vehicles)
+func (_ Unimplemented) CreateVehicle(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ExportVehicles Export the active vehicles as CSV
+// (GET /api/v1/vehicles/export)
+func (_ Unimplemented) ExportVehicles(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ImportVehicles Import vehicles from CSV
+// (POST /api/v1/vehicles/import)
+func (_ Unimplemented) ImportVehicles(w http.ResponseWriter, r *http.Request, params ImportVehiclesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetVehicle Show a vehicle
+// (GET /api/v1/vehicles/{vehicle_id})
+func (_ Unimplemented) GetVehicle(w http.ResponseWriter, r *http.Request, vehicleId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateVehicle Edit, retire or reactivate a vehicle
+// (PATCH /api/v1/vehicles/{vehicle_id})
+func (_ Unimplemented) UpdateVehicle(w http.ResponseWriter, r *http.Request, vehicleId Id) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -994,6 +1451,92 @@ func (siw *ServerInterfaceWrapper) SignIn(w http.ResponseWriter, r *http.Request
 	handler.ServeHTTP(w, r)
 }
 
+// ListSites operation middleware
+func (siw *ServerInterfaceWrapper) ListSites(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSitesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSites(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateSite operation middleware
+func (siw *ServerInterfaceWrapper) CreateSite(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateSite(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateSite operation middleware
+func (siw *ServerInterfaceWrapper) UpdateSite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "site_id" -------------
+	var siteId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "site_id", chi.URLParam(r, "site_id"), &siteId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "site_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateSite(w, r, siteId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListUsers operation middleware
 func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Request) {
 
@@ -1097,6 +1640,251 @@ func (siw *ServerInterfaceWrapper) CreatePasswordReset(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreatePasswordReset(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListVehicleTypes operation middleware
+func (siw *ServerInterfaceWrapper) ListVehicleTypes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListVehicleTypesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListVehicleTypes(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateVehicleType operation middleware
+func (siw *ServerInterfaceWrapper) CreateVehicleType(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateVehicleType(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateVehicleType operation middleware
+func (siw *ServerInterfaceWrapper) UpdateVehicleType(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "vehicle_type_id" -------------
+	var vehicleTypeId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "vehicle_type_id", chi.URLParam(r, "vehicle_type_id"), &vehicleTypeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_type_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateVehicleType(w, r, vehicleTypeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListVehicles operation middleware
+func (siw *ServerInterfaceWrapper) ListVehicles(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListVehiclesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListVehicles(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateVehicle operation middleware
+func (siw *ServerInterfaceWrapper) CreateVehicle(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateVehicle(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportVehicles operation middleware
+func (siw *ServerInterfaceWrapper) ExportVehicles(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportVehicles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ImportVehicles operation middleware
+func (siw *ServerInterfaceWrapper) ImportVehicles(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ImportVehiclesParams
+
+	// ------------- Optional query parameter "dry_run" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "dry_run", r.URL.Query(), &params.DryRun, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "dry_run"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "dry_run", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportVehicles(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetVehicle operation middleware
+func (siw *ServerInterfaceWrapper) GetVehicle(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "vehicle_id" -------------
+	var vehicleId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "vehicle_id", chi.URLParam(r, "vehicle_id"), &vehicleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetVehicle(w, r, vehicleId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateVehicle operation middleware
+func (siw *ServerInterfaceWrapper) UpdateVehicle(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "vehicle_id" -------------
+	var vehicleId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "vehicle_id", chi.URLParam(r, "vehicle_id"), &vehicleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateVehicle(w, r, vehicleId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1251,6 +2039,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v1/session", wrapper.SignIn)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/sites", wrapper.ListSites)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/sites", wrapper.CreateSite)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/sites/{site_id}", wrapper.UpdateSite)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/users", wrapper.ListUsers)
 	})
 	r.Group(func(r chi.Router) {
@@ -1261,6 +2058,33 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/users/{user_id}/password-reset", wrapper.CreatePasswordReset)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/vehicle-types", wrapper.ListVehicleTypes)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/vehicle-types", wrapper.CreateVehicleType)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/vehicle-types/{vehicle_type_id}", wrapper.UpdateVehicleType)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/vehicles", wrapper.ListVehicles)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/vehicles", wrapper.CreateVehicle)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/vehicles/export", wrapper.ExportVehicles)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/vehicles/import", wrapper.ImportVehicles)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/vehicles/{vehicle_id}", wrapper.GetVehicle)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/vehicles/{vehicle_id}", wrapper.UpdateVehicle)
 	})
 
 	return r
@@ -1657,6 +2481,124 @@ func (response SignIndefaultApplicationProblemPlusJSONResponse) VisitSignInRespo
 	return err
 }
 
+type ListSitesRequestObject struct {
+	Params ListSitesParams
+}
+
+type ListSitesResponseObject interface {
+	VisitListSitesResponse(w http.ResponseWriter) error
+}
+
+type ListSites200JSONResponse SiteList
+
+func (response ListSites200JSONResponse) VisitListSitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSitesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListSitesdefaultApplicationProblemPlusJSONResponse) VisitListSitesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSiteRequestObject struct {
+	Body *CreateSiteJSONRequestBody
+}
+
+type CreateSiteResponseObject interface {
+	VisitCreateSiteResponse(w http.ResponseWriter) error
+}
+
+type CreateSite201JSONResponse Site
+
+func (response CreateSite201JSONResponse) VisitCreateSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSitedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateSitedefaultApplicationProblemPlusJSONResponse) VisitCreateSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSiteRequestObject struct {
+	SiteId Id `json:"site_id"`
+	Body   *UpdateSiteJSONRequestBody
+}
+
+type UpdateSiteResponseObject interface {
+	VisitUpdateSiteResponse(w http.ResponseWriter) error
+}
+
+type UpdateSite200JSONResponse Site
+
+func (response UpdateSite200JSONResponse) VisitUpdateSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSitedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateSitedefaultApplicationProblemPlusJSONResponse) VisitUpdateSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListUsersRequestObject struct {
 	Params ListUsersParams
 }
@@ -1814,6 +2756,391 @@ func (response CreatePasswordResetdefaultApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type ListVehicleTypesRequestObject struct {
+	Params ListVehicleTypesParams
+}
+
+type ListVehicleTypesResponseObject interface {
+	VisitListVehicleTypesResponse(w http.ResponseWriter) error
+}
+
+type ListVehicleTypes200JSONResponse VehicleTypeList
+
+func (response ListVehicleTypes200JSONResponse) VisitListVehicleTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListVehicleTypesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListVehicleTypesdefaultApplicationProblemPlusJSONResponse) VisitListVehicleTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateVehicleTypeRequestObject struct {
+	Body *CreateVehicleTypeJSONRequestBody
+}
+
+type CreateVehicleTypeResponseObject interface {
+	VisitCreateVehicleTypeResponse(w http.ResponseWriter) error
+}
+
+type CreateVehicleType201JSONResponse VehicleType
+
+func (response CreateVehicleType201JSONResponse) VisitCreateVehicleTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateVehicleTypedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateVehicleTypedefaultApplicationProblemPlusJSONResponse) VisitCreateVehicleTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateVehicleTypeRequestObject struct {
+	VehicleTypeId Id `json:"vehicle_type_id"`
+	Body          *UpdateVehicleTypeJSONRequestBody
+}
+
+type UpdateVehicleTypeResponseObject interface {
+	VisitUpdateVehicleTypeResponse(w http.ResponseWriter) error
+}
+
+type UpdateVehicleType200JSONResponse VehicleType
+
+func (response UpdateVehicleType200JSONResponse) VisitUpdateVehicleTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateVehicleTypedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateVehicleTypedefaultApplicationProblemPlusJSONResponse) VisitUpdateVehicleTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListVehiclesRequestObject struct {
+	Params ListVehiclesParams
+}
+
+type ListVehiclesResponseObject interface {
+	VisitListVehiclesResponse(w http.ResponseWriter) error
+}
+
+type ListVehicles200JSONResponse VehicleList
+
+func (response ListVehicles200JSONResponse) VisitListVehiclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListVehiclesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListVehiclesdefaultApplicationProblemPlusJSONResponse) VisitListVehiclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateVehicleRequestObject struct {
+	Body *CreateVehicleJSONRequestBody
+}
+
+type CreateVehicleResponseObject interface {
+	VisitCreateVehicleResponse(w http.ResponseWriter) error
+}
+
+type CreateVehicle201JSONResponse Vehicle
+
+func (response CreateVehicle201JSONResponse) VisitCreateVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateVehicledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateVehicledefaultApplicationProblemPlusJSONResponse) VisitCreateVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportVehiclesRequestObject struct {
+}
+
+type ExportVehiclesResponseObject interface {
+	VisitExportVehiclesResponse(w http.ResponseWriter) error
+}
+
+type ExportVehicles200ResponseHeaders struct {
+	ContentDisposition string
+}
+
+type ExportVehicles200TextcsvResponse struct {
+	Body          io.Reader
+	Headers       ExportVehicles200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportVehicles200TextcsvResponse) VisitExportVehiclesResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+		}
+		w.Header().Set("Content-Disposition", v)
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportVehiclesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ExportVehiclesdefaultApplicationProblemPlusJSONResponse) VisitExportVehiclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportVehiclesRequestObject struct {
+	Params ImportVehiclesParams
+	Body   io.Reader
+}
+
+type ImportVehiclesResponseObject interface {
+	VisitImportVehiclesResponse(w http.ResponseWriter) error
+}
+
+type ImportVehicles200JSONResponse VehicleImport
+
+func (response ImportVehicles200JSONResponse) VisitImportVehiclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportVehicles422ApplicationProblemPlusJSONResponse VehicleImportProblem
+
+func (response ImportVehicles422ApplicationProblemPlusJSONResponse) VisitImportVehiclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportVehiclesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ImportVehiclesdefaultApplicationProblemPlusJSONResponse) VisitImportVehiclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVehicleRequestObject struct {
+	VehicleId Id `json:"vehicle_id"`
+}
+
+type GetVehicleResponseObject interface {
+	VisitGetVehicleResponse(w http.ResponseWriter) error
+}
+
+type GetVehicle200JSONResponse Vehicle
+
+func (response GetVehicle200JSONResponse) VisitGetVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVehicledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetVehicledefaultApplicationProblemPlusJSONResponse) VisitGetVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateVehicleRequestObject struct {
+	VehicleId Id `json:"vehicle_id"`
+	Body      *UpdateVehicleJSONRequestBody
+}
+
+type UpdateVehicleResponseObject interface {
+	VisitUpdateVehicleResponse(w http.ResponseWriter) error
+}
+
+type UpdateVehicle200JSONResponse Vehicle
+
+func (response UpdateVehicle200JSONResponse) VisitUpdateVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateVehicledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateVehicledefaultApplicationProblemPlusJSONResponse) VisitUpdateVehicleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// SignInApp Sign in to the driver app
@@ -1846,6 +3173,15 @@ type StrictServerInterface interface {
 	// SignIn Sign in to the dashboard
 	// (POST /api/v1/session)
 	SignIn(ctx context.Context, request SignInRequestObject) (SignInResponseObject, error)
+	// ListSites List the organization's sites
+	// (GET /api/v1/sites)
+	ListSites(ctx context.Context, request ListSitesRequestObject) (ListSitesResponseObject, error)
+	// CreateSite Add a site
+	// (POST /api/v1/sites)
+	CreateSite(ctx context.Context, request CreateSiteRequestObject) (CreateSiteResponseObject, error)
+	// UpdateSite Edit a site
+	// (PATCH /api/v1/sites/{site_id})
+	UpdateSite(ctx context.Context, request UpdateSiteRequestObject) (UpdateSiteResponseObject, error)
 	// ListUsers List the organization's users
 	// (GET /api/v1/users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -1858,6 +3194,33 @@ type StrictServerInterface interface {
 	// CreatePasswordReset Make a password reset link for a user
 	// (POST /api/v1/users/{user_id}/password-reset)
 	CreatePasswordReset(ctx context.Context, request CreatePasswordResetRequestObject) (CreatePasswordResetResponseObject, error)
+	// ListVehicleTypes List the organization's vehicle types
+	// (GET /api/v1/vehicle-types)
+	ListVehicleTypes(ctx context.Context, request ListVehicleTypesRequestObject) (ListVehicleTypesResponseObject, error)
+	// CreateVehicleType Add a vehicle type
+	// (POST /api/v1/vehicle-types)
+	CreateVehicleType(ctx context.Context, request CreateVehicleTypeRequestObject) (CreateVehicleTypeResponseObject, error)
+	// UpdateVehicleType Edit a vehicle type
+	// (PATCH /api/v1/vehicle-types/{vehicle_type_id})
+	UpdateVehicleType(ctx context.Context, request UpdateVehicleTypeRequestObject) (UpdateVehicleTypeResponseObject, error)
+	// ListVehicles List the organization's vehicles
+	// (GET /api/v1/vehicles)
+	ListVehicles(ctx context.Context, request ListVehiclesRequestObject) (ListVehiclesResponseObject, error)
+	// CreateVehicle Add a vehicle
+	// (POST /api/v1/vehicles)
+	CreateVehicle(ctx context.Context, request CreateVehicleRequestObject) (CreateVehicleResponseObject, error)
+	// ExportVehicles Export the active vehicles as CSV
+	// (GET /api/v1/vehicles/export)
+	ExportVehicles(ctx context.Context, request ExportVehiclesRequestObject) (ExportVehiclesResponseObject, error)
+	// ImportVehicles Import vehicles from CSV
+	// (POST /api/v1/vehicles/import)
+	ImportVehicles(ctx context.Context, request ImportVehiclesRequestObject) (ImportVehiclesResponseObject, error)
+	// GetVehicle Show a vehicle
+	// (GET /api/v1/vehicles/{vehicle_id})
+	GetVehicle(ctx context.Context, request GetVehicleRequestObject) (GetVehicleResponseObject, error)
+	// UpdateVehicle Edit, retire or reactivate a vehicle
+	// (PATCH /api/v1/vehicles/{vehicle_id})
+	UpdateVehicle(ctx context.Context, request UpdateVehicleRequestObject) (UpdateVehicleResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -2181,6 +3544,96 @@ func (sh *strictHandler) SignIn(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListSites operation middleware
+func (sh *strictHandler) ListSites(w http.ResponseWriter, r *http.Request, params ListSitesParams) {
+	var request ListSitesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSites(ctx, request.(ListSitesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSites")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSitesResponseObject); ok {
+		if err := validResponse.VisitListSitesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateSite operation middleware
+func (sh *strictHandler) CreateSite(w http.ResponseWriter, r *http.Request) {
+	var request CreateSiteRequestObject
+
+	var body CreateSiteJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateSite(ctx, request.(CreateSiteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateSite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateSiteResponseObject); ok {
+		if err := validResponse.VisitCreateSiteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateSite operation middleware
+func (sh *strictHandler) UpdateSite(w http.ResponseWriter, r *http.Request, siteId Id) {
+	var request UpdateSiteRequestObject
+
+	request.SiteId = siteId
+
+	var body UpdateSiteJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateSite(ctx, request.(UpdateSiteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateSite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateSiteResponseObject); ok {
+		if err := validResponse.VisitUpdateSiteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListUsers operation middleware
 func (sh *strictHandler) ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams) {
 	var request ListUsersRequestObject
@@ -2290,6 +3743,264 @@ func (sh *strictHandler) CreatePasswordReset(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreatePasswordResetResponseObject); ok {
 		if err := validResponse.VisitCreatePasswordResetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListVehicleTypes operation middleware
+func (sh *strictHandler) ListVehicleTypes(w http.ResponseWriter, r *http.Request, params ListVehicleTypesParams) {
+	var request ListVehicleTypesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListVehicleTypes(ctx, request.(ListVehicleTypesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListVehicleTypes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListVehicleTypesResponseObject); ok {
+		if err := validResponse.VisitListVehicleTypesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateVehicleType operation middleware
+func (sh *strictHandler) CreateVehicleType(w http.ResponseWriter, r *http.Request) {
+	var request CreateVehicleTypeRequestObject
+
+	var body CreateVehicleTypeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateVehicleType(ctx, request.(CreateVehicleTypeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateVehicleType")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateVehicleTypeResponseObject); ok {
+		if err := validResponse.VisitCreateVehicleTypeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateVehicleType operation middleware
+func (sh *strictHandler) UpdateVehicleType(w http.ResponseWriter, r *http.Request, vehicleTypeId Id) {
+	var request UpdateVehicleTypeRequestObject
+
+	request.VehicleTypeId = vehicleTypeId
+
+	var body UpdateVehicleTypeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateVehicleType(ctx, request.(UpdateVehicleTypeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateVehicleType")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateVehicleTypeResponseObject); ok {
+		if err := validResponse.VisitUpdateVehicleTypeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListVehicles operation middleware
+func (sh *strictHandler) ListVehicles(w http.ResponseWriter, r *http.Request, params ListVehiclesParams) {
+	var request ListVehiclesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListVehicles(ctx, request.(ListVehiclesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListVehicles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListVehiclesResponseObject); ok {
+		if err := validResponse.VisitListVehiclesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateVehicle operation middleware
+func (sh *strictHandler) CreateVehicle(w http.ResponseWriter, r *http.Request) {
+	var request CreateVehicleRequestObject
+
+	var body CreateVehicleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateVehicle(ctx, request.(CreateVehicleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateVehicle")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateVehicleResponseObject); ok {
+		if err := validResponse.VisitCreateVehicleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportVehicles operation middleware
+func (sh *strictHandler) ExportVehicles(w http.ResponseWriter, r *http.Request) {
+	var request ExportVehiclesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportVehicles(ctx, request.(ExportVehiclesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportVehicles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportVehiclesResponseObject); ok {
+		if err := validResponse.VisitExportVehiclesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ImportVehicles operation middleware
+func (sh *strictHandler) ImportVehicles(w http.ResponseWriter, r *http.Request, params ImportVehiclesParams) {
+	var request ImportVehiclesRequestObject
+
+	request.Params = params
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ImportVehicles(ctx, request.(ImportVehiclesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportVehicles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportVehiclesResponseObject); ok {
+		if err := validResponse.VisitImportVehiclesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetVehicle operation middleware
+func (sh *strictHandler) GetVehicle(w http.ResponseWriter, r *http.Request, vehicleId Id) {
+	var request GetVehicleRequestObject
+
+	request.VehicleId = vehicleId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetVehicle(ctx, request.(GetVehicleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetVehicle")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetVehicleResponseObject); ok {
+		if err := validResponse.VisitGetVehicleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateVehicle operation middleware
+func (sh *strictHandler) UpdateVehicle(w http.ResponseWriter, r *http.Request, vehicleId Id) {
+	var request UpdateVehicleRequestObject
+
+	request.VehicleId = vehicleId
+
+	var body UpdateVehicleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateVehicle(ctx, request.(UpdateVehicleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateVehicle")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateVehicleResponseObject); ok {
+		if err := validResponse.VisitUpdateVehicleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

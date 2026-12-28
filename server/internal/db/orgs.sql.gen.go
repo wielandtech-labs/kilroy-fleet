@@ -43,7 +43,7 @@ const lockOrg = `-- name: LockOrg :exec
 SELECT id FROM orgs WHERE id = $1 FOR NO KEY UPDATE
 `
 
-// Makes changes to one org's users happen one at a time.
+// Makes changes to one org's users or fleet happen one at a time.
 func (q *Queries) LockOrg(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockOrg, id)
 	return err

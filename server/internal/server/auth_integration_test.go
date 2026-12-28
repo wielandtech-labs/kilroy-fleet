@@ -128,7 +128,7 @@ func resetToken(t *testing.T, s *Server, admin access.Actor, userID uuid.UUID) s
 	return token
 }
 
-type fleet struct {
+type signInFleet struct {
 	*Server
 	now  *clock.Fake
 	dana access.Actor // an admin
@@ -136,7 +136,7 @@ type fleet struct {
 }
 
 // newSignInFleet has two users who can sign in with testPassword.
-func newSignInFleet(t *testing.T) fleet {
+func newSignInFleet(t *testing.T) signInFleet {
 	t.Helper()
 	s := newTestServer(t.Output())
 	s.Pool = testdb.New(t)
@@ -146,7 +146,7 @@ func newSignInFleet(t *testing.T) fleet {
 	sam := addUser(t, s, dana, `{"name":"Sam","email":"sam@example.com","roles":["driver"]}`)
 	setPassword(t, s, dana, dana.UserID, testPassword)
 	setPassword(t, s, dana, sam.Id, testPassword)
-	return fleet{s, now, dana, sam}
+	return signInFleet{s, now, dana, sam}
 }
 
 func TestDashboardSession(t *testing.T) {

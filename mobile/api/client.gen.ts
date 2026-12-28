@@ -5,6 +5,21 @@ import {
   getServerUrl
 } from './server';
 
+export type InspectionType = typeof InspectionType[keyof typeof InspectionType];
+
+
+export const InspectionType = {
+  pre_trip: 'pre_trip',
+  post_trip: 'post_trip',
+  pre_shift: 'pre_shift',
+} as const;
+
+/**
+ * The inspections that vehicles of this type can have.
+ * @minItems 1
+ */
+export type AllowedInspectionTypes = InspectionType[];
+
 export type AnswerResult = typeof AnswerResult[keyof typeof AnswerResult];
 
 
@@ -166,15 +181,6 @@ export const ExpectedStatus = {
   excused: 'excused',
 } as const;
 
-export type InspectionType = typeof InspectionType[keyof typeof InspectionType];
-
-
-export const InspectionType = {
-  pre_trip: 'pre_trip',
-  post_trip: 'post_trip',
-  pre_shift: 'pre_shift',
-} as const;
-
 export interface Meta {
   /** The oldest driver app version that this server accepts. */
   minimum_app_version: string;
@@ -198,11 +204,70 @@ export const MeterUnit = {
  */
 export type NewPassword = string;
 
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+export type SiteName = string;
+
+/**
+ * An IANA time zone name. It decides when a day starts at the site.
+ */
+export type TimeZone = string;
+
+export interface NewSite {
+  name: SiteName;
+  time_zone: TimeZone;
+}
+
 export interface NewUser {
   email: UserEmail;
   name: UserName;
   permissions?: UserPermissions;
   roles: UserRoles;
+}
+
+/**
+ * The fleet's own name for the vehicle. No two active vehicles share one, ignoring case.
+ * @minLength 1
+ * @maxLength 200
+ */
+export type UnitNumber = string;
+
+/**
+ * It needs a VIN, a serial number or both.
+ */
+export interface NewVehicle {
+  meter_unit: MeterUnit;
+  /** @maxLength 200 */
+  plate?: string;
+  /** @maxLength 200 */
+  serial_number?: string;
+  site_id: Id;
+  type_id: Id;
+  unit_number: UnitNumber;
+  /** 17 letters and digits, without I, O and Q. */
+  vin?: string;
+}
+
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+export type VehicleTypeName = string;
+
+export type RuleSet = typeof RuleSet[keyof typeof RuleSet];
+
+
+export const RuleSet = {
+  fmcsa_396: 'fmcsa_396',
+  none: 'none',
+} as const;
+
+export interface NewVehicleType {
+  inspection_types: AllowedInspectionTypes;
+  name: VehicleTypeName;
+  rule_set: RuleSet;
 }
 
 export interface PasswordChange {
@@ -243,14 +308,6 @@ export interface RefreshRequest {
   refresh_token: string;
 }
 
-export type RuleSet = typeof RuleSet[keyof typeof RuleSet];
-
-
-export const RuleSet = {
-  fmcsa_396: 'fmcsa_396',
-  none: 'none',
-} as const;
-
 export type ScanMethod = typeof ScanMethod[keyof typeof ScanMethod];
 
 
@@ -276,6 +333,22 @@ export interface Session {
   user: User;
 }
 
+export interface Site {
+  id: Id;
+  name: SiteName;
+  time_zone: TimeZone;
+}
+
+export interface SiteChanges {
+  name?: SiteName;
+  time_zone?: TimeZone;
+}
+
+export interface SiteList {
+  items: Site[];
+  next_cursor: NextCursor | null;
+}
+
 export type TagStatus = typeof TagStatus[keyof typeof TagStatus];
 
 
@@ -299,6 +372,101 @@ export interface UserList {
   next_cursor: NextCursor | null;
 }
 
+/**
+ * Whether the fleet still has the vehicle. This says nothing about its condition.
+ */
+export type VehicleLifecycle = typeof VehicleLifecycle[keyof typeof VehicleLifecycle];
+
+
+export const VehicleLifecycle = {
+  active: 'active',
+  retired: 'retired',
+} as const;
+
+/**
+ * `vin_check_digit` means that the VIN does not match its own check digit. It is often a typing mistake, but not every country uses check digits.
+ */
+export type VehicleWarning = typeof VehicleWarning[keyof typeof VehicleWarning];
+
+
+export const VehicleWarning = {
+  vin_check_digit: 'vin_check_digit',
+} as const;
+
+/**
+ * It has a VIN, a serial number or both.
+ */
+export interface Vehicle {
+  id: Id;
+  meter_unit: MeterUnit;
+  /**
+     * @maxLength 200
+     * @nullable
+     */
+  plate: string | null;
+  /**
+     * @maxLength 200
+     * @nullable
+     */
+  serial_number: string | null;
+  site_id: Id;
+  status: VehicleLifecycle;
+  type_id: Id;
+  unit_number: UnitNumber;
+  /**
+     * 17 letters and digits, without I, O and Q.
+     * @nullable
+     */
+  vin: string | null;
+  warnings: VehicleWarning[];
+}
+
+export interface VehicleChanges {
+  meter_unit?: MeterUnit;
+  /**
+     * Send an empty string to remove it.
+     * @maxLength 200
+     */
+  plate?: string;
+  /**
+     * Send an empty string to remove it.
+     * @maxLength 200
+     */
+  serial_number?: string;
+  site_id?: Id;
+  status?: VehicleLifecycle;
+  type_id?: Id;
+  unit_number?: UnitNumber;
+  /** 17 letters and digits, without I, O and Q. Send an empty string to remove it. */
+  vin?: string;
+}
+
+export interface VehicleImportIssue {
+  /** The header of the column, or empty if the problem is with the whole row. */
+  column: string;
+  message: string;
+  /** The row as a spreadsheet numbers it, so the headers are row 1. */
+  row: number;
+}
+
+export interface VehicleImport {
+  created: number;
+  dry_run: boolean;
+  unchanged: number;
+  updated: number;
+  /** Values that were accepted, but look wrong. */
+  warnings: VehicleImportIssue[];
+}
+
+export type VehicleImportProblem = Problem & {
+  errors: VehicleImportIssue[];
+};
+
+export interface VehicleList {
+  items: Vehicle[];
+  next_cursor: NextCursor | null;
+}
+
 export type VehicleStatus = typeof VehicleStatus[keyof typeof VehicleStatus];
 
 
@@ -307,6 +475,24 @@ export const VehicleStatus = {
   open_defects: 'open_defects',
   do_not_operate: 'do_not_operate',
 } as const;
+
+export interface VehicleType {
+  id: Id;
+  inspection_types: AllowedInspectionTypes;
+  name: VehicleTypeName;
+  rule_set: RuleSet;
+}
+
+export interface VehicleTypeChanges {
+  inspection_types?: AllowedInspectionTypes;
+  name?: VehicleTypeName;
+  rule_set?: RuleSet;
+}
+
+export interface VehicleTypeList {
+  items: VehicleType[];
+  next_cursor: NextCursor | null;
+}
 
 /**
  * The request failed.
@@ -336,6 +522,17 @@ export type ListDevicesParams = {
   cursor?: CursorParameter;
 };
 
+export type ListSitesParams = {
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
 export type ListUsersParams = {
   /**
    * The most items to return.
@@ -345,6 +542,33 @@ export type ListUsersParams = {
   limit?: LimitParameter;
   /** The `next_cursor` of the previous page. Leave it out for the first page. */
   cursor?: CursorParameter;
+};
+
+export type ListVehicleTypesParams = {
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
+export type ListVehiclesParams = {
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
+export type ImportVehiclesParams = {
+  /** Check the file and answer as the import would, but save nothing. */
+  dry_run?: boolean;
 };
 
 export type HTTPStatusCode1xx = 100 | 101 | 102 | 103;
@@ -886,6 +1110,163 @@ export const signIn = async (credentials: Credentials, options?: RequestInit): P
 
 
 
+export type listSitesResponse200 = {
+  data: SiteList
+  status: 200
+}
+
+export type listSitesResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listSitesResponseSuccess = (listSitesResponse200) & {
+  headers: Headers;
+};
+export type listSitesResponseError = (listSitesResponseDefault) & {
+  headers: Headers;
+};
+
+export type listSitesResponse = (listSitesResponseSuccess | listSitesResponseError)
+
+export const getListSitesUrl = (params?: ListSitesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${getServerUrl()}/api/v1/sites?${stringifiedParams}` : `${getServerUrl()}/api/v1/sites`
+}
+
+/**
+ * Every role. The oldest sites come first.
+ * @summary List the organization's sites
+ */
+export const listSites = async (params?: ListSitesParams, options?: RequestInit): Promise<listSitesResponse> => {
+
+  const res = await fetch(getListSitesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listSitesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listSitesResponse
+}
+
+
+
+export type createSiteResponse201 = {
+  data: Site
+  status: 201
+}
+
+export type createSiteResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 201>
+}
+
+export type createSiteResponseSuccess = (createSiteResponse201) & {
+  headers: Headers;
+};
+export type createSiteResponseError = (createSiteResponseDefault) & {
+  headers: Headers;
+};
+
+export type createSiteResponse = (createSiteResponseSuccess | createSiteResponseError)
+
+export const getCreateSiteUrl = () => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/sites`
+}
+
+/**
+ * Admins only. Fails with `name_taken` if another site has the name, ignoring case.
+ * @summary Add a site
+ */
+export const createSite = async (newSite: NewSite, options?: RequestInit): Promise<createSiteResponse> => {
+
+  const res = await fetch(getCreateSiteUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newSite, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createSiteResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createSiteResponse
+}
+
+
+
+export type updateSiteResponse200 = {
+  data: Site
+  status: 200
+}
+
+export type updateSiteResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type updateSiteResponseSuccess = (updateSiteResponse200) & {
+  headers: Headers;
+};
+export type updateSiteResponseError = (updateSiteResponseDefault) & {
+  headers: Headers;
+};
+
+export type updateSiteResponse = (updateSiteResponseSuccess | updateSiteResponseError)
+
+export const getUpdateSiteUrl = (siteId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/sites/${siteId}`
+}
+
+/**
+ * Admins only. Changes only the fields that are sent. Fails with `name_taken` if another site has the name, ignoring case.
+ * @summary Edit a site
+ */
+export const updateSite = async (siteId: Id,
+    siteChanges: SiteChanges, options?: RequestInit): Promise<updateSiteResponse> => {
+
+  const res = await fetch(getUpdateSiteUrl(siteId),
+  {
+    ...options,
+    ...jsonRequestOptions('PATCH', siteChanges, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: updateSiteResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as updateSiteResponse
+}
+
+
+
 export type listUsersResponse200 = {
   data: UserList
   status: 200
@@ -1090,4 +1471,484 @@ export const createPasswordReset = async (userId: Id, options?: RequestInit): Pr
 
   const data: createPasswordResetResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as createPasswordResetResponse
+}
+
+
+
+export type listVehicleTypesResponse200 = {
+  data: VehicleTypeList
+  status: 200
+}
+
+export type listVehicleTypesResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listVehicleTypesResponseSuccess = (listVehicleTypesResponse200) & {
+  headers: Headers;
+};
+export type listVehicleTypesResponseError = (listVehicleTypesResponseDefault) & {
+  headers: Headers;
+};
+
+export type listVehicleTypesResponse = (listVehicleTypesResponseSuccess | listVehicleTypesResponseError)
+
+export const getListVehicleTypesUrl = (params?: ListVehicleTypesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${getServerUrl()}/api/v1/vehicle-types?${stringifiedParams}` : `${getServerUrl()}/api/v1/vehicle-types`
+}
+
+/**
+ * Every role. The oldest types come first.
+ * @summary List the organization's vehicle types
+ */
+export const listVehicleTypes = async (params?: ListVehicleTypesParams, options?: RequestInit): Promise<listVehicleTypesResponse> => {
+
+  const res = await fetch(getListVehicleTypesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listVehicleTypesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listVehicleTypesResponse
+}
+
+
+
+export type createVehicleTypeResponse201 = {
+  data: VehicleType
+  status: 201
+}
+
+export type createVehicleTypeResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 201>
+}
+
+export type createVehicleTypeResponseSuccess = (createVehicleTypeResponse201) & {
+  headers: Headers;
+};
+export type createVehicleTypeResponseError = (createVehicleTypeResponseDefault) & {
+  headers: Headers;
+};
+
+export type createVehicleTypeResponse = (createVehicleTypeResponseSuccess | createVehicleTypeResponseError)
+
+export const getCreateVehicleTypeUrl = () => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/vehicle-types`
+}
+
+/**
+ * Admins only. Fails with `name_taken` if another type has the name, ignoring case.
+ * @summary Add a vehicle type
+ */
+export const createVehicleType = async (newVehicleType: NewVehicleType, options?: RequestInit): Promise<createVehicleTypeResponse> => {
+
+  const res = await fetch(getCreateVehicleTypeUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newVehicleType, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createVehicleTypeResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createVehicleTypeResponse
+}
+
+
+
+export type updateVehicleTypeResponse200 = {
+  data: VehicleType
+  status: 200
+}
+
+export type updateVehicleTypeResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type updateVehicleTypeResponseSuccess = (updateVehicleTypeResponse200) & {
+  headers: Headers;
+};
+export type updateVehicleTypeResponseError = (updateVehicleTypeResponseDefault) & {
+  headers: Headers;
+};
+
+export type updateVehicleTypeResponse = (updateVehicleTypeResponseSuccess | updateVehicleTypeResponseError)
+
+export const getUpdateVehicleTypeUrl = (vehicleTypeId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/vehicle-types/${vehicleTypeId}`
+}
+
+/**
+ * Admins only. Changes only the fields that are sent. Fails with `name_taken` if another type has the name, ignoring case.
+ * @summary Edit a vehicle type
+ */
+export const updateVehicleType = async (vehicleTypeId: Id,
+    vehicleTypeChanges: VehicleTypeChanges, options?: RequestInit): Promise<updateVehicleTypeResponse> => {
+
+  const res = await fetch(getUpdateVehicleTypeUrl(vehicleTypeId),
+  {
+    ...options,
+    ...jsonRequestOptions('PATCH', vehicleTypeChanges, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: updateVehicleTypeResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as updateVehicleTypeResponse
+}
+
+
+
+export type listVehiclesResponse200 = {
+  data: VehicleList
+  status: 200
+}
+
+export type listVehiclesResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listVehiclesResponseSuccess = (listVehiclesResponse200) & {
+  headers: Headers;
+};
+export type listVehiclesResponseError = (listVehiclesResponseDefault) & {
+  headers: Headers;
+};
+
+export type listVehiclesResponse = (listVehiclesResponseSuccess | listVehiclesResponseError)
+
+export const getListVehiclesUrl = (params?: ListVehiclesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${getServerUrl()}/api/v1/vehicles?${stringifiedParams}` : `${getServerUrl()}/api/v1/vehicles`
+}
+
+/**
+ * Every role. Includes retired vehicles. The oldest records come first.
+ * @summary List the organization's vehicles
+ */
+export const listVehicles = async (params?: ListVehiclesParams, options?: RequestInit): Promise<listVehiclesResponse> => {
+
+  const res = await fetch(getListVehiclesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listVehiclesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listVehiclesResponse
+}
+
+
+
+export type createVehicleResponse201 = {
+  data: Vehicle
+  status: 201
+}
+
+export type createVehicleResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 201>
+}
+
+export type createVehicleResponseSuccess = (createVehicleResponse201) & {
+  headers: Headers;
+};
+export type createVehicleResponseError = (createVehicleResponseDefault) & {
+  headers: Headers;
+};
+
+export type createVehicleResponse = (createVehicleResponseSuccess | createVehicleResponseError)
+
+export const getCreateVehicleUrl = () => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/vehicles`
+}
+
+/**
+ * Admins only. Fails with `unit_number_taken` if another active vehicle has the unit number, ignoring case.
+ * @summary Add a vehicle
+ */
+export const createVehicle = async (newVehicle: NewVehicle, options?: RequestInit): Promise<createVehicleResponse> => {
+
+  const res = await fetch(getCreateVehicleUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newVehicle, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createVehicleResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createVehicleResponse
+}
+
+
+
+export type exportVehiclesResponse200 = {
+  data: string
+  status: 200
+}
+
+export type exportVehiclesResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type exportVehiclesResponseSuccess = (exportVehiclesResponse200) & {
+  headers: Headers;
+};
+export type exportVehiclesResponseError = (exportVehiclesResponseDefault) & {
+  headers: Headers;
+};
+
+export type exportVehiclesResponse = (exportVehiclesResponseSuccess | exportVehiclesResponseError)
+
+export const getExportVehiclesUrl = () => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/vehicles/export`
+}
+
+/**
+ * Every role. The file can be imported again as it is. A cell that a spreadsheet would run as a formula starts with an extra `'`, which the import takes off.
+ * @summary Export the active vehicles as CSV
+ */
+export const exportVehicles = async ( options?: RequestInit): Promise<exportVehiclesResponse> => {
+
+  const res = await fetch(getExportVehiclesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: exportVehiclesResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : body !== null && contentType && !contentType.includes('json') ? body : {}
+  return { data, status: res.status, headers: res.headers } as exportVehiclesResponse
+}
+
+
+
+export type importVehiclesResponse200 = {
+  data: VehicleImport
+  status: 200
+}
+
+export type importVehiclesResponse422 = {
+  data: VehicleImportProblem
+  status: 422
+}
+
+export type importVehiclesResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200 | 422>
+}
+
+export type importVehiclesResponseSuccess = (importVehiclesResponse200) & {
+  headers: Headers;
+};
+export type importVehiclesResponseError = (importVehiclesResponse422 | importVehiclesResponseDefault) & {
+  headers: Headers;
+};
+
+export type importVehiclesResponse = (importVehiclesResponseSuccess | importVehiclesResponseError)
+
+export const getImportVehiclesUrl = (params?: ImportVehiclesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${getServerUrl()}/api/v1/vehicles/import?${stringifiedParams}` : `${getServerUrl()}/api/v1/vehicles/import`
+}
+
+/**
+ * Admins only. The first row holds the headers `unit_number`, `type`, `site`, `vin`, `serial_number`, `plate` and `meter_unit`, in any order. All are required, but the cells under `plate` and under one of `vin` and `serial_number` can be empty. `type` and `site` are names. A row whose unit number belongs to an active vehicle updates that vehicle, and an empty cell clears its value. Every other row adds a vehicle. Vehicles that are not in the file stay as they are. If any row has an error, nothing is saved. The file can be up to 1 MiB.
+ * @summary Import vehicles from CSV
+ */
+export const importVehicles = async (importVehiclesBody: string,
+    params?: ImportVehiclesParams, options?: RequestInit): Promise<importVehiclesResponse> => {
+
+  const res = await fetch(getImportVehiclesUrl(params),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'text/csv' }, options?.headers),
+    body: importVehiclesBody
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: importVehiclesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as importVehiclesResponse
+}
+
+
+
+export type getVehicleResponse200 = {
+  data: Vehicle
+  status: 200
+}
+
+export type getVehicleResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getVehicleResponseSuccess = (getVehicleResponse200) & {
+  headers: Headers;
+};
+export type getVehicleResponseError = (getVehicleResponseDefault) & {
+  headers: Headers;
+};
+
+export type getVehicleResponse = (getVehicleResponseSuccess | getVehicleResponseError)
+
+export const getGetVehicleUrl = (vehicleId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/vehicles/${vehicleId}`
+}
+
+/**
+ * Every role.
+ * @summary Show a vehicle
+ */
+export const getVehicle = async (vehicleId: Id, options?: RequestInit): Promise<getVehicleResponse> => {
+
+  const res = await fetch(getGetVehicleUrl(vehicleId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getVehicleResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getVehicleResponse
+}
+
+
+
+export type updateVehicleResponse200 = {
+  data: Vehicle
+  status: 200
+}
+
+export type updateVehicleResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type updateVehicleResponseSuccess = (updateVehicleResponse200) & {
+  headers: Headers;
+};
+export type updateVehicleResponseError = (updateVehicleResponseDefault) & {
+  headers: Headers;
+};
+
+export type updateVehicleResponse = (updateVehicleResponseSuccess | updateVehicleResponseError)
+
+export const getUpdateVehicleUrl = (vehicleId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/vehicles/${vehicleId}`
+}
+
+/**
+ * Admins only. Changes only the fields that are sent. Vehicles are never deleted. Fails with `unit_number_taken` if another active vehicle has the unit number, ignoring case.
+ * @summary Edit, retire or reactivate a vehicle
+ */
+export const updateVehicle = async (vehicleId: Id,
+    vehicleChanges: VehicleChanges, options?: RequestInit): Promise<updateVehicleResponse> => {
+
+  const res = await fetch(getUpdateVehicleUrl(vehicleId),
+  {
+    ...options,
+    ...jsonRequestOptions('PATCH', vehicleChanges, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: updateVehicleResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as updateVehicleResponse
 }
