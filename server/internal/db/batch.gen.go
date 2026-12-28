@@ -85,8 +85,8 @@ func (b *InsertAnswerBatchResults) Close() error {
 }
 
 const insertScanVerdict = `-- name: InsertScanVerdict :batchexec
-INSERT INTO scan_verdicts (org_id, scan_id, number, verdict, reasons, judged_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO scan_verdicts (org_id, scan_id, number, verdict, reasons, flags, judged_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type InsertScanVerdictBatchResults struct {
@@ -101,6 +101,7 @@ type InsertScanVerdictParams struct {
 	Number   int32
 	Verdict  string
 	Reasons  []string
+	Flags    []string
 	JudgedAt time.Time
 }
 
@@ -113,6 +114,7 @@ func (q *Queries) InsertScanVerdict(ctx context.Context, arg []InsertScanVerdict
 			a.Number,
 			a.Verdict,
 			a.Reasons,
+			a.Flags,
 			a.JudgedAt,
 		}
 		batch.Queue(insertScanVerdict, vals...)

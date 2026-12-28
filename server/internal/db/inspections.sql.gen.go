@@ -59,6 +59,36 @@ func (q *Queries) GetInspection(ctx context.Context, arg GetInspectionParams) (G
 	return i, err
 }
 
+const getUsedCounter = `-- name: GetUsedCounter :one
+SELECT c.scan_id, EXISTS (
+  SELECT FROM used_counters o
+  WHERE o.org_id = c.org_id AND o.tag_id = c.tag_id AND o.number < c.number
+    AND (o.counter < c.counter AND o.scanned_at > c.scanned_at OR o.counter > c.counter AND o.scanned_at < c.scanned_at)
+) AS out_of_order
+FROM used_counters c
+WHERE c.org_id = $1 AND c.tag_id = $2 AND c.counter = $3
+`
+
+type GetUsedCounterParams struct {
+	OrgID   uuid.UUID
+	TagID   uuid.UUID
+	Counter int32
+}
+
+type GetUsedCounterRow struct {
+	ScanID     uuid.UUID
+	OutOfOrder bool
+}
+
+// The scan that used a read of a tag, and whether the order of counters disagrees with the
+// order of times between it and any scan judged before it.
+func (q *Queries) GetUsedCounter(ctx context.Context, arg GetUsedCounterParams) (GetUsedCounterRow, error) {
+	row := q.db.QueryRow(ctx, getUsedCounter, arg.OrgID, arg.TagID, arg.Counter)
+	var i GetUsedCounterRow
+	err := row.Scan(&i.ScanID, &i.OutOfOrder)
+	return i, err
+}
+
 const insertAmendment = `-- name: InsertAmendment :exec
 INSERT INTO amendments (id, org_id, inspection_id, author_id, created_at, text)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -258,6 +288,31 @@ func (q *Queries) ListAnswers(ctx context.Context, arg ListAnswersParams) ([]Lis
 	return items, nil
 }
 
+const listInspectionIDs = `-- name: ListInspectionIDs :many
+SELECT id FROM inspections WHERE org_id = $1 ORDER BY received_at, id
+`
+
+// In the order that they arrived in.
+func (q *Queries) ListInspectionIDs(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listInspectionIDs, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listInspections = `-- name: ListInspections :many
 SELECT i.id, i.walkaround_id, i.vehicle_id, w.driver_id, i.template_version_id, t.inspection_type, i.completed_at, i.received_at
 FROM inspections i
@@ -344,9 +399,10 @@ func (q *Queries) ListInspections(ctx context.Context, arg ListInspectionsParams
 
 const listZoneScans = `-- name: ListZoneScans :many
 SELECT s.id, s.zone_id, s.method, s.raw, s.no_scan_reason, s.phone_time, s.photo_ids,
-  coalesce(v.verdict, 'pending')::text AS verdict, coalesce(v.reasons, '{}')::text[] AS reasons
+  coalesce(v.number, 0)::integer AS verdict_number, coalesce(v.verdict, 'pending')::text AS verdict,
+  coalesce(v.reasons, '{}')::text[] AS reasons, coalesce(v.flags, '{}')::text[] AS flags
 FROM zone_scans s LEFT JOIN LATERAL (
-  SELECT verdict, reasons FROM scan_verdicts
+  SELECT number, verdict, reasons, flags FROM scan_verdicts
   WHERE org_id = s.org_id AND scan_id = s.id
   ORDER BY number DESC
   LIMIT 1
@@ -361,18 +417,20 @@ type ListZoneScansParams struct {
 }
 
 type ListZoneScansRow struct {
-	ID           uuid.UUID
-	ZoneID       uuid.UUID
-	Method       string
-	Raw          []byte
-	NoScanReason *string
-	PhoneTime    time.Time
-	PhotoIds     []uuid.UUID
-	Verdict      string
-	Reasons      []string
+	ID            uuid.UUID
+	ZoneID        uuid.UUID
+	Method        string
+	Raw           []byte
+	NoScanReason  *string
+	PhoneTime     time.Time
+	PhotoIds      []uuid.UUID
+	VerdictNumber int32
+	Verdict       string
+	Reasons       []string
+	Flags         []string
 }
 
-// With the latest verdict of each scan.
+// With the latest verdict of each scan. Its number is 0 if there is none.
 func (q *Queries) ListZoneScans(ctx context.Context, arg ListZoneScansParams) ([]ListZoneScansRow, error) {
 	rows, err := q.db.Query(ctx, listZoneScans, arg.OrgID, arg.InspectionID)
 	if err != nil {
@@ -390,8 +448,10 @@ func (q *Queries) ListZoneScans(ctx context.Context, arg ListZoneScansParams) ([
 			&i.NoScanReason,
 			&i.PhoneTime,
 			&i.PhotoIds,
+			&i.VerdictNumber,
 			&i.Verdict,
 			&i.Reasons,
+			&i.Flags,
 		); err != nil {
 			return nil, err
 		}
@@ -404,7 +464,7 @@ func (q *Queries) ListZoneScans(ctx context.Context, arg ListZoneScansParams) ([
 }
 
 const tagAt = `-- name: TagAt :one
-SELECT t.retired_at, a.vehicle_id, a.zone_id
+SELECT t.id, t.retired_at, t.uid, t.key_version, t.read_key_number, a.vehicle_id, a.zone_id
 FROM tags t LEFT JOIN tag_assignments a ON a.org_id = t.org_id AND a.tag_id = t.id
   AND a.started_at <= $1 AND (a.ended_at IS NULL OR a.ended_at > $1)
 WHERE t.org_id = $2 AND t.public_id = $3
@@ -417,17 +477,55 @@ type TagAtParams struct {
 }
 
 type TagAtRow struct {
-	RetiredAt *time.Time
-	VehicleID *uuid.UUID
-	ZoneID    *uuid.UUID
+	ID            uuid.UUID
+	RetiredAt     *time.Time
+	Uid           []byte
+	KeyVersion    *int16
+	ReadKeyNumber *int16
+	VehicleID     *uuid.UUID
+	ZoneID        *uuid.UUID
 }
 
 // A tag, and where it was at a time. It was in at most one zone.
 func (q *Queries) TagAt(ctx context.Context, arg TagAtParams) (TagAtRow, error) {
 	row := q.db.QueryRow(ctx, tagAt, arg.At, arg.OrgID, arg.PublicID)
 	var i TagAtRow
-	err := row.Scan(&i.RetiredAt, &i.VehicleID, &i.ZoneID)
+	err := row.Scan(
+		&i.ID,
+		&i.RetiredAt,
+		&i.Uid,
+		&i.KeyVersion,
+		&i.ReadKeyNumber,
+		&i.VehicleID,
+		&i.ZoneID,
+	)
 	return i, err
+}
+
+const useCounter = `-- name: UseCounter :exec
+INSERT INTO used_counters (org_id, tag_id, counter, scan_id, scanned_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (org_id, tag_id, counter) DO NOTHING
+`
+
+type UseCounterParams struct {
+	OrgID     uuid.UUID
+	TagID     uuid.UUID
+	Counter   int32
+	ScanID    uuid.UUID
+	ScannedAt time.Time
+}
+
+// Does nothing if a scan has used this read of the tag already.
+func (q *Queries) UseCounter(ctx context.Context, arg UseCounterParams) error {
+	_, err := q.db.Exec(ctx, useCounter,
+		arg.OrgID,
+		arg.TagID,
+		arg.Counter,
+		arg.ScanID,
+		arg.ScannedAt,
+	)
+	return err
 }
 
 const vehicleHadType = `-- name: VehicleHadType :one

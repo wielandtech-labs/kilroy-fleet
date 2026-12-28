@@ -138,6 +138,25 @@ func TestAdminCreate(t *testing.T) {
 	}
 }
 
+func TestVerdictsRecompute(t *testing.T) {
+	env := map[string]string{
+		"KILROY_DATABASE_URL": testdb.URL(testdb.NewEmpty(t)),
+		"KILROY_PUBLIC_URL":   "https://kilroy.example.com",
+	}
+	getenv := func(name string) string { return env[name] }
+	recompute := []string{"verdicts", "recompute", "--save"}
+	if err := run(t.Context(), recompute, getenv, t.Output()); err == nil || !strings.Contains(err.Error(), "kilroy migrate") {
+		t.Errorf("before migrating: error = %v, want one that says what to run", err)
+	}
+	if err := run(t.Context(), []string{"migrate"}, getenv, t.Output()); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if err := run(t.Context(), recompute, getenv, &out); err != nil || out.String() != "Scans judged: 0. Verdicts that differ: 0.\nNothing to save.\n" {
+		t.Errorf("printed %q, %v", out.String(), err)
+	}
+}
+
 // wantResetLink checks that a command printed a link, and not in a log line, because logs
 // are kept.
 func wantResetLink(t *testing.T, out string) {

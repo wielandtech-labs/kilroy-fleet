@@ -28,40 +28,6 @@ func id(n byte) uuid.UUID {
 
 func ptr[T any](value T) *T { return &value }
 
-func TestJudge(t *testing.T) {
-	at := time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)
-	truck, front, rear := id(1), id(2), id(3)
-	here := &place{truck, front}
-	for name, tt := range map[string]struct {
-		scan    api.ZoneScan
-		tag     *tagState
-		verdict api.ScanVerdict
-		reason  string
-	}{
-		"rule 1, missing":              {api.ZoneScan{Method: "none", Reason: ptr(api.NoScanReasonTagMissing)}, nil, "unverified", "tag_missing"},
-		"rule 1, other":                {api.ZoneScan{Method: "none", Reason: ptr(api.NoScanReasonOther)}, nil, "unverified", "other"},
-		"rule 2":                       {api.ZoneScan{Method: "qr"}, nil, "rejected", "unknown_tag"},
-		"rule 3, other zone":           {api.ZoneScan{Method: "qr"}, &tagState{at: &place{truck, rear}}, "rejected", "wrong_zone"},
-		"rule 3, other vehicle":        {api.ZoneScan{Method: "qr"}, &tagState{at: &place{id(9), front}}, "rejected", "wrong_zone"},
-		"rule 3, in no zone":           {api.ZoneScan{Method: "qr"}, &tagState{}, "rejected", "wrong_zone"},
-		"rule 3, retired later":        {api.ZoneScan{Method: "qr"}, &tagState{retiredAt: ptr(at.Add(time.Microsecond))}, "rejected", "wrong_zone"},
-		"rule 4":                       {api.ZoneScan{Method: "qr"}, &tagState{retiredAt: ptr(at.Add(-time.Hour))}, "rejected", "retired_tag"},
-		"rule 4, at the same moment":   {api.ZoneScan{Method: "qr"}, &tagState{retiredAt: &at}, "rejected", "retired_tag"},
-		"rule 8, QR":                   {api.ZoneScan{Method: "qr"}, &tagState{at: here}, "basic", ""},
-		"rule 8, plain NFC":            {api.ZoneScan{Method: "nfc_plain"}, &tagState{at: here}, "basic", ""},
-		"rule 8, retired after a scan": {api.ZoneScan{Method: "qr"}, &tagState{at: here, retiredAt: ptr(at.Add(time.Hour))}, "basic", ""},
-	} {
-		tt.scan.ZoneId = front
-		want := verdict{tt.verdict, []string{}}
-		if tt.reason != "" {
-			want.reasons = []string{tt.reason}
-		}
-		if got := judge(tt.scan, truck, at, tt.tag); !reflect.DeepEqual(got, want) {
-			t.Errorf("%s: %+v, want %+v", name, got, want)
-		}
-	}
-}
-
 func sample() api.InspectionRecord {
 	at := time.Date(2026, 3, 2, 6, 0, 0, 123456789, time.FixedZone("", -6*3600))
 	return api.InspectionRecord{
@@ -161,7 +127,7 @@ func TestMalformedRecordsAreRefused(t *testing.T) {
 		func(r *api.InspectionRecord) { r.WalkaroundId = uuid.Nil },
 		func(r *api.InspectionRecord) { r.Scans[0].Id = r.Scans[1].Id },
 		func(r *api.InspectionRecord) { r.Scans[0].Id = uuid.Nil },
-		func(r *api.InspectionRecord) { r.Scans[0].Method = "nfc_secure" },
+		func(r *api.InspectionRecord) { r.Scans[0].Method, r.Scans[0].Raw = "nfc_secure", nil },
 		func(r *api.InspectionRecord) { r.Scans[0].Method = "smell" },
 		func(r *api.InspectionRecord) { r.Scans[0].Raw = nil },
 		func(r *api.InspectionRecord) { r.Scans[0].Raw = ptr(strings.Repeat("ä", maxRaw+1)) },

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -27,6 +28,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/tagcrypto"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/templates"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/verdict"
 )
 
 // These errors, UnfinishedError and users.InvalidError are the caller's doing. Every other
@@ -49,7 +51,8 @@ type Inspection struct {
 	InspectionType api.InspectionType
 	PhoneTime      time.Time // at sync
 	ReceivedAt     time.Time
-	CompletedAt    time.Time // when it was signed, corrected for the phone's clock
+	CompletedAt    time.Time        // when it was signed, corrected for the phone's clock
+	Level          *api.ScanVerdict // nil if the template needs no scans
 	Verdicts       []api.ScanVerdictDetail
 	Unscanned      []uuid.UUID
 	Amendments     []Amendment
@@ -78,8 +81,10 @@ type Filter struct {
 
 // Store reads and adds inspections.
 type Store struct {
-	Pool  *pgxpool.Pool
-	Clock clock.Clock
+	Pool    *pgxpool.Pool
+	Clock   clock.Clock
+	TagKeys tagcrypto.MasterKeys
+	Logger  *slog.Logger
 }
 
 // Submit saves a finished inspection that the actor signed. Sending the same record again
@@ -129,7 +134,7 @@ func (s Store) Submit(ctx context.Context, actor access.Actor, r api.InspectionR
 }
 
 func (s Store) insert(ctx context.Context, tx pgx.Tx, q *db.Queries, actor access.Actor, r api.InspectionRecord, hash []byte, phoneTime, now time.Time) error {
-	orgID, offset := actor.OrgID, now.Sub(phoneTime)
+	orgID, arrived := actor.OrgID, arrival{phoneTime, now}
 
 	// The phone may have been offline while the vehicle was retired or a newer version was
 	// published, so neither matters.
@@ -169,10 +174,7 @@ func (s Store) insert(ctx context.Context, tx pgx.Tx, q *db.Queries, actor acces
 	if driver != actor.UserID {
 		return ErrWalkaroundTaken
 	}
-	completedAt := r.Signature.SignedAt.Add(offset)
-	if completedAt.After(now) { // someone set the phone's clock back after signing
-		completedAt = now
-	}
+	completedAt := arrived.correct(r.Signature.SignedAt)
 	err = q.InsertInspection(ctx, db.InsertInspectionParams{
 		ID: r.Id, OrgID: orgID, WalkaroundID: r.WalkaroundId, VehicleID: r.VehicleId, TemplateVersionID: r.TemplateVersionId,
 		PhoneTimeAtSync: phoneTime, ReceivedAt: now, CompletedAt: completedAt,
@@ -190,7 +192,7 @@ func (s Store) insert(ctx context.Context, tx pgx.Tx, q *db.Queries, actor acces
 	if err := insertAnswers(ctx, q, orgID, r, tracked); err != nil {
 		return err
 	}
-	if err := insertScans(ctx, q, orgID, r, offset, now); err != nil {
+	if err := s.insertScans(ctx, q, orgID, r, arrived); err != nil {
 		return err
 	}
 	err = q.InsertSignature(ctx, db.InsertSignatureParams{
@@ -240,10 +242,9 @@ func reports(r api.InspectionRecord, c templates.Content) []defects.Report {
 	return out
 }
 
-// insertScans saves the scans, each with its first verdict. The offset is how far the phone's
-// clock was behind.
-func insertScans(ctx context.Context, q *db.Queries, orgID uuid.UUID, r api.InspectionRecord, offset time.Duration, now time.Time) error {
-	scans, verdicts := make([]db.InsertZoneScanParams, len(r.Scans)), make([]db.InsertScanVerdictParams, len(r.Scans))
+// insertScans saves the scans, each with its first verdict.
+func (s Store) insertScans(ctx context.Context, q *db.Queries, orgID uuid.UUID, r api.InspectionRecord, a arrival) error {
+	scans := make([]db.InsertZoneScanParams, len(r.Scans))
 	for i, scan := range r.Scans {
 		scans[i] = db.InsertZoneScanParams{
 			ID: scan.Id, OrgID: orgID, InspectionID: r.Id, ZoneID: scan.ZoneId, Method: string(scan.Method),
@@ -252,43 +253,29 @@ func insertScans(ctx context.Context, q *db.Queries, orgID uuid.UUID, r api.Insp
 		if scan.Raw != nil {
 			scans[i].Raw = []byte(*scan.Raw)
 		}
-		at := scan.PhoneTime.Add(offset)
-		tag, err := findTag(ctx, q, orgID, scan, at)
-		if err != nil {
-			return err
-		}
-		v := judge(scan, r.VehicleId, at, tag)
-		verdicts[i] = db.InsertScanVerdictParams{
-			OrgID: orgID, ScanID: scan.Id, Number: 1, Verdict: string(v.verdict), Reasons: v.reasons, JudgedAt: now,
-		}
 	}
 	if err := firstError(q.InsertZoneScan(ctx, scans).Exec); err != nil {
 		return err
 	}
+	var verdicts []db.InsertScanVerdictParams
+	for _, scan := range r.Scans {
+		v, err := s.judge(ctx, q, orgID, r.VehicleId, scan, a)
+		if errors.Is(err, tagcrypto.ErrNoMasterKey) {
+			// The driver cannot help it. `kilroy verdicts recompute` judges the scan later.
+			s.Logger.ErrorContext(ctx, "a scan stays pending because its code cannot be checked", "scan_id", scan.Id, "error", err)
+			continue
+		} else if err != nil {
+			return err
+		}
+		verdicts = append(verdicts, verdictRow(orgID, scan.Id, 1, v, a.receivedAt))
+	}
 	return firstError(q.InsertScanVerdict(ctx, verdicts).Exec)
 }
 
-// findTag returns nil if the scan names no tag of the org.
-func findTag(ctx context.Context, q *db.Queries, orgID uuid.UUID, scan api.ZoneScan, at time.Time) (*tagState, error) {
-	if scan.Raw == nil {
-		return nil, nil
+func verdictRow(orgID, scanID uuid.UUID, number int32, v verdict.Verdict, at time.Time) db.InsertScanVerdictParams {
+	return db.InsertScanVerdictParams{
+		OrgID: orgID, ScanID: scanID, Number: number, Verdict: string(v.Verdict), Reasons: v.Reasons, Flags: v.Flags, JudgedAt: at,
 	}
-	// Tap values do not matter to a plain scan, so neither do bad ones.
-	address, err := tagcrypto.ParseAddress(*scan.Raw)
-	if errors.Is(err, tagcrypto.ErrNotTagAddress) {
-		return nil, nil
-	}
-	row, err := q.TagAt(ctx, db.TagAtParams{OrgID: orgID, PublicID: address.PublicID, At: at})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	} else if err != nil {
-		return nil, err
-	}
-	tag := &tagState{retiredAt: row.RetiredAt}
-	if row.VehicleID != nil && row.ZoneID != nil {
-		tag.at = &place{*row.VehicleID, *row.ZoneID}
-	}
-	return tag, nil
 }
 
 // Get returns one inspection of an org. A driver ID limits it to those that the driver signed.
@@ -336,17 +323,11 @@ func get(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Inspection, e
 		Scans: make([]api.ZoneScan, len(scans)), Answers: make([]api.InspectionAnswer, len(answers)),
 		Signature: api.InspectionSignature{Id: row.SignatureID, SignerId: row.SignerID, SignedAt: row.SignedAt.UTC(), Statement: row.Statement},
 	}
-	verdicts := make([]api.ScanVerdictDetail, len(scans))
+	verdicts, judged := make([]api.ScanVerdictDetail, len(scans)), make([]verdict.ZoneVerdict, len(scans))
 	for i, scan := range scans {
-		r.Scans[i] = api.ZoneScan{
-			Id: scan.ID, ZoneId: scan.ZoneID, Method: api.ScanMethod(scan.Method), Reason: (*api.NoScanReason)(scan.NoScanReason),
-			PhoneTime: scan.PhoneTime.UTC(), PhotoIds: scan.PhotoIds,
-		}
-		if scan.Raw != nil {
-			raw := string(scan.Raw)
-			r.Scans[i].Raw = &raw
-		}
-		verdicts[i] = api.ScanVerdictDetail{ScanId: scan.ID, Verdict: api.ScanVerdict(scan.Verdict), Reasons: scan.Reasons}
+		r.Scans[i] = apiScan(scan)
+		verdicts[i] = api.ScanVerdictDetail{ScanId: scan.ID, Verdict: api.ScanVerdict(scan.Verdict), Reasons: scan.Reasons, Flags: scan.Flags}
+		judged[i] = verdict.ZoneVerdict{ZoneID: scan.ZoneID, Verdict: verdicts[i].Verdict}
 	}
 	for i, a := range answers {
 		r.Answers[i] = api.InspectionAnswer{Id: a.ID, ComponentId: a.ComponentID, Result: api.AnswerResult(a.Result)}
@@ -357,12 +338,23 @@ func get(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Inspection, e
 	found := Inspection{
 		Record: r, RecordSHA256: hex.EncodeToString(row.RecordSha256), InspectionType: api.InspectionType(version.InspectionType),
 		PhoneTime: row.PhoneTimeAtSync, ReceivedAt: row.ReceivedAt, CompletedAt: row.CompletedAt,
-		Verdicts: verdicts, Unscanned: unscanned(r, content), Amendments: make([]Amendment, len(amendments)),
+		Level: verdict.Level(requiredZones(content), judged), Verdicts: verdicts, Unscanned: unscanned(r, content), Amendments: make([]Amendment, len(amendments)),
 	}
 	for i, a := range amendments {
 		found.Amendments[i] = Amendment(a)
 	}
 	return found, nil
+}
+
+func apiScan(row db.ListZoneScansRow) api.ZoneScan {
+	scan := api.ZoneScan{
+		Id: row.ID, ZoneId: row.ZoneID, Method: api.ScanMethod(row.Method), Reason: (*api.NoScanReason)(row.NoScanReason),
+		PhoneTime: row.PhoneTime.UTC(), PhotoIds: row.PhotoIds,
+	}
+	if row.Raw != nil {
+		scan.Raw = new(string(row.Raw))
+	}
+	return scan
 }
 
 func getTemplate(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (db.GetTemplateVersionRow, templates.Content, error) {
