@@ -75,8 +75,24 @@ jobs:
         working-directory: web
       - run: make test-browser
 
-  # The driver app builds without store accounts or signing keys.
+  # Compares with the branch that the change goes into, or on main with the commit before.
+  app-changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.compare.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: compare
+        run: ./scripts/app-changed.sh >> "$GITHUB_OUTPUT"
+
+  # The driver app builds without store accounts or signing keys. GitHub counts a skipped job as passed.
   build-android:
+    needs: app-changed
+    if: needs.app-changed.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -91,9 +107,11 @@ jobs:
       - run: JAVA_HOME="$JAVA_HOME_17_X64" make build-android
 
   build-ios:
+    needs: app-changed
+    if: needs.app-changed.outputs.build == 'true'
     # GitHub often has no free Arm Mac, and cancels a job that waits 15 minutes for one.
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
