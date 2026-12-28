@@ -8,6 +8,7 @@ You need Go, Node, Docker, Git and `make`. The Makefile fetches every other tool
 | `make test-integration` | Server tests against a real Postgres in a container |
 | `make test-browser` | Dashboard tests in Chromium, against the built server and a Postgres container. Run `npm ci` and `npx playwright install chromium` in `web/` once |
 | `make build` | Builds `server/bin/kilroy` with the dashboard inside |
+| `make build-android`, `make build-ios` | Build the driver app for testing, without signing keys. The first needs the Android SDK and Java 17, the second a Mac with Xcode and CocoaPods |
 | `make generate` | Rebuilds generated code |
 | `make dev` | Runs Postgres, the server and the dashboard |
 
@@ -25,6 +26,15 @@ You need Go, Node, Docker, Git and `make`. The Makefile fetches every other tool
 - Put every text that people read in `web/src/text/en.json`.
 - Call the generated client through `call()`, which turns every failure into an `ApiError`.
 - Use the parts in `web/src/components/`. With `npm run dev` in `web/`, `/gallery.html` shows them all.
+
+## Driver app code
+
+- Run `npm ci`, then `npx expo run:android` or `npx expo run:ios` in `mobile/`, for a development build on an emulator or phone. Only development builds accept a server address with `http`.
+- Expo creates `mobile/android` and `mobile/ios` from `app.json`. Change `app.json`, not those folders.
+- Add a screen to `mobile/src/app/`, then to `_layout.tsx` with the state in which it can open.
+- Put every text that people read in `mobile/src/text/en.json`.
+- Call the server as the signed-in driver through `session.authorized()`, which renews expired tokens one request at a time.
+- Code for the phone itself, in Kotlin and Swift, is in `mobile/modules/`.
 
 ## Submit a change
 

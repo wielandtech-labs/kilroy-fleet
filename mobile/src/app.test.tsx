@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: Apache-2.0
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native'
+import { renderRouter, testRouter } from 'expo-router/testing-library'
+import { Alert, AppState } from 'react-native'
+import { failureOf } from '../modules/server-check'
+import { unsentWork } from './session/unsent'
+import { text } from './text'
+import { FakeServer, json, kilroyUrl, meta, refuse } from './test/server'
+
+let mockOnCode: ((event: { data: string }) => void) | undefined
+let mockPermission = { granted: true, canAskAgain: true }
+const mockReadPermission = jest.fn()
+jest.mock('expo-camera', () => ({
+  CameraView: ({ onBarcodeScanned }: { onBarcodeScanned: typeof mockOnCode }) => {
+    mockOnCode = onBarcodeScanned
+    return null
+  },
+  useCameraPermissions: () => [mockPermission, jest.fn(), mockReadPermission],
+}))
+
+let server: FakeServer
+beforeEach(() => {
+  server = new FakeServer()
+  mockPermission = { granted: true, canAskAgain: true }
+})
+
+const openApp = (initialUrl = '/') => renderRouter('./src/app', { initialUrl })
+const button = (name: string) => screen.findByRole('button', { name })
+const press = async (name: string) => fireEvent.press(await button(name))
+const fill = async (label: string, value: string) => fireEvent.changeText(await screen.findByLabelText(label), value)
+
+async function connectTo(address: string) {
+  await fill('Server address', address)
+  await press('Connect')
+}
+
+async function enroll() {
+  await openApp()
+  await connectTo('kilroy.example.com')
+  await press('Yes, connect')
+  await button('Sign in')
+}
+
+async function signIn(password = 'correct horse') {
+  await fill('Email address', 'dana@example.com')
+  await fill('Password', password)
+  await press('Sign in')
+}
+
+async function openHome() {
+  await enroll()
+  await signIn()
+  await screen.findByText('Signed in as Dana Reyes')
+}
+
+test('connects by address, confirms the organization, signs in and signs out', async () => {
+  await openApp()
+  await connectTo('kilroy.example.com')
+  expect(await screen.findByText(`Example Freight\n${kilroyUrl}`)).toBeTruthy()
+  await press('Yes, connect')
+  await signIn()
+  expect(await screen.findByText('Signed in as Dana Reyes')).toBeTruthy()
+  await press('Sign out')
+  expect(await button('Sign in')).toBeTruthy()
+})
+
+test('each connection problem has its own message', async () => {
+  const problems: [string, () => void][] = [
+    ['connect_problem.not_found', () => jest.mocked(failureOf).mockResolvedValueOnce('not_found')],
+    ['connect_problem.unreachable', () => jest.mocked(failureOf).mockResolvedValueOnce('unreachable')],
+    ['connect_problem.certificate_expired', () => jest.mocked(failureOf).mockResolvedValueOnce('certificate_expired')],
+    ['connect_problem.certificate_invalid', () => jest.mocked(failureOf).mockResolvedValueOnce('certificate_invalid')],
+    ['connect_problem.not_kilroy', () => (server.routes['GET /api/v1/meta'] = () => new Response('<html>'))],
+    ['connect_problem.not_kilroy', () => (server.routes['GET /api/v1/meta'] = () => json(200, { name: 'other' }))],
+    ['connect_problem.not_kilroy', () => (server.routes['GET /api/v1/meta'] = () => json(404, {}))],
+    ['connect_problem.server_error', () => (server.routes['GET /api/v1/meta'] = () => new Response('', { status: 502 }))],
+    [
+      'connect_problem.not_set_up',
+      () => (server.routes['GET /api/v1/meta'] = () => json(200, { ...meta, organization_name: '' })),
+    ],
+  ]
+  await openApp()
+  const seen = new Set<string>()
+  for (const [key, prepare] of problems) {
+    server.online = !/not_found|unreachable|certificate/.test(key)
+    prepare()
+    await connectTo('kilroy.example.com')
+    const message = text(key as Parameters<typeof text>[0])
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(message))
+    seen.add(message)
+  }
+  expect(seen.size).toBe(7)
+  await connectTo('not an address')
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(text('connect_problem.bad_address')))
+})
+
+test('connects by enrollment code, and refuses other codes', async () => {
+  await openApp()
+  await press('Scan the QR code')
+  await waitFor(() => expect(mockOnCode).toBeDefined())
+  await act(async () => mockOnCode!({ data: `${kilroyUrl}/t/abcdefgh` }))
+  expect(await screen.findByText(text('scan.not_enrollment'))).toBeTruthy()
+  await press('Scan again')
+  await act(async () => {
+    mockOnCode!({ data: kilroyUrl })
+    mockOnCode!({ data: kilroyUrl })
+  })
+  expect(await button('Yes, connect')).toBeTruthy()
+  expect(server.count('GET /api/v1/meta')).toBe(1)
+})
+
+test('going back while a code is checked stays on the first screen', async () => {
+  const answers: ((response: Response) => void)[] = []
+  server.routes['GET /api/v1/meta'] = () => new Promise((resolve) => answers.push(resolve))
+  await openApp()
+  await press('Scan the QR code')
+  await waitFor(() => expect(mockOnCode).toBeDefined())
+  await act(async () => mockOnCode!({ data: kilroyUrl }))
+  await testRouter.back('/connect')
+  await act(async () => answers[0](json(200, meta)))
+  expect(await button('Connect')).toBeTruthy()
+  expect(screen.queryByText('Is this your fleet?')).toBeNull()
+})
+
+test('offers the settings when the camera is blocked, and looks again afterwards', async () => {
+  const listen = jest.spyOn(AppState, 'addEventListener')
+  mockPermission = { granted: false, canAskAgain: false }
+  await openApp()
+  await press('Scan the QR code')
+  expect(await button('Open settings')).toBeTruthy()
+  await act(async () => listen.mock.calls.forEach(([, listener]) => (listener as (state: string) => void)('active')))
+  expect(mockReadPermission).toHaveBeenCalled()
+})
+
+test('sign-in problems have plain messages', async () => {
+  await enroll()
+  await signIn('wrong')
+  expect(await screen.findByText(text('sign_in.wrong'))).toBeTruthy()
+
+  server.routes['POST /api/v1/app-session'] = () => refuse(429, 'too_many_attempts', { 'Retry-After': '130' })
+  await press('Sign in')
+  expect(await screen.findByText('Too many attempts. Try again in 3 minutes.')).toBeTruthy()
+
+  server.online = false
+  await press('Sign in')
+  expect(await screen.findByText(text('sign_in.no_connection'))).toBeTruthy()
+})
+
+describe('with unsent work', () => {
+  const alertButton = (alert: jest.SpyInstance, name: string) =>
+    (alert.mock.calls[0][2] as { text: string; onPress?: () => void }[]).find((one) => one.text === name)!
+
+  test('signing out warns the driver first', async () => {
+    jest.spyOn(unsentWork, 'count').mockResolvedValue(2)
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    await openHome()
+    await press('Sign out')
+    await waitFor(() => expect(alert).toHaveBeenCalledTimes(1))
+    expect(alert.mock.calls[0][1]).toMatch(/^2 items have not been sent\. .* stay on this phone/)
+    expect(alertButton(alert, 'Cancel').onPress).toBeUndefined()
+    expect(screen.getByText('Signed in as Dana Reyes')).toBeTruthy()
+
+    await act(async () => alertButton(alert, 'Sign out anyway').onPress!())
+    expect(await button('Sign in')).toBeTruthy()
+  })
+
+  test('changing the server warns the driver first', async () => {
+    jest.spyOn(unsentWork, 'count').mockResolvedValue(1)
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    await enroll()
+    await press('Use a different server')
+    await waitFor(() => expect(alert).toHaveBeenCalledTimes(1))
+    expect(alert.mock.calls[0][1]).toMatch(/^1 item has not been sent to Example Freight\./)
+    await act(async () => alertButton(alert, 'Change server anyway').onPress!())
+    expect(await button('Connect')).toBeTruthy()
+  })
+})
+
+test('signing out without unsent work does not warn', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+  await openHome()
+  await press('Sign out')
+  expect(await button('Sign in')).toBeTruthy()
+  expect(alert).not.toHaveBeenCalled()
+})
+
+test('the indicator shows the connection and the unsent work', async () => {
+  const count = jest.spyOn(unsentWork, 'count').mockResolvedValue(0)
+  await openHome()
+  await press('Connected. Nothing is waiting to be sent.')
+  count.mockResolvedValue(3)
+  server.online = false
+  await press('Connected. Nothing is waiting to be sent.')
+  server.online = true
+  await press('No connection to the server. 3 items are waiting to be sent.')
+  expect(await button('3 items are waiting to be sent.')).toBeTruthy()
+})
+
+test('says so when the server ended the session', async () => {
+  await openHome()
+  server.signedOut = true
+  await screen.unmount()
+  await openApp()
+  expect(await screen.findByText(text('sign_in.again'))).toBeTruthy()
+  expect(screen.getByLabelText('Email address')).toHaveProp('value', 'dana@example.com')
+})
+
+test('opens without a connection when signed in', async () => {
+  await openHome()
+  server.online = false
+  await screen.unmount()
+  await openApp()
+  expect(await button('No connection to the server. Nothing is waiting to be sent.')).toBeTruthy()
+  expect(screen.getByText('Signed in as Dana Reyes')).toBeTruthy()
+})
+
+describe('when the server needs a newer app', () => {
+  const requireVersion = (minimum_app_version: string) => {
+    server.routes['GET /api/v1/meta'] = () => json(200, { ...meta, minimum_app_version })
+  }
+
+  test('a signed-in driver is asked to update, and stays signed in', async () => {
+    await openHome()
+    requireVersion('99.0.0')
+    await press('Connected. Nothing is waiting to be sent.')
+    expect(await screen.findByText('Please update the app')).toBeTruthy()
+    requireVersion('0.0.0')
+    await press('Check again')
+    expect(await screen.findByText('Signed in as Dana Reyes')).toBeTruthy()
+  })
+
+  test('a new driver can go back to another server', async () => {
+    requireVersion('99.0.0')
+    await openApp()
+    await connectTo('kilroy.example.com')
+    expect(await screen.findByText('Please update the app')).toBeTruthy()
+    await press('Use a different server')
+    expect(await button('Connect')).toBeTruthy()
+  })
+})
+
+test.each(['/home', '/sign-in', '/no/such/screen', '/confirm?url=https://evil.example.com'])('a link to %s cannot skip enrollment', async (link) => {
+  await openApp(link)
+  expect(await button('Connect')).toBeTruthy()
+})

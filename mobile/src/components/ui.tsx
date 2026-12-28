@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: Apache-2.0
+import { useEffect, useState, type ReactNode } from 'react'
+import {
+  ActivityIndicator,
+  Keyboard,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputProps,
+} from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { text } from '../text'
+import { colors, touchHeight } from './theme'
+
+/**
+ * Android draws the keyboard over the app. iOS makes room for it with a setting of the page.
+ * The height leaves out the navigation bar below the keyboard.
+ */
+function useCoveredHeight(): number {
+  const [height, setHeight] = useState(0)
+  useEffect(() => {
+    if (Platform.OS !== 'android') return
+    const shown = Keyboard.addListener('keyboardDidShow', (event) => setHeight(event.endCoordinates.height))
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setHeight(0))
+    return () => {
+      shown.remove()
+      hidden.remove()
+    }
+  }, [])
+  return height
+}
+
+/** A page that scrolls when the text is large or the keyboard is open. */
+export function Screen({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets()
+  const keyboard = useCoveredHeight()
+  return (
+    <View style={[styles.screen, { paddingBottom: keyboard === 0 ? 0 : keyboard + insets.bottom }]}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: 24 + insets.bottom, paddingLeft: 20 + insets.left, paddingRight: 20 + insets.right },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+      >
+        {children}
+      </ScrollView>
+    </View>
+  )
+}
+
+export function Paragraph({ children, quiet = false }: { children: ReactNode; quiet?: boolean }) {
+  return <Text style={[styles.text, quiet && styles.quiet]}>{children}</Text>
+}
+
+export function Heading({ children }: { children: ReactNode }) {
+  return (
+    <Text accessibilityRole="header" style={styles.heading}>
+      {children}
+    </Text>
+  )
+}
+
+/** Something that went wrong. Screen readers announce it as soon as it appears. */
+export function Problem({ children }: { children: ReactNode }) {
+  return (
+    <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={[styles.box, styles.problem]}>
+      {children}
+    </Text>
+  )
+}
+
+export function Notice({ children }: { children: ReactNode }) {
+  return <Text style={[styles.box, styles.notice]}>{children}</Text>
+}
+
+interface ButtonProps {
+  label: string
+  onPress: () => void
+  secondary?: boolean
+  busy?: boolean
+  disabled?: boolean
+}
+
+export function Button({ label, onPress, secondary = false, busy = false, disabled = busy }: ButtonProps) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ busy, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.button, secondary && styles.secondary, (pressed || disabled) && styles.pressed]}
+    >
+      {busy && <ActivityIndicator color={secondary ? colors.action : colors.onAction} />}
+      <Text style={[styles.buttonText, secondary && styles.secondaryText]}>{label}</Text>
+    </Pressable>
+  )
+}
+
+export function Field({ label, hint, ...input }: { label: string; hint?: string } & TextInputProps) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      {hint !== undefined && <Text style={[styles.text, styles.quiet]}>{hint}</Text>}
+      <TextInput accessibilityLabel={label} accessibilityHint={hint} style={styles.input} {...input} />
+    </View>
+  )
+}
+
+export function Loading() {
+  return (
+    <View style={styles.loading}>
+      <ActivityIndicator size="large" color={colors.action} accessibilityLabel={text('loading')} />
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: { paddingTop: 24, gap: 20, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  text: { fontSize: 18, lineHeight: 26, color: colors.text },
+  quiet: { color: colors.quiet },
+  heading: { fontSize: 26, lineHeight: 34, fontWeight: '700', color: colors.text },
+  box: { fontSize: 18, lineHeight: 26, padding: 16, borderRadius: 8, overflow: 'hidden' },
+  problem: { color: colors.problem, backgroundColor: colors.problemBackground },
+  notice: { color: colors.text, backgroundColor: colors.noticeBackground },
+  button: {
+    minHeight: touchHeight,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: colors.action,
+    backgroundColor: colors.action,
+  },
+  secondary: { backgroundColor: colors.background },
+  pressed: { opacity: 0.7 },
+  buttonText: { fontSize: 18, fontWeight: '600', color: colors.onAction, textAlign: 'center', flexShrink: 1 },
+  secondaryText: { color: colors.action },
+  field: { gap: 6 },
+  label: { fontSize: 18, fontWeight: '600', color: colors.text },
+  input: {
+    minHeight: touchHeight,
+    fontSize: 18,
+    color: colors.text,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background },
+})

@@ -1,0 +1,86 @@
+{
+  "product": "Kilroy Fleet",
+  "loading": "Loading…",
+  "something_wrong": "Something went wrong. Try again.",
+  "cancel": "Cancel",
+  "connect": {
+    "title": "Connect to your fleet",
+    "intro": "Scan the QR code from your fleet's dashboard, or type the address of its server.",
+    "scan": "Scan the QR code",
+    "address": "Server address",
+    "address_hint": "Such as kilroy.example.com",
+    "submit": "Connect"
+  },
+  "connect_problem": {
+    "bad_address": "That is not a server address. It looks like kilroy.example.com.",
+    "https_required": "The address must start with https://, because the connection has to be private.",
+    "not_found": "No server was found at this address. Check the spelling, and check that this phone is online.",
+    "unreachable": "The server at this address did not answer. Check the address and this phone's connection, then try again.",
+    "certificate_expired": "The server's security certificate has expired. Tell your fleet's admin. If this phone shows the wrong date, correct it and try again.",
+    "certificate_invalid": "This phone does not trust the server's security certificate. Check the address and the phone's date, then ask your fleet's admin.",
+    "not_kilroy": "There is a server at this address, but it is not a Kilroy Fleet server. Check the address.",
+    "not_set_up": "This Kilroy Fleet server is not set up yet. Ask your fleet's admin to finish that first.",
+    "server_error": "The server has a problem right now. Try again in a few minutes."
+  },
+  "scan": {
+    "title": "Scan the QR code",
+    "intro": "Point the camera at the code on the dashboard's \"Connect phones\" page.",
+    "not_enrollment": "That is not the code that connects a phone. It is on the dashboard's \"Connect phones\" page.",
+    "checking": "Checking the server…",
+    "again": "Scan again",
+    "need_camera": "To scan the code, allow Kilroy Fleet to use the camera. You can also go back and type the address.",
+    "allow": "Allow the camera",
+    "settings": "Open settings"
+  },
+  "confirm": {
+    "title": "Is this your fleet?",
+    "text": "Connect this phone only to your own employer's server.",
+    "yes": "Yes, connect",
+    "no": "No, go back"
+  },
+  "sign_in": {
+    "title": "Sign in",
+    "email": "Email address",
+    "password": "Password",
+    "submit": "Sign in",
+    "forgot": "Forgot your password? Ask an admin for a link to choose a new one.",
+    "again": "The server signed you out. Sign in again to continue. Anything not sent yet is still on this phone.",
+    "other_server": "Use a different server",
+    "wrong": "The email address or password is wrong.",
+    "too_many_one": "Too many attempts. Try again in 1 minute.",
+    "too_many_other": "Too many attempts. Try again in {{count}} minutes.",
+    "no_connection": "The server did not answer. Check this phone's connection, then try again."
+  },
+  "home": {
+    "title": "Home",
+    "signed_in": "Signed in as {{name}}",
+    "empty": "Inspections are not part of this version of the app yet.",
+    "sign_out": "Sign out",
+    "version": "Version {{version}}"
+  },
+  "sync": {
+    "check": "Checks the connection again",
+    "unknown": "Checking the connection…",
+    "connected": "Connected. Nothing is waiting to be sent.",
+    "connected_unsent_one": "1 item is waiting to be sent.",
+    "connected_unsent_other": "{{count}} items are waiting to be sent.",
+    "offline": "No connection to the server. Nothing is waiting to be sent.",
+    "offline_unsent_one": "No connection to the server. 1 item is waiting to be sent.",
+    "offline_unsent_other": "No connection to the server. {{count}} items are waiting to be sent."
+  },
+  "leave": {
+    "title": "Not everything is sent",
+    "sign_out_one": "1 item has not been sent. If you sign out, it stays on this phone and is not sent until you sign in here again.",
+    "sign_out_other": "{{count}} items have not been sent. If you sign out, they stay on this phone and are not sent until you sign in here again.",
+    "sign_out_anyway": "Sign out anyway",
+    "other_server_one": "1 item has not been sent to {{organization}}. If you use a different server, it stays on this phone and is not sent until you connect and sign in here again.",
+    "other_server_other": "{{count}} items have not been sent to {{organization}}. If you use a different server, they stay on this phone and are not sent until you connect and sign in here again.",
+    "other_server_anyway": "Change server anyway"
+  },
+  "update": {
+    "title": "Please update the app",
+    "text": "This server needs a newer version of Kilroy Fleet. Update the app, then open it again.",
+    "kept": "Anything not sent yet stays on this phone during the update.",
+    "again": "Check again"
+  }
+}

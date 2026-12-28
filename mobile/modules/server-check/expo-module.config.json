@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["ServerCheckModule"]
+  },
+  "android": {
+    "modules": ["com.wielandtech.kilroy.servercheck.ServerCheckModule"]
+  }
+}
