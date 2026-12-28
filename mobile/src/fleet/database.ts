@@ -52,6 +52,11 @@ export class FleetDatabase {
     }
   }
 
+  /** Runs a task that makes several changes. They are all saved, or none if it fails. */
+  async change(task: (database: FleetDatabase) => Promise<void>): Promise<void> {
+    await this.transaction((db) => task(new FleetDatabase(this.name, db)))
+  }
+
   async summary(): Promise<FleetSummary> {
     const row = await this.db.getFirstAsync<{ vehicles: number; synced_at: string | null }>(
       `SELECT (SELECT count(*) FROM vehicles WHERE NOT removed) AS vehicles,

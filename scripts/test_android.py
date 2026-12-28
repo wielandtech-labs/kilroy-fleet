@@ -3,7 +3,9 @@
 """Tries the built Android app on an emulator against a real server with 500 vehicles.
 
 Run it with `make test-android`. It fails if the first sync takes 10 seconds or more, or if the
-fleet is not there when the app opens again without a connection.
+fleet is not there when the app opens again without a connection. Then it walks to a zone, takes a
+photo and answers, and stops the app at each step: it has to open at the same place. It also checks
+the size of every button, with normal and with double text size and in dark mode.
 """
 
 import concurrent.futures
@@ -176,10 +178,21 @@ def screen() -> list[ET.Element]:
         return []
 
 
+def dismiss_system_dialog(nodes: list[ET.Element]) -> list[ET.Element]:
+    """On a busy computer, the emulator's own status bar can hang and cover the app. A dialog about the app stays."""
+    if not any(label(node) == "System UI isn't responding" for node in nodes):
+        return nodes
+    print("The emulator's System UI was slow")
+    for node in nodes:
+        if label(node) == "Wait":
+            tap(node)
+    return []
+
+
 def find(pattern: str, wait: float = 60, kind: str = "") -> ET.Element:
     end = time.monotonic() + wait
     while True:
-        nodes = screen()
+        nodes = dismiss_system_dialog(screen())
         for node in nodes:
             if re.search(pattern, label(node)) and (node.get("class") or "").endswith(kind):
                 return node
@@ -212,6 +225,85 @@ def open_app() -> None:
     adb("shell", "monkey", "-p", APP, "1")
 
 
+def bounds(node: ET.Element) -> list[int]:
+    return list(map(int, re.findall(r"\d+", node.get("bounds") or "")))
+
+
+def scroll_to(pattern: str) -> ET.Element:
+    """Moves the page up until something is in its middle part, where it can be pressed."""
+    width, height = map(int, re.findall(r"\d+", adb("shell", "wm", "size"))[-2:])
+    for _ in range(25):
+        for node in dismiss_system_dialog(screen()):
+            if re.search(pattern, label(node)) and height * 0.12 < sum(bounds(node)[1::2]) / 2 < height * 0.88:
+                return node
+        adb("shell", "input", "swipe", *map(str, (width // 2, height * 2 // 3, width // 2, height * 2 // 5, 600)))
+    return find(pattern, wait=0)
+
+
+def check_targets(where: str) -> None:
+    """Everything that can be pressed has to be at least 48 pixels wide and high, whatever the screen's density."""
+    density = int(re.findall(r"\d+", adb("shell", "wm", "density"))[-1])
+    nodes = screen()
+    edges = {y for node in nodes if (node.get("class") or "").endswith("ScrollView") for y in bounds(node)[1::2]}
+    checked = 0
+    for node in nodes:
+        if node.get("clickable") != "true" or node.get("package") != APP or not label(node):
+            continue
+        x1, y1, x2, y2 = bounds(node)
+        # What the edge of the page cuts off is larger than it looks here.
+        if y1 in edges or y2 in edges:
+            continue
+        checked += 1
+        size = [side * 160 / density for side in (x2 - x1, y2 - y1)]
+        if min(size) < 47.5:  # rounded to whole dots
+            raise SystemExit(f"{where}: {label(node)!r} is only {size[0]:.0f} x {size[1]:.0f}")
+    if checked == 0:
+        raise SystemExit(f"{where}: found nothing to press")
+    print(f"{where}: {checked} targets are large enough")
+
+
+def check_walkaround() -> None:
+    """Without a connection, stops the app at each step of an inspection."""
+    adb("shell", "pm", "grant", APP, "android.permission.CAMERA")
+    tap(find("^Start an inspection$"))
+    find("^T-0, ")
+    check_targets("Choosing a vehicle")
+    open_app()
+    tap(find("^T-0, "))
+    find("^Start Pre-trip$")
+    open_app()
+    tap(find("^Start Pre-trip$"))
+    find("^Front, Not done$")
+    check_targets("Zones")
+    open_app()
+    tap(find("^Front, Not done$"))
+    find("^Can't scan$")
+    open_app()
+    tap(find("^Can't scan$"))
+    tap(find("^The tag is missing$"))
+    find("^Take the photo$")
+    open_app()
+    tap(scroll_to("^Take the photo$"))
+    find("^Photo 1 of the tag's place$")
+    open_app()
+    find("^Photo 1 of the tag's place$")
+    answer = scroll_to(": OK$")
+    name = label(answer)
+    tap(answer)
+    time.sleep(1)
+
+    adb("shell", "settings", "put", "system", "font_scale", "2.0")
+    adb("shell", "cmd", "uimode", "night", "yes")
+    open_app()
+    find("^Not scanned: The tag is missing")
+    check_targets("Zone with double text size")
+    saved = scroll_to(f"^{re.escape(name)}$")
+    if saved.get("checked") != "true":
+        raise SystemExit(f"{name!r} was lost: {ET.tostring(saved, encoding='unicode')}")
+    check_targets("Checklist with double text size")
+    print("The app opened at the same place after each step, with the photo and the answer")
+
+
 def main() -> None:
     add_fleet()
     with tempfile.TemporaryDirectory() as folder:
@@ -241,6 +333,7 @@ def main() -> None:
         find("^No connection to the server")
         find(shown)
         print("The fleet is there without a connection")
+        check_walkaround()
 
 
 if __name__ == "__main__":

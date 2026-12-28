@@ -76,4 +76,66 @@ export const migrations = [
     '$.vehicle_status', NULL, '$.hold', NULL, '$.pending_defects', json('[]'));
   UPDATE sync_state SET cursor = NULL;
   `,
+  `
+  -- One trip around a vehicle and its trailers. Each vehicle has its own inspection in it.
+  CREATE TABLE walkarounds (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    inspection_type TEXT NOT NULL
+  );
+  ALTER TABLE inspections ADD COLUMN walkaround_id TEXT REFERENCES walkarounds (id);
+  CREATE INDEX inspections_walkaround ON inspections (walkaround_id);
+
+  -- The scan that a driver started with, until they choose what to inspect.
+  CREATE TABLE starting_scans (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    vehicle_id TEXT NOT NULL,
+    zone_id TEXT NOT NULL,
+    method TEXT NOT NULL,
+    raw TEXT NOT NULL,
+    phone_time TEXT NOT NULL
+  );
+  -- Every scan, and every zone that could not be scanned, with the method 'none' and a reason.
+  CREATE TABLE zone_scans (
+    id TEXT PRIMARY KEY,
+    inspection_id TEXT NOT NULL REFERENCES inspections (id) ON DELETE CASCADE,
+    zone_id TEXT NOT NULL,
+    method TEXT NOT NULL,
+    raw TEXT,
+    reason TEXT,
+    phone_time TEXT NOT NULL,
+    -- Whether the phone knew the tag. Otherwise only the server can tell where it belongs.
+    tag_known INTEGER NOT NULL,
+    CHECK ((method = 'none') = (raw IS NULL) AND (method = 'none') = (reason IS NOT NULL))
+  );
+  CREATE INDEX zone_scans_inspection ON zone_scans (inspection_id);
+  -- The defect ID, note and photos stay when the driver changes the answer, in case they change it
+  -- back. They only count while the result is 'defect'.
+  CREATE TABLE answers (
+    id TEXT PRIMARY KEY,
+    inspection_id TEXT NOT NULL REFERENCES inspections (id) ON DELETE CASCADE,
+    component_id TEXT NOT NULL,
+    result TEXT NOT NULL,
+    defect_id TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    UNIQUE (inspection_id, component_id)
+  );
+  -- The files are in the photos folder.
+  CREATE TABLE photos (
+    id TEXT PRIMARY KEY,
+    sha256 TEXT NOT NULL,
+    scan_id TEXT REFERENCES zone_scans (id) ON DELETE CASCADE,
+    answer_id TEXT REFERENCES answers (id) ON DELETE CASCADE,
+    CHECK ((scan_id IS NULL) <> (answer_id IS NULL))
+  );
+  CREATE INDEX photos_scan ON photos (scan_id);
+  CREATE INDEX photos_answer ON photos (answer_id);
+
+  -- The screens that each driver had open, as JSON.
+  CREATE TABLE places (
+    user_id TEXT PRIMARY KEY,
+    screens TEXT NOT NULL
+  );
+  `,
 ]

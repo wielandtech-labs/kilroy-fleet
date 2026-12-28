@@ -34,6 +34,7 @@ export class Fleet {
   private generation = 0
   private retry: ReturnType<typeof setTimeout> | undefined
   private retryMs = firstRetryMs
+  private writing: Promise<void> = Promise.resolve()
 
   constructor(private readonly session: Session) {}
 
@@ -85,7 +86,7 @@ export class Fleet {
     this.database = null
     this.set({ ...nothing, revision: this.state.revision + 1 })
     // The phone should not go on holding a fleet that it has left.
-    void left?.then((database) => database.clear()).catch(() => {})
+    if (left !== null) void this.inTurn(async () => (await left).clear()).catch(() => {})
     if (url !== null) void this.load(url).catch(() => {})
   }
 
@@ -110,10 +111,25 @@ export class Fleet {
     return this.url === null ? null : task(await this.open(this.url))
   }
 
-  /** Changes the phone's database, and tells the screens. */
-  async write(task: (database: FleetDatabase) => Promise<void>): Promise<void> {
-    await this.read(task)
-    this.set({ revision: this.state.revision + 1 })
+  /**
+   * Changes the phone's database, and tells the screens. Changes are made one after another, so
+   * that the last thing that a driver typed or pressed is what stays. `silent` is for what no
+   * screen shows.
+   */
+  write(task: (database: FleetDatabase) => Promise<void>, { silent = false } = {}): Promise<void> {
+    const url = this.url
+    return this.inTurn(async () => {
+      if (url === null || this.url !== url) throw new Error('The server changed')
+      await task(await this.open(url))
+      if (!silent) this.set({ revision: this.state.revision + 1 })
+    })
+  }
+
+  /** Waits for every earlier change, also that of a sync. SQLite lets only one connection write. */
+  private inTurn(change: () => Promise<void>): Promise<void> {
+    const changed = this.writing.then(change)
+    this.writing = changed.catch(() => {})
+    return changed
   }
 
   /** Gets what has changed. If a sync is already running for this driver, waits for it instead. */
@@ -139,7 +155,9 @@ export class Fleet {
       const sent = await database.sentReports()
       const pages = await this.download(await database.cursor())
       if (!current()) return
-      await database.apply(pages, new Date(), sent)
+      await this.inTurn(async () => {
+        if (current()) await database.apply(pages, new Date(), sent)
+      })
       const summary = await database.summary()
       if (!current()) return
       this.retryMs = firstRetryMs

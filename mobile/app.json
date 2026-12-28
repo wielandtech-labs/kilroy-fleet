@@ -4,6 +4,7 @@
     "slug": "kilroy-fleet",
     "version": "0.0.0",
     "platforms": ["ios", "android"],
+    "userInterfaceStyle": "automatic",
     "scheme": "kilroy-fleet",
     "ios": {
       "bundleIdentifier": "com.wielandtech.kilroy",
@@ -30,7 +31,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Kilroy Fleet uses the camera to scan QR codes.",
+          "cameraPermission": "Kilroy Fleet uses the camera to scan QR codes and to take photos for inspections.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
