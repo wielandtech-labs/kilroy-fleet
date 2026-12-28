@@ -12,7 +12,7 @@ test('an admin tags a truck, prints its labels and replaces a tag', async ({ pag
   await signIn(page, admin)
   await expect(page.getByText('1 vehicle is not listed, because its type has no published inspection template.')).toBeVisible()
 
-  // The template editor is a later issue.
+  // templates.spec.ts does this in the editor.
   const types = await (await page.request.get('/api/v1/vehicle-types')).json()
   const tractor = types.items.find((type: { name: string }) => type.name === 'Tractor').id
   const drafts = await (await page.request.get(`/api/v1/template-drafts?vehicle_type_id=${tractor}&inspection_type=post_trip`)).json()

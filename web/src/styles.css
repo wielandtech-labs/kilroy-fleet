@@ -171,6 +171,68 @@ dialog::backdrop { background: rgb(15 22 32 / 55%); }
 .notification { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 1rem; border: 1px solid var(--line); border-left: 6px solid #1f7a3d; border-radius: 8px; background: var(--surface); box-shadow: 0 4px 16px rgb(15 22 32 / 20%); }
 .notification.error { border-left-color: var(--danger); }
 
+/* Templates */
+h3 { margin: 0; font-size: 1.125rem; line-height: 1.25; }
+h4 { margin: 0; font-size: 1rem; }
+h3, h4, .instructions { overflow-wrap: anywhere; }
+.note.warning { border-left-color: #b36b00; background: #fdebc8; color: #4a2e00; }
+output.note { display: block; }
+.stack p + p, .stack p + button { margin-top: 0; }
+.form-error button { margin-top: 0.75rem; }
+.save-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; margin-top: 1rem; }
+.editor > * { min-width: 0; margin: 0; }
+@media (min-width: 72rem) {
+  .editor { grid-template: auto 1fr / minmax(0, 1fr) 22.5rem; align-items: start; }
+  .editor > div { grid-area: 1 / 1 / span 2; }
+  .editor > section { grid-column: 2; }
+}
+.zones, .components, .items, .changes { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
+.zones { gap: 1rem; margin: 0.75rem 0; }
+.zone { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 0.75rem; padding: 1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.zone p + button { margin-top: 0; }
+.zone-head, .components > li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; width: 100%; }
+.components { width: 100%; }
+.components > li { padding: 0.75rem 0; border-top: 1px solid var(--line); }
+.component-text { flex: 1 1 12rem; min-width: 0; }
+.component-text p + p { margin-top: 0; }
+.component-name { font-weight: 600; }
+.zone .buttons { gap: 0.375rem; }
+.zone .buttons button { padding: 0 0.75rem; }
+.grip { padding: 0.5rem 0.25rem; color: var(--muted); cursor: grab; }
+@media (pointer: coarse) { .grip { display: none; } } /* touch screens do not drag; the arrows work */
+.drop-before { box-shadow: 0 -3px 0 var(--primary); }
+.drop-after { box-shadow: 0 3px 0 var(--primary); }
+.drop-into { box-shadow: 0 0 0 3px var(--primary); }
+.items > li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
+.items p + button, dialog form p + p { margin-top: 0; }
+.items + h3 { margin-top: 1rem; }
+.changes { gap: 0.75rem; }
+.changes > li { padding: 0.75rem 1rem; border-left: 4px solid var(--control-line); background: var(--surface); }
+.changes p + p { margin-top: 0; }
+.changes .hint { white-space: pre-line; overflow-wrap: anywhere; }
+.phone { width: min(22.5rem, 100%); max-height: 40rem; margin-top: 0.75rem; padding: 1rem; overflow-y: auto; border: 6px solid var(--ink); border-radius: 24px; background: var(--surface); }
+.phone-zone + .phone-zone { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
+.phone-component { margin-top: 1rem; }
+.phone p + p { margin-top: 0.25rem; }
+.instructions { white-space: pre-line; }
+.answers { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.answers span { padding: 0.375rem 0.75rem; border: 1px solid var(--control-line); border-radius: 6px; font-weight: 600; }
+
 /* gallery.html, for developers */
 .gallery { max-width: 64rem; margin: 0 auto; padding: 1rem; }
 .gallery > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; margin-top: 2rem; }

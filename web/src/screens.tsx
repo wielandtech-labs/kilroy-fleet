@@ -9,6 +9,10 @@ import VehicleTypes from './pages/fleet/VehicleTypes.tsx'
 import Home from './pages/Home.tsx'
 import SpareTags from './pages/tags/SpareTags.tsx'
 import Tags from './pages/tags/Tags.tsx'
+import DraftPage from './pages/templates/DraftPage.tsx'
+import TemplatePage from './pages/templates/TemplatePage.tsx'
+import Templates from './pages/templates/Templates.tsx'
+import VersionPage from './pages/templates/VersionPage.tsx'
 import UserPage from './pages/users/UserPage.tsx'
 import Users from './pages/users/Users.tsx'
 import { t } from './text/index.ts'
@@ -31,6 +35,10 @@ export const screens: Screen[] = [
   { path: '/tags', roles: ['manager'], menu: t('nav.tags'), element: <Tags /> },
   { path: '/tags/spare', roles: [], element: <SpareTags /> },
   { path: '/vehicle-types', roles: ['manager'], menu: t('nav.vehicle_types'), element: <VehicleTypes /> },
+  { path: '/templates', roles: ['manager'], menu: t('nav.templates'), element: <Templates /> },
+  { path: '/templates/:typeId/:inspectionType', roles: ['manager'], element: <TemplatePage /> },
+  { path: '/templates/versions/:versionId', roles: ['manager'], element: <VersionPage /> },
+  { path: '/templates/drafts/:draftId', roles: [], element: <DraftPage /> },
   { path: '/sites', roles: ['manager'], menu: t('nav.sites'), element: <Sites /> },
   { path: '/users', roles: [], menu: t('nav.users'), element: <Users /> },
   { path: '/users/:userId', roles: [], element: <UserPage /> },
