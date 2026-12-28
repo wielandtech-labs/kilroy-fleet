@@ -24,7 +24,7 @@ type LogEntry struct {
 	At            time.Time // when it was completed, or should have been
 	TimeZone      string
 	Result        api.InspectionResult
-	Late          bool // it counts for an expected inspection that is late
+	Late          bool             // it counts for an expected inspection that is late
 	DriverID      *uuid.UUID       // nil if it was missed
 	Level         *api.ScanVerdict // nil if it was missed or needed no scans
 }
