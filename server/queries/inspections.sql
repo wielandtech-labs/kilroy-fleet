@@ -88,7 +88,8 @@ LIMIT @max_rows;
 -- index helps. The level follows the same rules as verdict.Level, and is empty if the template
 -- needs no scans.
 SELECT i.id, i.vehicle_id, v.site_id, t.inspection_type, i.completed_at,
-  coalesce(e.time_zone, s.time_zone)::text AS time_zone, r.result, w.driver_id, l.level
+  coalesce(e.time_zone, s.time_zone)::text AS time_zone, r.result, w.driver_id, l.level,
+  coalesce(e.late, false)::boolean AS late
 FROM inspections i
   JOIN walkarounds w ON w.org_id = i.org_id AND w.id = i.walkaround_id
   JOIN template_versions t ON t.org_id = i.org_id AND t.id = i.template_version_id
@@ -96,7 +97,7 @@ FROM inspections i
   JOIN sites s ON s.org_id = v.org_id AND s.id = v.site_id
   -- The days of two rows can overlap after a change of time zone. The earlier one counts.
   LEFT JOIN LATERAL (
-    SELECT x.day, x.time_zone FROM expected_inspections x
+    SELECT x.day, x.time_zone, x.status = 'late' AND x.inspection_id = i.id AS late FROM expected_inspections x
     WHERE x.org_id = i.org_id AND x.vehicle_id = i.vehicle_id AND x.inspection_type = t.inspection_type
       AND x.day BETWEEN (i.completed_at AT TIME ZONE 'UTC')::date - 1 AND (i.completed_at AT TIME ZONE 'UTC')::date + 1
       AND x.day = (i.completed_at AT TIME ZONE x.time_zone)::date
@@ -139,6 +140,7 @@ WHERE i.org_id = @org_id
   AND (sqlc.narg('inspection_type')::text IS NULL OR t.inspection_type = sqlc.narg('inspection_type'))
   AND (sqlc.narg('result')::text IS NULL OR r.result = sqlc.narg('result'))
   AND (sqlc.narg('level')::text IS NULL OR l.level = sqlc.narg('level'))
+  AND (NOT @only_late::boolean OR e.late)
   AND (sqlc.narg('from_time')::timestamptz IS NULL OR i.completed_at >= sqlc.narg('from_time'))
   AND (sqlc.narg('to_time')::timestamptz IS NULL OR i.completed_at < sqlc.narg('to_time'))
   AND (sqlc.narg('from_day')::date IS NULL OR coalesce(e.day, (i.completed_at AT TIME ZONE s.time_zone)::date) >= sqlc.narg('from_day'))

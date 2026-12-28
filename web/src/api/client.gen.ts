@@ -654,6 +654,8 @@ export interface InspectionLogEntry {
   /** Of the inspection, or of the expected inspection if it was missed. */
   id: Id;
   inspection_type: InspectionType;
+  /** Whether it counts for an expected inspection with the status `late`. */
+  late: boolean;
   result: InspectionResult;
   /** The vehicle's site now. */
   site_id: Id;
@@ -1472,6 +1474,27 @@ export interface TemplateVersionList {
   next_cursor: NextCursor | null;
 }
 
+export interface Today {
+  /** The server's time when it counted. */
+  as_of: string;
+  /** Active vehicles with the status `do_not_operate`, whatever the day. */
+  do_not_operate_vehicles: number;
+  /** Today at the site. Without a site, today at the site with vehicles where it is still the earliest day. */
+  from_day: Day;
+  /** In the inspection log, with `late`. */
+  late_inspections: number;
+  /** In the inspection log, with the result `missed`. */
+  missed_inspections: number;
+  /** In the inspection log, with the verification level `rejected`. */
+  rejected_inspections: number;
+  /** In the list of defects, with the severity `safety` and the status `open`, `in_progress` or `waiting_parts`, whatever the day. */
+  safety_defects: number;
+  /** The same as `from_day`, unless it is already the next day at another site. */
+  to_day: Day;
+  /** In the inspection log, with the verification level `unverified`. */
+  unverified_inspections: number;
+}
+
 /**
  * A day on which a vehicle is not used.
  */
@@ -1671,6 +1694,8 @@ export type ListInspectionLogParams = {
   inspection_type?: InspectionType;
   /** Leave out other results. */
   result?: InspectionResult;
+  /** If true, leave out all but the inspections that count for an expected one with the status `late`. Missed ones are left out too. */
+  late?: boolean;
   /** Leave out other levels, and inspections that need no scans. */
   verification_level?: ScanVerdict;
   /**
@@ -1831,6 +1856,11 @@ export type ListTemplateVersionsParams = {
   limit?: LimitParameter;
   /** The `next_cursor` of the previous page. Leave it out for the first page. */
   cursor?: CursorParameter;
+};
+
+export type GetTodayParams = {
+  /** Leave out vehicles that are at another site now. */
+  site_id?: Id;
 };
 
 export type ListUnusedDaysParams = {
@@ -5140,6 +5170,64 @@ export const getTemplateVersion = async (templateVersionId: Id, options?: Reques
 
   const data: getTemplateVersionResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getTemplateVersionResponse
+}
+
+
+
+export type getTodayResponse200 = {
+  data: Today
+  status: 200
+}
+
+export type getTodayResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getTodayResponseSuccess = (getTodayResponse200) & {
+  headers: Headers;
+};
+export type getTodayResponseError = (getTodayResponseDefault) & {
+  headers: Headers;
+};
+
+export type getTodayResponse = (getTodayResponseSuccess | getTodayResponseError)
+
+export const getGetTodayUrl = (params?: GetTodayParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/today?${stringifiedParams}` : `/api/v1/today`
+}
+
+/**
+ * Managers and admins. Each number is the length of the list that its description names, read with the same site. Inspections count from `from_day` to `to_day`.
+ * @summary Count what needs attention
+ */
+export const getToday = async (params?: GetTodayParams, options?: RequestInit): Promise<getTodayResponse> => {
+
+  const res = await fetch(getGetTodayUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getTodayResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getTodayResponse
 }
 
 

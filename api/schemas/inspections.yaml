@@ -280,7 +280,7 @@ InspectionResult:
 
 InspectionLogEntry:
   type: object
-  required: [id, vehicle_id, site_id, inspection_type, at, time_zone, result]
+  required: [id, vehicle_id, site_id, inspection_type, at, time_zone, result, late]
   properties:
     id:
       allOf:
@@ -302,6 +302,9 @@ InspectionLogEntry:
       $ref: "#/InspectionTimeZone"
     result:
       $ref: "#/InspectionResult"
+    late:
+      type: boolean
+      description: Whether it counts for an expected inspection with the status `late`.
     driver_id:
       allOf:
         - $ref: common.yaml#/Id

@@ -12,13 +12,13 @@ const list = (items: unknown[]) => () => Response.json({ items, next_cursor: nul
 function entry(id: string, changes: Partial<InspectionLogEntry> = {}): InspectionLogEntry {
   return {
     id, vehicle_id: 't1', site_id: 'north', inspection_type: 'pre_trip', at: '2026-12-28T13:05:00Z', time_zone: 'America/Chicago',
-    result: 'no_defects', driver_id: 'robin', verification_level: 'strong', ...changes,
+    result: 'no_defects', late: false, driver_id: 'robin', verification_level: 'strong', ...changes,
   }
 }
 
 const log = [
   entry('one'),
-  entry('two', { result: 'defects', verification_level: 'rejected', vehicle_id: 't2' }),
+  entry('two', { late: true, result: 'defects', verification_level: 'rejected', vehicle_id: 't2' }),
   entry('three', { verification_level: undefined }),
   entry('four', { result: 'missed', driver_id: undefined, verification_level: undefined, at: '2026-12-27T14:00:00Z' }),
 ]
@@ -88,17 +88,17 @@ test('the list shows submitted and missed inspections', async () => {
   const [, ...rows] = await screen.findAllByRole('row')
   expect(rows.map((row) => texts([...row.children] as HTMLElement[]))).toEqual([
     ['Dec 28, 2026, 7:05 AM CST', 'T-1', 'Pre-trip', 'No defects reported', 'Strong', 'Robin Diaz', 'North yard'],
-    ['Dec 28, 2026, 7:05 AM CST', 'T-2', 'Pre-trip', 'Defects reported', 'Rejected', 'Robin Diaz', 'North yard'],
+    ['Dec 28, 2026, 7:05 AM CST', 'T-2', 'Pre-trip', 'Defects reported Late', 'Rejected', 'Robin Diaz', 'North yard'],
     ['Dec 28, 2026, 7:05 AM CST', 'T-1', 'Pre-trip', 'No defects reported', 'No scans needed', 'Robin Diaz', 'North yard'],
     ['Due Dec 27, 2026, 8:00 AM CST', 'T-1', 'Pre-trip', 'Missed', '', '', 'North yard'],
   ])
   expect(within(rows[3]).queryByRole('link')).toBeNull() // there is nothing to open
 })
 
-const shared = '/inspections?site=north&vehicle=t2&driver=robin&from=2026-12-01&to=2026-12-28&type=pre_trip&result=defects&verification=rejected'
+const shared = '/inspections?site=north&vehicle=t2&driver=robin&from=2026-12-01&to=2026-12-28&type=pre_trip&result=defects&timing=late&verification=rejected'
 const sharedFilters = {
   site_id: 'north', vehicle_id: 't2', driver_id: 'robin', from_day: '2026-12-01', to_day: '2026-12-28',
-  inspection_type: 'pre_trip', result: 'defects', verification_level: 'rejected',
+  inspection_type: 'pre_trip', result: 'defects', late: 'true', verification_level: 'rejected',
 }
 
 test('a shared link opens the same list, also after signing in', async () => {
@@ -111,8 +111,8 @@ test('a shared link opens the same list, also after signing in', async () => {
   expect(asked(server)).toEqual([sharedFilters])
   expect(window.location.pathname + window.location.search).toBe(shared)
   const label = (name: string) => (screen.getByLabelText(name) as HTMLSelectElement)
-  expect(['Vehicle’s site', 'Vehicle', 'Driver', 'Inspection', 'Result', 'Verification'].map((name) => label(name).selectedOptions[0].textContent))
-    .toEqual(['North yard', 'T-2 (retired)', 'Robin Diaz (deactivated)', 'Pre-trip', 'Defects reported', 'Rejected'])
+  expect(['Vehicle’s site', 'Vehicle', 'Driver', 'Inspection', 'Result', 'Timing', 'Verification'].map((name) => label(name).selectedOptions[0].textContent))
+    .toEqual(['North yard', 'T-2 (retired)', 'Robin Diaz (deactivated)', 'Pre-trip', 'Defects reported', 'Late', 'Rejected'])
   expect([label('From day').value, label('To day').value]).toEqual(['2026-12-01', '2026-12-28'])
 })
 

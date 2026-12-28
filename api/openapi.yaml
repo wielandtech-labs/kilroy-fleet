@@ -94,6 +94,8 @@ paths:
     $ref: paths/inspections.yaml#/amendments
   /api/v1/inspection-log:
     $ref: paths/inspections.yaml#/log
+  /api/v1/today:
+    $ref: paths/today.yaml
   /api/v1/defects:
     $ref: paths/defects.yaml#/collection
   /api/v1/defects/{defect_id}:

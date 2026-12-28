@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 const format = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' })
 
+const dayFormat = new Intl.DateTimeFormat('en', { dateStyle: 'full', timeZone: 'UTC' })
+
+/** Shows a calendar day, such as 2026-12-28, which is the same in every time zone. */
+export function calendarDay(day: string): string {
+  return dayFormat.format(new Date(`${day}T00:00:00Z`))
+}
+
 /** Shows a time from the server in the time zone of the browser. */
 export function dateTime(time: string): string {
   return format.format(new Date(time))

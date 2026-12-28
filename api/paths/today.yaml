@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+get:
+  operationId: getToday
+  summary: Count what needs attention
+  description: >-
+    Managers and admins. Each number is the length of the list that its description names, read
+    with the same site. Inspections count from `from_day` to `to_day`.
+  security:
+    - session: []
+    - bearer: []
+  parameters:
+    - name: site_id
+      in: query
+      description: Leave out vehicles that are at another site now.
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  responses:
+    "200":
+      description: The numbers.
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/today.yaml#/Today
+    default:
+      $ref: ../openapi.yaml#/components/responses/Error

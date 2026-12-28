@@ -24,6 +24,7 @@ type LogEntry struct {
 	At            time.Time // when it was completed, or should have been
 	TimeZone      string
 	Result        api.InspectionResult
+	Late          bool             // it counts for an expected inspection that is late
 	DriverID      *uuid.UUID       // nil if it was missed
 	Level         *api.ScanVerdict // nil if it was missed or needed no scans
 }
@@ -35,6 +36,7 @@ type LogFilter struct {
 	InspectionType              *api.InspectionType
 	Result                      *api.InspectionResult
 	Level                       *api.ScanVerdict
+	OnlyLate                    bool
 }
 
 // Log returns up to limit submitted and missed inspections of an org, the latest first. It
@@ -60,8 +62,8 @@ func (s Store) Log(ctx context.Context, orgID uuid.UUID, f LogFilter, after uuid
 			}
 			found = entries
 		}
-		// A missed inspection has neither a driver nor a level.
-		if (f.Result == nil || *f.Result == api.InspectionResultMissed) && f.DriverID == nil && f.Level == nil {
+		// A missed inspection has neither a driver nor a level, and is not late.
+		if (f.Result == nil || *f.Result == api.InspectionResultMissed) && f.DriverID == nil && f.Level == nil && !f.OnlyLate {
 			entries, err := missed(ctx, q, orgID, f, before, after, limit)
 			if err != nil {
 				return err
@@ -96,7 +98,7 @@ func loggedAt(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (time.Tim
 func submitted(ctx context.Context, q *db.Queries, orgID uuid.UUID, f LogFilter, before *time.Time, beforeID uuid.UUID, limit int32) ([]LogEntry, error) {
 	params := db.ListInspectionLogParams{
 		OrgID: orgID, SiteID: f.SiteID, VehicleID: f.VehicleID, DriverID: f.DriverID, FromDay: f.FromDay, ToDay: f.ToDay,
-		InspectionType: (*string)(f.InspectionType), Result: (*string)(f.Result), Level: (*string)(f.Level),
+		InspectionType: (*string)(f.InspectionType), Result: (*string)(f.Result), Level: (*string)(f.Level), OnlyLate: f.OnlyLate,
 		BeforeTime: before, BeforeID: &beforeID, MaxRows: limit,
 	}
 	// No time zone is a whole day from UTC.
@@ -111,7 +113,7 @@ func submitted(ctx context.Context, q *db.Queries, orgID uuid.UUID, f LogFilter,
 	for i, row := range rows {
 		entries[i] = LogEntry{
 			ID: row.ID, VehicleID: row.VehicleID, SiteID: row.SiteID, Type: row.InspectionType, At: row.CompletedAt,
-			TimeZone: row.TimeZone, Result: api.InspectionResult(row.Result), DriverID: &row.DriverID,
+			TimeZone: row.TimeZone, Result: api.InspectionResult(row.Result), DriverID: &row.DriverID, Late: row.Late,
 		}
 		if row.Level != "" {
 			entries[i].Level = new(api.ScanVerdict(row.Level))
