@@ -165,6 +165,6 @@ test('a repair works by keyboard alone, next to the earlier defects of the compo
   await page.keyboard.type('Only dirt in the socket')
   await tabTo(page, 'button', 'Sign')
   await page.keyboard.press('Enter')
-  await expect(page.getByText('Resolved', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Certification' })).toBeFocused()
   await expect(page.getByText('Only dirt in the socket')).toBeVisible()
 })
