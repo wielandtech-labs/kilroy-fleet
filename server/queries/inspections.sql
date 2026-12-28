@@ -21,8 +21,8 @@ INSERT INTO scan_verdicts (org_id, scan_id, number, verdict, reasons, judged_at)
 VALUES (@org_id, @scan_id, @number, @verdict, @reasons, @judged_at);
 
 -- name: InsertAnswer :batchexec
-INSERT INTO answers (id, org_id, inspection_id, component_id, result, defect_id, defect_note, defect_photo_ids, existing_defect_id)
-VALUES (@id, @org_id, @inspection_id, @component_id, @result, @defect_id, @defect_note, @defect_photo_ids, @existing_defect_id);
+INSERT INTO answers (id, org_id, inspection_id, component_id, result, defect_id, defect_note, defect_photo_ids, existing_defect_id, tracked_defect_id)
+VALUES (@id, @org_id, @inspection_id, @component_id, @result, @defect_id, @defect_note, @defect_photo_ids, @existing_defect_id, @tracked_defect_id);
 
 -- name: InsertSignature :exec
 INSERT INTO signatures (id, org_id, inspection_id, signer_id, signed_at, statement, record_sha256)

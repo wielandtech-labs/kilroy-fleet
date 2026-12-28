@@ -13,12 +13,20 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
 )
 
-// ListDefects returns one page of the actor's org. The cursor is the last defect's ID.
+// ListDefects returns one page of the actor's org. The cursor is the last defect's position.
 func (s *Server) ListDefects(ctx context.Context, req api.ListDefectsRequestObject) (api.ListDefectsResponseObject, error) {
 	p := req.Params
-	page, err := readPage(p.Limit, p.Cursor)
+	page, err := readPage(p.Limit, nil)
 	if err != nil {
 		return nil, err
+	}
+	var after *defects.Position
+	if p.Cursor != nil {
+		position, err := defects.ParsePosition(*p.Cursor)
+		if err != nil {
+			return nil, defectProblem(err)
+		}
+		after = &position
 	}
 	statuses := orNone(p.Status)
 	if slices.ContainsFunc(statuses, func(status api.DefectStatus) bool { return !status.Valid() }) {
@@ -34,11 +42,11 @@ func (s *Server) ListDefects(ctx context.Context, req api.ListDefectsRequestObje
 	if len(statuses) > 0 {
 		filter.Statuses = texts(statuses)
 	}
-	found, err := s.defects().List(ctx, actorFrom(ctx).OrgID, filter, page.after, page.fetch())
+	found, err := s.defects().List(ctx, actorFrom(ctx).OrgID, filter, after, page.fetch())
 	if err != nil {
 		return nil, defectProblem(err)
 	}
-	found, next := cut(page, found, func(d defects.Defect) string { return d.ID.String() })
+	found, next := cut(page, found, func(d defects.Defect) string { return d.Position().String() })
 	return api.ListDefects200JSONResponse{Items: each(found, apiDefect), NextCursor: next}, nil
 }
 

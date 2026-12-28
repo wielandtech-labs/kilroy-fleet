@@ -146,6 +146,9 @@ func TestDefectFromInspection(t *testing.T) {
 	if got := g.read(d.Id); !reflect.DeepEqual(got, want) {
 		t.Errorf("read\n%+v, want\n%+v", got, want)
 	}
+	if got := g.count("answers WHERE tracked_defect_id = defect_id"); got != 1 {
+		t.Errorf("%d answers name their defect, want 1", got)
+	}
 	if got := g.count("audit_entries WHERE action = 'defect.reported'"); got != 1 {
 		t.Errorf("%d audit entries, want 1", got)
 	}
@@ -214,7 +217,13 @@ func TestAlreadyReportedElsewhere(t *testing.T) {
 	olga := newGarage(t, s, newOtherFleet(t, s))
 	foreign := olga.report(olga.truck, "minor")
 
+	loose := g.report(g.truck, "minor")
+	body = strings.Replace(body, doors.String(), g.version.Zones[0].Components[0].Id.String(), 1)
+	// The template says safety, and no manager looked at that for this report.
+	mild := g.replayed(send(t, s, g.manager, http.MethodPost, defectsPath, body), http.StatusCreated).Defect
+
 	for name, id := range map[string]uuid.UUID{
+		"minor without a component": loose.Id, "minor from the start": mild.Id,
 		"resolved": resolved.Id, "closed": closed.Id, "another vehicle": other.Id, "another component": rear.Id,
 		"another org": foreign.Id, "unknown": newID(),
 	} {
@@ -541,7 +550,18 @@ func TestListDefects(t *testing.T) {
 	if want := g.queue(""); !slices.Equal(paged, want) {
 		t.Errorf("page by page: %v, want %v", paged, want)
 	}
-	for _, query := range []string{"cursor=" + newID().String(), "status=lost", "severity=tiny", "limit=0"} {
+	// Lowering the last defect of a page must not hide those after it.
+	page := decode[api.DefectList](t, send(t, s, g.manager, http.MethodGet, defectsPath+"?limit=1", ""), http.StatusOK)
+	g.apply(g.manager, oldSafety, "severity", `,"severity":"minor","reason":"Only a drip"`)
+	if got, want := g.queue("cursor="+*page.NextCursor), []uuid.UUID{newSafety, d.Id, oldMinor, oldSafety, newMinor}; !slices.Equal(got, want) {
+		t.Errorf("after lowering the severity: %v, want %v", got, want)
+	}
+
+	some := newID().String()
+	for _, query := range []string{
+		"cursor=" + some, "cursor=safety_x_" + some, "cursor=safety_-1_" + some, "cursor=tiny_1_" + some, "cursor=safety_1_x",
+		"cursor=safety_9223372036854775807_" + some, "status=lost", "severity=tiny", "limit=0",
+	} {
 		wantProblem(t, send(t, s, g.manager, http.MethodGet, defectsPath+"?"+query, ""), http.StatusBadRequest, "bad_request")
 	}
 }
@@ -586,7 +606,6 @@ func TestDefectsOfAnotherOrg(t *testing.T) {
 	if got := olga.queue(""); len(got) != 0 {
 		t.Errorf("another org sees %v", got)
 	}
-	wantProblem(t, send(t, s, olga.admin, http.MethodGet, defectsPath+"?cursor="+id.String(), ""), http.StatusBadRequest, "bad_request")
 	for _, c := range calls[2:] {
 		wantProblem(t, send(t, s, olga.admin, c[0], c[1], c[2]), http.StatusNotFound, "not_found")
 	}

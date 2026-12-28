@@ -6,7 +6,8 @@
 -- that is gone or on another vehicle, and the record keeps what it said, so there is no
 -- foreign key.
 ALTER TABLE answers ADD COLUMN existing_defect_id uuid,
-  ADD CHECK (existing_defect_id IS NULL OR result = 'defect');
+  ADD CHECK (existing_defect_id IS NULL OR result = 'defect'),
+  ADD COLUMN tracked_defect_id uuid;
 
 -- The phone creates the ID if a driver reported the defect, so it is unique only within an
 -- org. What the report said is in event 1. The last four columns repeat what replaying the
@@ -84,6 +85,12 @@ FROM defects d
   JOIN answers a ON a.org_id = d.org_id AND a.defect_id = d.id
   JOIN inspections i ON i.org_id = a.org_id AND i.id = a.inspection_id
   JOIN signatures s ON s.org_id = i.org_id AND s.inspection_id = i.id;
+
+-- The defect that each report became or was added to. An older server that still runs does not
+-- fill this in, so it cannot save a report that nothing tracks. The phone sends it again later.
+UPDATE answers SET tracked_defect_id = defect_id WHERE defect_id IS NOT NULL;
+ALTER TABLE answers ADD CONSTRAINT answers_defect_is_tracked CHECK ((result = 'defect') = (tracked_defect_id IS NOT NULL)),
+  ADD FOREIGN KEY (org_id, tracked_defect_id) REFERENCES defects (org_id, id);
 
 GRANT SELECT, INSERT ON defects, defect_events TO kilroy_app;
 GRANT UPDATE (status, severity, assignee_id, revision) ON defects TO kilroy_app;

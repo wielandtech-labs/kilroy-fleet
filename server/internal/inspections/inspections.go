@@ -179,17 +179,18 @@ func (s Store) insert(ctx context.Context, tx pgx.Tx, q *db.Queries, actor acces
 	if err != nil {
 		return refused(err)
 	}
-	if err := insertAnswers(ctx, q, orgID, r); err != nil {
+	reported := defects.Inspection{
+		ID: r.Id, OrgID: orgID, VehicleID: r.VehicleId, DriverID: actor.UserID, CompletedAt: completedAt, ReceivedAt: now,
+	}
+	tracked, err := defects.AddReports(ctx, tx, reported, reports(r, content))
+	if err != nil {
+		return refused(err)
+	}
+	if err := insertAnswers(ctx, q, orgID, r, tracked); err != nil {
 		return err
 	}
 	if err := insertScans(ctx, q, orgID, r, offset, now); err != nil {
 		return err
-	}
-	reported := defects.Inspection{
-		ID: r.Id, OrgID: orgID, VehicleID: r.VehicleId, DriverID: actor.UserID, CompletedAt: completedAt, ReceivedAt: now,
-	}
-	if err := defects.AddReports(ctx, tx, reported, reports(r, content)); err != nil {
-		return refused(err)
 	}
 	err = q.InsertSignature(ctx, db.InsertSignatureParams{
 		ID: r.Signature.Id, OrgID: orgID, InspectionID: r.Id, SignerID: r.Signature.SignerId,
@@ -204,13 +205,15 @@ func (s Store) insert(ctx context.Context, tx pgx.Tx, q *db.Queries, actor acces
 	}{r.VehicleId, hex.EncodeToString(hash)})
 }
 
-func insertAnswers(ctx context.Context, q *db.Queries, orgID uuid.UUID, r api.InspectionRecord) error {
+// insertAnswers saves the answers. Tracked has the defect that each reported one became or was
+// added to.
+func insertAnswers(ctx context.Context, q *db.Queries, orgID uuid.UUID, r api.InspectionRecord, tracked map[uuid.UUID]uuid.UUID) error {
 	rows := make([]db.InsertAnswerParams, len(r.Answers))
 	for i, a := range r.Answers {
 		rows[i] = db.InsertAnswerParams{ID: a.Id, OrgID: orgID, InspectionID: r.Id, ComponentID: a.ComponentId, Result: string(a.Result)}
 		if d := a.Defect; d != nil {
 			rows[i].DefectID, rows[i].DefectNote, rows[i].DefectPhotoIds = &d.Id, &d.Note, d.PhotoIds
-			rows[i].ExistingDefectID = d.ExistingDefectId
+			rows[i].ExistingDefectID, rows[i].TrackedDefectID = d.ExistingDefectId, new(tracked[d.Id])
 		}
 	}
 	return firstError(q.InsertAnswer(ctx, rows).Exec)

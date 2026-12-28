@@ -5,12 +5,14 @@
 package migrate_test
 
 import (
+	"errors"
 	"log/slog"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -217,5 +219,12 @@ func TestDefectsOfOlderInspections(t *testing.T) {
 	want := []string{"e 5 8 Front Lights t open safety 1 1 reported 2 t open safety Out b 1"}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("defects = %q, %v, want %q", got, err, want)
+	}
+
+	// An older server that is still running cannot save a defect that nothing tracks.
+	_, err = pool.Exec(t.Context(), `INSERT INTO answers (id, org_id, inspection_id, component_id, result, defect_id, defect_note, defect_photo_ids)
+		SELECT gen_random_uuid(), org_id, inspection_id, component_id, result, gen_random_uuid(), defect_note, defect_photo_ids FROM answers WHERE result = 'defect'`)
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.ConstraintName != "answers_defect_is_tracked" {
+		t.Errorf("saving a report that nothing tracks: %v", err)
 	}
 }

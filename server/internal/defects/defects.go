@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,6 +44,7 @@ const (
 	maxHours    = 1000
 	maxQuantity = 1e6
 	maxMeter    = 1e9
+	maxTime     = 1 << 53 // microseconds since 1970, which is in the year 2255
 )
 
 // Defect is a problem with a vehicle, as it is now.
@@ -116,24 +118,57 @@ type Store struct {
 	Clock clock.Clock
 }
 
+// Position is a place in a list. It keeps what the list is sorted by, because the severity of
+// the defect that was there can change before someone asks for the next page.
+type Position struct {
+	Minor      bool
+	ReportedAt time.Time
+	ID         uuid.UUID
+}
+
+// Position returns the place of a defect in a list.
+func (d Defect) Position() Position {
+	return Position{d.Severity != api.DefectSeveritySafety, d.ReportedAt, d.ID}
+}
+
+// String returns a cursor for ParsePosition.
+func (p Position) String() string {
+	severity := api.DefectSeveritySafety
+	if p.Minor {
+		severity = api.DefectSeverityMinor
+	}
+	return fmt.Sprintf("%s_%d_%s", severity, p.ReportedAt.UnixMicro(), p.ID)
+}
+
+// ParsePosition reads what String returned.
+func ParsePosition(cursor string) (Position, error) {
+	wrong := users.InvalidError("cursor must be the next_cursor of an earlier page")
+	parts := strings.Split(cursor, "_")
+	if len(parts) != 3 || !api.DefectSeverity(parts[0]).Valid() {
+		return Position{}, wrong
+	}
+	at, err := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil || at < 0 || at > maxTime {
+		return Position{}, wrong
+	}
+	id, err := uuid.Parse(parts[2])
+	if err != nil {
+		return Position{}, wrong
+	}
+	return Position{parts[0] != string(api.DefectSeveritySafety), time.UnixMicro(at), id}, nil
+}
+
 // List returns up to limit defects of an org, safety defects first and then the oldest. It
-// starts after the defect with the given ID, unless that is zero.
-func (s Store) List(ctx context.Context, orgID uuid.UUID, f Filter, after uuid.UUID, limit int32) ([]Defect, error) {
-	q := db.New(s.Pool)
+// starts after the given position, or at the first defect if that is nil.
+func (s Store) List(ctx context.Context, orgID uuid.UUID, f Filter, after *Position, limit int32) ([]Defect, error) {
 	params := db.ListDefectsParams{
 		OrgID: orgID, Statuses: f.Statuses, Severity: (*string)(f.Severity), SiteID: f.SiteID, VehicleID: f.VehicleID,
 		ComponentID: f.ComponentID, AssigneeID: f.Assignee, FromTime: f.From, ToTime: f.To, MaxRows: limit,
 	}
-	if after != uuid.Nil {
-		last, err := get(ctx, q, orgID, after)
-		if errors.Is(err, ErrNotFound) {
-			return nil, users.InvalidError("the cursor does not belong to this list; start again from the first page")
-		} else if err != nil {
-			return nil, err
-		}
-		params.AfterMinor, params.AfterTime, params.AfterID = new(last.Severity != api.DefectSeveritySafety), &last.ReportedAt, &last.ID
+	if after != nil {
+		params.AfterMinor, params.AfterTime, params.AfterID = &after.Minor, &after.ReportedAt, &after.ID
 	}
-	rows, err := q.ListDefects(ctx, params)
+	rows, err := db.New(s.Pool).ListDefects(ctx, params)
 	found := make([]Defect, len(rows))
 	for i, row := range rows {
 		found[i] = defect(db.GetDefectRow(row))
@@ -352,37 +387,48 @@ type Inspection struct {
 // AddReports saves the defects of a new inspection in its transaction, which must hold the
 // org's lock. A problem that was already reported becomes an event of that defect. If that is
 // not possible, it becomes a new defect, because a report must never be lost or refused: the
-// defect may have been resolved while the phone was offline.
-func AddReports(ctx context.Context, tx pgx.Tx, in Inspection, reports []Report) error {
+// defect may have been resolved while the phone was offline. The result has the defect that
+// each report became or was added to.
+func AddReports(ctx context.Context, tx pgx.Tx, in Inspection, reports []Report) (map[uuid.UUID]uuid.UUID, error) {
 	q := db.New(tx)
+	tracked := make(map[uuid.UUID]uuid.UUID, len(reports))
 	for _, r := range reports {
 		event := reported(in.DriverID, in.ReceivedAt, r.Severity, r.Note, r.PhotoIDs)
 		event.InspectionID = &in.ID
 		if r.Existing != nil {
-			d, err := get(ctx, q, in.OrgID, *r.Existing)
+			d, err := detail(ctx, q, in.OrgID, *r.Existing)
 			if err != nil && !errors.Is(err, ErrNotFound) {
-				return err
+				return nil, err
 			}
-			if err == nil && d.covers(in.VehicleID, r.Component.ID) {
+			if err == nil && d.covers(in.VehicleID, r) {
 				event.Kind, event.Status, event.Severity = api.DefectEventKindStillPresent, nil, nil
-				if err := add(ctx, tx, q, in.OrgID, d, event); err != nil {
-					return err
+				if err := add(ctx, tx, q, in.OrgID, d.Defect, event); err != nil {
+					return nil, err
 				}
+				tracked[r.ID] = d.ID
 				continue
 			}
 		}
 		d := Defect{ID: r.ID, VehicleID: in.VehicleID, Component: &r.Component, ReportedAt: in.CompletedAt}
 		if err := insert(ctx, tx, q, in.OrgID, d, event); err != nil {
-			return err
+			return nil, err
 		}
+		tracked[r.ID] = r.ID
 	}
-	return nil
+	return tracked, nil
 }
 
-// covers reports whether a new report can be about this defect. One of another component
-// cannot, because its severity could be higher.
-func (d Defect) covers(vehicleID, componentID uuid.UUID) bool {
-	return d.pending() && d.VehicleID == vehicleID && (d.Component == nil || d.Component.ID == componentID)
+// covers reports whether a new report can be added to this defect. It must not hide a safety
+// problem behind a minor defect, unless a manager lowered the severity of just that problem.
+func (d Detail) covers(vehicleID uuid.UUID, r Report) bool {
+	if !d.pending() || d.VehicleID != vehicleID || d.Component != nil && d.Component.ID != r.Component.ID {
+		return false
+	}
+	if r.Severity != api.DefectSeveritySafety || d.Severity == api.DefectSeveritySafety {
+		return true
+	}
+	// Only a manager can make it minor again after it was reported or raised.
+	return d.Component != nil && slices.ContainsFunc(d.Events, func(e Event) bool { return e.Kind == api.DefectEventKindSeverityChanged })
 }
 
 func reported(by uuid.UUID, at time.Time, severity api.DefectSeverity, note string, photos []uuid.UUID) Event {

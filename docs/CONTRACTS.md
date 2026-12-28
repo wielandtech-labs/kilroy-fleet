@@ -140,7 +140,7 @@ An inspection's verification level is the weakest verdict among its required zon
 ## Defects
 
 - Each `defect` answer creates a defect in the same transaction as the inspection. Its severity is the component's default in the template version, and its ID is the one from the phone.
-- If the driver says that a problem was already reported, the answer names that defect in `existing_defect_id`, and the report becomes a `still_present` event of it. This needs a pending defect of the same vehicle, and of the same component if the defect has one. Otherwise the report becomes a new defect: a report is never lost or refused, even if the defect was resolved while the phone was offline.
+- If the driver says that a problem was already reported, the answer names that defect in `existing_defect_id`, and the report becomes a `still_present` event of it. This needs a pending defect of the same vehicle, and of the same component if the defect has one. If the component's default is `safety` and the defect is `minor`, it also needs a component, and a manager who lowered its severity. Otherwise the report becomes a new defect: a report is never lost or refused, even if the defect was resolved while the phone was offline.
 - A defect is pending while it is `open`, `in_progress` or `waiting_parts`.
 - The history is a list of events, numbered from 1, that is only added to. Status, severity and assignee are always what replaying the events gives.
 - `revision` is the number of the latest event. Every change names the revision that the person saw, and is refused with `defect_changed` if there is a newer one. Reports from inspections are not changes in this sense, and are never refused.

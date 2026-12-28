@@ -1211,7 +1211,7 @@ type RefreshRequest struct {
 
 // ReportedDefect Needed for the result `defect`, and only allowed there.
 type ReportedDefect struct {
-	// ExistingDefectId Set this if the driver says that the problem was already reported as this defect. The report is then added to it. If it is not a pending defect of the same vehicle and component when the inspection arrives, the report becomes a new defect with the ID in `id`, and causes no error.
+	// ExistingDefectId Set this if the driver says that the problem was already reported as this defect. The report is then added to it. If it does not fit, for example because the defect was resolved before the inspection arrived, the report becomes a new defect with the ID in `id`, and causes no error. docs/CONTRACTS.md has the rules.
 	ExistingDefectId *Id `json:"existing_defect_id,omitempty"`
 
 	// Id A UUIDv7.
