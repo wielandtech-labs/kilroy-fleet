@@ -4,6 +4,7 @@
 // so rendering the app again within a test acts like a restart.
 const mockValues = new Map<string, string>()
 const mockFiles = new Set<string>()
+let mockFull = false
 
 jest.mock('expo-secure-store', () => ({
   AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 1,
@@ -18,7 +19,8 @@ jest.mock('expo-file-system', () => ({
     get exists() {
       return mockFiles.has(name)
     },
-    create: () => void mockFiles.add(name),
+    // Like an iPhone, a full phone reports no error.
+    create: () => void (mockFull || mockFiles.add(name)),
   })),
 }))
 
@@ -27,12 +29,18 @@ export function deleteApp() {
   mockFiles.clear()
 }
 
+/** While the phone is full, new files are not created. */
+export function fillStorage(full: boolean) {
+  mockFull = full
+}
+
 jest.mock('../../modules/server-check', () => ({ failureOf: jest.fn(async () => 'unreachable') }))
 
 const realFetch = globalThis.fetch
 afterEach(() => {
   mockValues.clear()
   mockFiles.clear()
+  mockFull = false
   globalThis.fetch = realFetch
   jest.restoreAllMocks()
 })

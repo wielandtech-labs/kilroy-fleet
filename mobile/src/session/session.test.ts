@@ -2,7 +2,7 @@
 import * as SecureStore from 'expo-secure-store'
 import { getSession } from '../../api/client.gen'
 import { FakeServer, json, kilroyUrl, meta } from '../test/server'
-import { deleteApp } from '../test/setup'
+import { deleteApp, fillStorage } from '../test/setup'
 import { Session } from './session'
 
 const refreshRoute = 'POST /api/v1/app-session/refresh'
@@ -149,6 +149,28 @@ test('a new installation does not open as the previous driver', async () => {
   expect((await restarted()).getState()).toMatchObject({ server: null, account: null })
 })
 
+test('a new installation that cannot clear the old values does not use them', async () => {
+  await signedIn()
+  deleteApp()
+  jest.mocked(SecureStore.deleteItemAsync).mockRejectedValueOnce(new Error('keychain busy'))
+  const session = await restarted()
+  expect(session.getState()).toMatchObject({ loaded: true, server: null, account: null })
+  await session.find(kilroyUrl)
+  await session.confirmServer()
+  expect((await restarted()).getState()).toMatchObject({ server: { url: kilroyUrl }, account: null })
+})
+
+test('stays signed in although the phone was full at the first start', async () => {
+  fillStorage(true)
+  const session = await restarted()
+  new FakeServer()
+  await session.find(kilroyUrl)
+  await session.confirmServer()
+  fillStorage(false)
+  await session.signIn('dana@example.com', 'correct horse')
+  expect((await restarted()).getState().account?.user.name).toBe('Dana Reyes')
+})
+
 /** Holds back the server's next description until `answer` is called. */
 function delayMeta(server: FakeServer) {
   const route = server.routes['GET /api/v1/meta']
@@ -168,6 +190,18 @@ test('an old check that ends late does not hide a newer one', async () => {
   answer(new Response('', { status: 502 }))
   await slow
   expect(session.getState().connection).toBe('connected')
+})
+
+test('finds out that an admin signed the phone out, even if another check starts meanwhile', async () => {
+  const { server } = await signedIn()
+  server.signedOut = true
+  const session = await restarted()
+  const answer = delayMeta(server)
+  const resumed = session.resume()
+  const newer = session.check()
+  answer(json(200, meta))
+  await Promise.all([resumed, newer])
+  expect(session.getState().account?.tokens).toBeNull()
 })
 
 test('an old search that ends late does not replace the server to confirm', async () => {

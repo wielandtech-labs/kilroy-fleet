@@ -58,6 +58,7 @@ export class Session {
   /** The latest search and check. An older one that answers late is ignored. */
   private search = 0
   private checking = 0
+  private latestCheck: Promise<void> = Promise.resolve()
 
   getState = (): State => this.state
 
@@ -72,8 +73,10 @@ export class Session {
   }
 
   async load(): Promise<void> {
-    await forgetEarlierInstallation().catch(() => {})
-    const [server, account] = await Promise.all([load<Server>('server'), load<Account>('account')])
+    const safe = await forgetEarlierInstallation()
+    const [server, account] = safe
+      ? await Promise.all([load<Server>('server'), load<Account>('account')])
+      : [null, null]
     if (server !== null) setServerUrl(server.url)
     this.set({ loaded: true, server, account: server === null ? null : account })
   }
@@ -204,8 +207,16 @@ export class Session {
     return account.tokens!
   }
 
-  /** Looks whether the server answers, still accepts this version, and how much is unsent. */
-  async check(): Promise<void> {
+  /**
+   * Looks whether the server answers, still accepts this version, and how much is unsent.
+   * If a newer check starts meanwhile, this one ends with it.
+   */
+  check(): Promise<void> {
+    this.latestCheck = this.runCheck()
+    return this.latestCheck
+  }
+
+  private async runCheck(): Promise<void> {
     const { server } = this.state
     if (server === null) return
     const checking = ++this.checking
@@ -213,7 +224,8 @@ export class Session {
       readMeta(server.url, { diagnose: false }),
       unsentWork.count().catch(() => this.state.unsent),
     ])
-    if (this.checking !== checking || this.state.server?.url !== server.url) return
+    if (this.checking !== checking) return this.latestCheck
+    if (this.state.server?.url !== server.url) return
     if ('problem' in result) {
       this.set({ connection: 'offline', unsent })
       return

@@ -11,27 +11,51 @@ const options: SecureStore.SecureStoreOptions = {
 
 let lastWrite: Promise<unknown> = Promise.resolve()
 
+function inOrder<T>(write: () => Promise<T>): Promise<T> {
+  const result = lastWrite.then(write)
+  lastWrite = result.catch(() => {})
+  return result
+}
+
 /** Keeps a value in the phone's keychain or keystore; null removes it. Writes happen in order. */
 export function store(name: Name, value: object | null): Promise<void> {
-  const write = lastWrite.then(() =>
-    value === null
-      ? SecureStore.deleteItemAsync(name, options)
-      : SecureStore.setItemAsync(name, JSON.stringify(value), options),
-  )
-  lastWrite = write.catch(() => {})
-  return write
+  return inOrder(async () => {
+    if (value === null) return SecureStore.deleteItemAsync(name, options)
+    await claimInstallation()
+    await SecureStore.setItemAsync(name, JSON.stringify(value), options)
+  })
 }
+
+/** The earlier values are gone, but the file that says so could not be written yet. */
+let unmarked = false
 
 /**
  * An iPhone keeps the values when the app is deleted, so a new installation would open as the
  * previous driver. A file is deleted with the app, so its absence means that this is the first start.
  */
-export async function forgetEarlierInstallation(): Promise<void> {
+async function claimInstallation(): Promise<void> {
   const marker = new File(Paths.document, 'installed')
   if (marker.exists) return
-  await store('account', null)
-  await store('server', null)
-  marker.create()
+  if (!unmarked) {
+    await SecureStore.deleteItemAsync('account', options)
+    await SecureStore.deleteItemAsync('server', options)
+    unmarked = true
+  }
+  try {
+    marker.create()
+  } catch {
+    // The next write tries again.
+  }
+  // An iPhone can fail to create the file without an error.
+  unmarked = !marker.exists
+}
+
+/** Returns false if values of an earlier installation may still be there. Do not load them then. */
+export function forgetEarlierInstallation(): Promise<boolean> {
+  return inOrder(claimInstallation).then(
+    () => true,
+    () => false,
+  )
 }
 
 /** Returns null if there is no value, or if the phone can no longer decrypt it. */

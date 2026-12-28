@@ -16,7 +16,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { text } from '../text'
 import { colors, touchHeight } from './theme'
 
-/** Android draws the keyboard over the app. iOS makes room for it with a setting of the page. */
+/**
+ * Android draws the keyboard over the app. iOS makes room for it with a setting of the page.
+ * The height leaves out the navigation bar below the keyboard.
+ */
 function useCoveredHeight(): number {
   const [height, setHeight] = useState(0)
   useEffect(() => {
@@ -34,8 +37,9 @@ function useCoveredHeight(): number {
 /** A page that scrolls when the text is large or the keyboard is open. */
 export function Screen({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets()
+  const keyboard = useCoveredHeight()
   return (
-    <View style={[styles.screen, { paddingBottom: useCoveredHeight() }]}>
+    <View style={[styles.screen, { paddingBottom: keyboard === 0 ? 0 : keyboard + insets.bottom }]}>
       <ScrollView
         contentContainerStyle={[
           styles.content,
