@@ -77,17 +77,16 @@ export interface Column<T> {
   numeric?: boolean
 }
 
-interface Props<T extends { id: string }> {
-  /** Says what the table holds, for screen readers. */
-  caption: string
-  /** The first column names the row. */
-  columns: Column<T>[]
+interface PagesProps<T> {
   list: List<T>
-  /** Shown in place of the table when there are no rows. */
+  /** Shown in place of the rows when there are none. */
   empty?: ReactNode
+  /** Shows the rows of one page. */
+  children: (rows: T[]) => ReactNode
 }
 
-export function Table<T extends { id: string }>({ caption, columns, list, empty }: Props<T>) {
+/** What is around the rows of a list: buttons to change the page, and what to show without rows. */
+export function Pages<T>({ list, empty, children }: PagesProps<T>) {
   if (!list.rows) {
     if (!list.error) return <output>{t('loading')}</output>
     return (
@@ -100,9 +99,33 @@ export function Table<T extends { id: string }>({ caption, columns, list, empty 
   const isPaged = list.page > 1 || list.next !== undefined
   return (
     <>
-      {list.rows.length === 0 ? (
-        empty || <EmptyState title={t('table.empty')}>{t('table.empty_text')}</EmptyState>
-      ) : (
+      {list.rows.length > 0 ? children(list.rows) : empty || <EmptyState title={t('table.empty')}>{t('table.empty_text')}</EmptyState>}
+      {isPaged && (
+        <nav className="pager" aria-label={t('table.pages')}>
+          {/* Not disabled at either end, because that would drop the keyboard's place. */}
+          <button type="button" aria-disabled={!list.previous} onClick={list.previous}>{t('table.previous')}</button>
+          <output>{t('table.page', { number: list.page })}</output>
+          <button type="button" aria-disabled={!list.next} onClick={list.next}>{t('table.next')}</button>
+        </nav>
+      )}
+    </>
+  )
+}
+
+interface Props<T extends { id: string }> {
+  /** Says what the table holds, for screen readers. */
+  caption: string
+  /** The first column names the row. */
+  columns: Column<T>[]
+  list: List<T>
+  /** Shown in place of the table when there are no rows. */
+  empty?: ReactNode
+}
+
+export function Table<T extends { id: string }>({ caption, columns, list, empty }: Props<T>) {
+  return (
+    <Pages list={list} empty={empty}>
+      {(rows) => (
         // Wide tables scroll sideways on phones, which must also work by keyboard.
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
         <section className="table" aria-label={caption} tabIndex={0} aria-busy={list.busy}>
@@ -112,7 +135,7 @@ export function Table<T extends { id: string }>({ caption, columns, list, empty 
               <tr>{columns.map((c) => <th key={c.header} scope="col" className={c.numeric ? 'numeric' : undefined}>{c.header}</th>)}</tr>
             </thead>
             <tbody>
-              {list.rows.map((row) => (
+              {rows.map((row) => (
                 <tr key={row.id}>
                   {columns.map((c, i) => i === 0
                     ? <th key={c.header} scope="row">{c.cell(row)}</th>
@@ -123,14 +146,6 @@ export function Table<T extends { id: string }>({ caption, columns, list, empty 
           </table>
         </section>
       )}
-      {isPaged && (
-        <nav className="pager" aria-label={t('table.pages')}>
-          {/* Not disabled at either end, because that would drop the keyboard's place. */}
-          <button type="button" aria-disabled={!list.previous} onClick={list.previous}>{t('table.previous')}</button>
-          <output>{t('table.page', { number: list.page })}</output>
-          <button type="button" aria-disabled={!list.next} onClick={list.next}>{t('table.next')}</button>
-        </nav>
-      )}
-    </>
+    </Pages>
   )
 }

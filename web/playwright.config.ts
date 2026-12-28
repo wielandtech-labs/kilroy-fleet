@@ -19,6 +19,8 @@ export default defineConfig({
     // Adds a vehicle type, which the tests before it do not expect.
     { name: 'templates', testMatch: 'templates.spec.ts', dependencies: ['tags'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     { name: 'inspections', testMatch: 'inspections.spec.ts', dependencies: ['templates'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
+    // Repairs the defect that inspections.spec.ts reports.
+    { name: 'defects', testMatch: 'defects.spec.ts', dependencies: ['inspections'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     { name: 'components', testMatch: 'components.spec.ts', use: { baseURL: galleryURL } },
   ],
 })

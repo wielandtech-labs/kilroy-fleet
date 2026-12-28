@@ -1,0 +1,328 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import type { Certification, Defect, DefectDetail, DefectEvent, User } from '../../api/client.gen.ts'
+import App from '../../App.tsx'
+import { fakeServer, problem, userWith } from '../../test/server.ts'
+
+beforeAll(() => {
+  // jsdom has no dialogs that open.
+  HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  HTMLDialogElement.prototype.close = function () { this.open = false }
+})
+beforeEach(() => localStorage.clear())
+
+const list = (items: unknown[]) => () => Response.json({ items, next_cursor: null })
+
+const mechanic: User = { ...userWith('mechanic'), id: 'kim', name: 'Kim Park' }
+const certifier: User = { ...mechanic, permissions: ['certify_repairs'] }
+
+const lights: Defect = {
+  id: 'd1', revision: 1, vehicle_id: 't1', component_id: 'lights', zone_name: 'Front', component_name: 'Lights', status: 'open', severity: 'safety',
+  reported_at: '2026-12-28T13:05:00Z', reported_by: 'robin', inspection_id: 'i1', note: 'Left low beam is out', photo_ids: ['p1'],
+}
+const leak: Defect = { id: 'd2', revision: 1, vehicle_id: 't2', status: 'open', severity: 'minor', assignee_id: 'kim', reported_at: '2026-12-27T13:05:00Z', reported_by: 'mia', note: 'Oil under the engine', photo_ids: [] }
+
+const event = (number: number, changes: Partial<DefectEvent>): DefectEvent => ({ number, kind: 'status_changed', actor_id: 'kim', at: '2026-12-28T14:00:00Z', photo_ids: [], ...changes })
+const reported = event(1, { kind: 'reported', actor_id: 'robin', status: 'open', severity: 'safety', text: lights.note, photo_ids: ['p1'] })
+const detail = (changes: Partial<Defect> = {}, events: DefectEvent[] = [reported], certifications: Certification[] = []): DefectDetail =>
+  ({ defect: { ...lights, ...changes }, events, certifications })
+
+const statements = [
+  { kind: 'repaired', version: 1, text: 'I certify the repair.' },
+  { kind: 'repair_unnecessary', version: 2, text: 'I certify that no repair is needed.' },
+]
+const signed: Certification = {
+  id: 'c1', revision: 1, kind: 'repair_unnecessary', reason: 'Only dirt', statement: 'The old wording.', statement_version: 1,
+  signer_id: 'kim', signed_at: '2026-12-28T15:00:00Z', record_sha256: 'ab'.repeat(32),
+}
+
+function open(path: string, user: User, answers: Parameters<typeof fakeServer>[1] = {}) {
+  const vehicle = { type_id: 'tractor', site_id: 'north', vin: null, serial_number: 'S', plate: null, meter_unit: 'mi', status: 'active', warnings: [] }
+  const server = fakeServer(user, {
+    'GET /api/v1/sites': list([{ id: 'north', name: 'North yard', time_zone: 'America/Chicago' }]),
+    'GET /api/v1/vehicles': list([{ ...vehicle, id: 't1', unit_number: 'T-1' }, { ...vehicle, id: 't2', unit_number: 'T-2' }]),
+    'GET /api/v1/people': list([
+      { id: 'robin', name: 'Robin Diaz', roles: ['driver'], active: true }, { id: 'mia', name: 'Mia Chen', roles: ['manager'], active: true },
+      { id: 'kim', name: 'Kim Park', roles: ['mechanic'], active: true },
+    ]),
+    'GET /api/v1/defects': list([lights, leak]),
+    'GET /api/v1/defects/d1': () => Response.json(detail()),
+    'GET /api/v1/certification-statements': () => Response.json({ statements }),
+    ...answers,
+  })
+  window.history.pushState(null, '', path)
+  const view = render(<App />)
+  return Object.assign(server, { close: view.unmount })
+}
+
+type Server = ReturnType<typeof open>
+const bodies = (server: Server, path: string) => server.fetch.mock.calls
+  .filter(([url, init]) => url === path && init?.method === 'POST').map(([, init]) => JSON.parse(init!.body as string))
+const asked = (server: Server) => server.fetch.mock.calls.map(([url]) => url).filter((url) => url.startsWith('/api/v1/defects?')).map((url) => new URL(url, 'http://x').search)
+const button = (name: string) => screen.getByRole('button', { name })
+
+test('the queue keeps the order of the server and asks for what is not resolved', async () => {
+  const server = open('/defects', mechanic)
+  await screen.findByRole('link', { name: 'T-2' })
+  const cards = screen.getAllByRole('listitem').filter((item) => within(item).queryByRole('heading'))
+  expect(cards.map((card) => within(card).getByRole('heading').textContent)).toEqual(['T-1, Lights (Front)', 'T-2'])
+  expect(cards[0].textContent).toContain('Safety-critical')
+  expect(cards[0].textContent.replaceAll('\u202f', ' ')).toContain('Reported Dec 28, 2026, 7:05 AM CST · At North yard')
+  expect(cards[1].textContent).toContain('Assigned to you')
+  expect(asked(server)).toEqual(['?status=open&status=in_progress&status=waiting_parts'])
+})
+
+test('the queue filters by site, status and assignee, and a defect leads back to it', async () => {
+  const server = open('/defects', mechanic)
+  await screen.findByRole('link', { name: 'T-2' })
+  await userEvent.selectOptions(screen.getByLabelText('Vehicle’s site'), 'North yard')
+  await userEvent.selectOptions(screen.getByLabelText('Status'), 'Waiting for parts')
+  await userEvent.selectOptions(screen.getByLabelText('Assigned to'), 'Me')
+  await waitFor(() => expect(asked(server).at(-1)).toBe('?site_id=north&status=waiting_parts&assignee_id=kim'))
+  await userEvent.click(await screen.findByRole('link', { name: /T-1/ }))
+  await userEvent.click(await screen.findByRole('link', { name: 'All defects' }))
+  await screen.findByRole('link', { name: /T-1/ })
+  expect(window.location.search).toBe('?site=north&status=waiting_parts&assigned=me')
+})
+
+test('one tap starts, pauses, resumes and stops work, and the keyboard stays in place', async () => {
+  let current = detail()
+  const server = open('/defects/d1', mechanic, {
+    'GET /api/v1/defects/d1': () => Response.json(current),
+    'POST /api/v1/defects/d1/status': (_, init) => {
+      const { status } = JSON.parse(init!.body as string)
+      const revision = current.defect.revision + 1
+      current = detail({ status, revision }, [...current.events, event(revision, { status })])
+      return Response.json(current)
+    },
+  })
+  for (const [tap, next] of [['Start work', 'Pause to wait for parts'], ['Pause to wait for parts', 'Resume work'], ['Resume work', 'Pause to wait for parts']]) {
+    await userEvent.click(await screen.findByRole('button', { name: tap }))
+    expect(document.activeElement).toBe(await screen.findByRole('button', { name: next }))
+  }
+  await userEvent.click(button('Stop work'))
+  await screen.findByRole('button', { name: 'Start work' })
+  expect(bodies(server, '/api/v1/defects/d1/status')).toEqual([
+    { revision: 1, status: 'in_progress' }, { revision: 2, status: 'waiting_parts' }, { revision: 3, status: 'in_progress' }, { revision: 4, status: 'open' },
+  ])
+  const history = within(screen.getByRole('heading', { name: 'History' }).parentElement!).getAllByRole('listitem').map((item) => item.querySelector('strong')?.textContent).filter(Boolean)
+  expect(history).toEqual(['Kim Park stopped work.', 'Kim Park resumed work.', 'Kim Park paused the work to wait for parts.', 'Kim Park started work.', 'Robin Diaz reported the defect.'])
+})
+
+test('a mechanic takes a defect and gives it back', async () => {
+  let assignee: string | undefined
+  const server = open('/defects/d1', mechanic, {
+    'POST /api/v1/defects/d1/assignee': (_, init) => {
+      assignee = JSON.parse(init!.body as string).assignee_id
+      return Response.json(detail({ assignee_id: assignee, revision: 2 }))
+    },
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Assign to me' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove me' }))
+  await screen.findByRole('button', { name: 'Assign to me' })
+  expect(bodies(server, '/api/v1/defects/d1/assignee')).toEqual([{ revision: 1, assignee_id: 'kim' }, { revision: 2 }])
+})
+
+test('typed notes survive closing the page, and go away once recorded', async () => {
+  const server = open('/defects/d1', mechanic)
+  await userEvent.type(await screen.findByLabelText('Work done'), 'Replaced the bulb')
+  await userEvent.click(button('Add a part'))
+  await userEvent.type(screen.getByLabelText('Part 1'), 'H11 bulb')
+  await userEvent.type(screen.getByLabelText('Labor hours'), '0.5')
+  await userEvent.type(screen.getByLabelText('Meter reading'), '184230')
+  server.close()
+
+  const again = open('/defects/d1', mechanic, {
+    'POST /api/v1/defects/d1/work': () => Response.json(detail({ revision: 2 }, [
+      reported, event(2, { kind: 'work_recorded', text: 'Replaced the bulb', work: { parts: [{ name: 'H11 bulb', quantity: 1 }], labor_hours: 0.5, meter_reading: 184230, meter_unit: 'mi' } }),
+    ])),
+  })
+  expect((await screen.findByLabelText<HTMLTextAreaElement>('Work done')).value).toBe('Replaced the bulb')
+  expect(screen.getByLabelText<HTMLInputElement>('Part 1').value).toBe('H11 bulb')
+  await userEvent.click(button('Record work'))
+  await screen.findByText('Parts: 1 × H11 bulb')
+  expect(screen.getByText('Labor hours: 0.5')).toBeDefined()
+  expect(screen.getByText('Meter reading: 184,230 mi')).toBeDefined()
+  expect(bodies(again, '/api/v1/defects/d1/work')).toEqual([
+    { revision: 1, description: 'Replaced the bulb', parts: [{ name: 'H11 bulb', quantity: 1 }], labor_hours: 0.5, meter_reading: 184230, photo_ids: [] },
+  ])
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Work done').value).toBe('')
+  expect(localStorage).toHaveLength(0)
+})
+
+test('another user of the same browser does not get the notes', async () => {
+  const server = open('/defects/d1', mechanic)
+  await userEvent.type(await screen.findByLabelText('Work done'), 'Replaced the bulb')
+  server.close()
+  open('/defects/d1', { ...mechanic, id: 'lee' })
+  expect((await screen.findByLabelText<HTMLTextAreaElement>('Work done')).value).toBe('')
+})
+
+test('a wrong number is named, not dropped', async () => {
+  const server = open('/defects/d1', mechanic)
+  await userEvent.type(await screen.findByLabelText('Work done'), 'x')
+  await userEvent.type(screen.getByLabelText('Labor hours'), '1001')
+  await userEvent.type(screen.getByLabelText('Meter reading'), '184,230')
+  await userEvent.click(button('Add a part'))
+  await userEvent.type(screen.getByLabelText('Part 1'), 'Hose')
+  await userEvent.clear(screen.getByLabelText('Quantity'))
+  await userEvent.type(screen.getByLabelText('Quantity'), '0')
+  await userEvent.click(button('Record work'))
+  await screen.findByText('Enter a number from 0 to 1,000, such as 1.5, without commas.')
+  expect(screen.getByText('Enter a number from 0 to 1,000,000,000, such as 1.5, without commas.')).toBeDefined()
+  expect(screen.getByText('Enter a number above 0, such as 2.')).toBeDefined()
+  expect(bodies(server, '/api/v1/defects/d1/work')).toEqual([])
+})
+
+test('a change by someone else keeps the notes and shows the latest defect', async () => {
+  let current = detail()
+  open('/defects/d1', mechanic, {
+    'GET /api/v1/defects/d1': () => Response.json(current),
+    'POST /api/v1/defects/d1/work': () => problem(409, 'defect_changed'),
+  })
+  await userEvent.type(await screen.findByLabelText('Work done'), 'Replaced the bulb')
+  current = detail({ revision: 2 }, [reported, event(2, { kind: 'commented', actor_id: 'mia', text: 'Use the bulbs from shelf 4' })])
+  await userEvent.click(button('Record work'))
+  expect((await screen.findByRole('alert')).textContent).toMatch(/^This defect changed in the meantime/)
+  await screen.findByText('Use the bulbs from shelf 4')
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Work done').value).toBe('Replaced the bulb')
+})
+
+test('notes can be discarded, after a question', async () => {
+  open('/defects/d1', mechanic)
+  await userEvent.type(await screen.findByLabelText('Work done'), 'Wrong truck')
+  await userEvent.click(button('Discard these notes'))
+  await userEvent.click(button('Discard'))
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Work done').value).toBe('')
+  expect(localStorage).toHaveLength(0)
+})
+
+test('photos that the server has deleted by now leave the notes', async () => {
+  const week = 7 * 24 * 60 * 60_000
+  localStorage.setItem('kilroy-draft:work:kim:d1', JSON.stringify({ description: 'Old notes', photos: [{ id: 'old', sentAt: Date.now() - week }] }))
+  open('/defects/d1', mechanic)
+  await screen.findByText('The photos of this note were not recorded in time and are gone. Add them again.')
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Work done').value).toBe('Old notes')
+  expect(screen.queryByRole('img', { name: 'Photo 1' })).toBeNull()
+})
+
+test('a file that is not a photo says so', async () => {
+  vi.stubGlobal('createImageBitmap', async () => { throw new Error('unreadable') })
+  open('/defects/d1', mechanic)
+  await userEvent.upload(await screen.findByLabelText('Add photos'), new File(['x'], 'x.png', { type: 'image/png' }))
+  await screen.findByText('A file could not be read as a photo. Choose a different one.')
+})
+
+test('without the permission there is no button to certify, but a line on who can', async () => {
+  open('/defects/d1', mechanic)
+  await screen.findByText(/Only people whom an admin gave the permission to certify repairs can do that\./)
+  expect(screen.queryByRole('button', { name: 'Certify' })).toBeNull()
+})
+
+test('certifying shows the statement in full, asks for the password and resolves', async () => {
+  let confirmed = false
+  const server = open('/defects/d1', certifier, {
+    'POST /api/v1/password/confirm': (_, init) => {
+      confirmed = JSON.parse(init!.body as string).password === 'right'
+      return confirmed ? new Response(null, { status: 204 }) : problem(403, 'invalid_credentials')
+    },
+    'POST /api/v1/defects/d1/certifications': () => confirmed
+      ? Response.json(detail({ status: 'resolved', revision: 2 }, [reported, event(2, { status: 'resolved', certification_id: 'c1' })], [signed]))
+      : problem(403, 'confirmation_needed'),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Certify' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Sign' }))
+  await screen.findByText('Choose one')
+  await userEvent.click(screen.getByLabelText('The defect is repaired'))
+  await screen.findByText('I certify the repair.')
+  await userEvent.click(screen.getByLabelText('No repair is needed'))
+  await screen.findByText('I certify that no repair is needed.')
+  expect(screen.queryByText('I certify the repair.')).toBeNull()
+  await userEvent.type(screen.getByLabelText('Why no repair is needed'), 'Only dirt')
+  await userEvent.click(screen.getByRole('button', { name: 'Sign' }))
+
+  const password = await screen.findByLabelText('Your password')
+  expect(document.activeElement).toBe(password)
+  await userEvent.type(password, 'wrong{Enter}')
+  await screen.findByText('The password is wrong.')
+  expect(JSON.stringify({ ...localStorage })).not.toContain('wrong')
+  await userEvent.clear(password)
+  await userEvent.type(password, 'right{Enter}')
+
+  await screen.findByText('The old wording.')
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Certification' }))
+  expect(screen.queryByRole('button', { name: 'Certify' })).toBeNull()
+  expect(screen.queryByLabelText('Work done')).toBeNull()
+  expect(bodies(server, '/api/v1/defects/d1/certifications').at(-1)).toEqual({ revision: 1, kind: 'repair_unnecessary', statement_version: 2, reason: 'Only dirt' })
+  expect(localStorage).toHaveLength(0)
+})
+
+test('a new wording is shown before anyone signs it', async () => {
+  let latest = statements
+  const server = open('/defects/d1', certifier, {
+    'GET /api/v1/certification-statements': () => Response.json({ statements: latest }),
+    'POST /api/v1/defects/d1/certifications': () => problem(409, 'statement_changed'),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Certify' }))
+  await userEvent.click(await screen.findByLabelText('The defect is repaired'))
+  latest = [{ ...statements[0], version: 2, text: 'I certify the whole repair.' }, statements[1]]
+  await userEvent.click(screen.getByRole('button', { name: 'Sign' }))
+  await screen.findByText('I certify the whole repair.')
+  await screen.findByText('The wording of the statement changed. Read it again before you sign.')
+  await userEvent.click(screen.getByRole('button', { name: 'Sign' }))
+  await waitFor(() => expect(bodies(server, '/api/v1/defects/d1/certifications').map((body) => body.statement_version)).toEqual([1, 2]))
+})
+
+test('nobody signs a history that they did not see', async () => {
+  let current = detail()
+  open('/defects/d1', certifier, {
+    'GET /api/v1/defects/d1': () => Response.json(current),
+    'POST /api/v1/defects/d1/certifications': () => problem(409, 'defect_changed'),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Certify' }))
+  await userEvent.click(await screen.findByLabelText('The defect is repaired'))
+  current = detail({ revision: 2 }, [reported, event(2, { kind: 'still_present', actor_id: 'robin', text: 'Out again' })])
+  await userEvent.click(screen.getByRole('button', { name: 'Sign' }))
+  await screen.findByText('Out again')
+  await screen.findByText(/it was not signed again/)
+  expect(screen.queryByLabelText('The defect is repaired')).toBeNull()
+})
+
+test('notes that were not recorded are pointed out before signing', async () => {
+  open('/defects/d1', certifier)
+  await userEvent.type(await screen.findByLabelText('Work done'), 'Replaced the bulb')
+  await userEvent.click(button('Certify'))
+  await screen.findByText(/Once you sign, they cannot be added\./)
+})
+
+test('a reopened defect keeps its certification, marked as not counting', async () => {
+  const events = [reported, event(2, { status: 'resolved', certification_id: 'c1' }), event(3, { status: 'open', actor_id: 'mia', text: 'Out again' })]
+  open('/defects/d1', mechanic, { 'GET /api/v1/defects/d1': () => Response.json(detail({ revision: 3 }, events, [signed])) })
+  await screen.findByText('The defect was reopened after this, so it no longer counts.')
+  expect(screen.getByText('Mia Chen reopened the defect.')).toBeDefined()
+})
+
+test('earlier defects of the same component are listed, the latest first', async () => {
+  const older = (id: string, at: string): Defect => ({ ...lights, id, reported_at: at, status: 'closed', note: `Note ${id}` })
+  const server = open('/defects/d1', mechanic, { 'GET /api/v1/defects': list([older('a', '2026-11-01T10:00:00Z'), older('b', '2026-12-01T10:00:00Z')]) })
+  await screen.findByText('Note a')
+  expect(screen.getAllByText(/^Note /).map((note) => note.textContent)).toEqual(['Note b', 'Note a'])
+  expect(Object.fromEntries(new URLSearchParams(asked(server)[0]))).toMatchObject({ vehicle_id: 't1', component_id: 'lights', to: lights.reported_at })
+})
+
+test('a driver who may certify can read and sign defects, and nothing else', async () => {
+  const driver: User = { ...userWith('driver'), id: 'robin', name: 'Robin Diaz', permissions: ['certify_repairs'] }
+  const server = open('/defects/d1', driver, {
+    'GET /api/v1/people': () => problem(403, 'forbidden'),
+    'GET /api/v1/defects/d1': () => Response.json(detail({ assignee_id: 'kim' })),
+  })
+  await screen.findByRole('button', { name: 'Certify' })
+  expect(screen.getByText('Another user')).toBeDefined()
+  expect(screen.queryByRole('button', { name: 'Start work' })).toBeNull()
+  expect(screen.queryByLabelText('Work done')).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Open the inspection' })).toBeNull()
+  expect(within(screen.getByRole('navigation')).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Defects'])
+  expect(server.fetch.mock.calls.some(([url]) => url.startsWith('/api/v1/people'))).toBe(false)
+})

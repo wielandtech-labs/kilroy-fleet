@@ -84,6 +84,13 @@ export function errorText(error: unknown): string {
     case 'draft_incomplete':
     case 'inspection_type_not_used':
     case 'items_uncovered':
+    case 'defect_changed':
+    case 'defect_not_pending':
+    case 'status_change_not_allowed':
+    case 'statement_changed':
+    case 'not_a_photo':
+    case 'photo_too_large':
+    case 'hash_mismatch':
       return t(`errors.${error.code}`)
     default:
       return t('errors.other')

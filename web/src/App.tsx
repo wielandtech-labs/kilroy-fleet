@@ -25,9 +25,9 @@ function routes(screens: Screen[]): RouteObject[] {
               // A screen that fails leaves the header and the menu in place.
               errorElement: <Crash />,
               children: [
-                ...screens.map(({ path, roles, element }) => ({
+                ...screens.map(({ path, roles, permission, element }) => ({
                   path,
-                  element: <RoleGate roles={roles} otherwise={<NoAccess />}>{element}</RoleGate>,
+                  element: <RoleGate roles={roles} permission={permission} otherwise={<NoAccess />}>{element}</RoleGate>,
                 })),
                 { path: '*', element: <NotFound /> },
               ],

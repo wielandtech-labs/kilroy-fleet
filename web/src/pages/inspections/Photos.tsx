@@ -13,7 +13,7 @@ export default function Photos({ ids, what }: { ids: string[]; what: string }) {
   )
 }
 
-function Photo({ id, name }: { id: string; name: string }) {
+export function Photo({ id, name }: { id: string; name: string }) {
   const [missing, setMissing] = useState(false)
   if (missing) return <p className="hint">{t('inspection.photo_missing', { photo: name })}</p>
   const url = getGetPhotoUrl(id)

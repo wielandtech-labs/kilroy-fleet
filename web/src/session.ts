@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { MutationCache, QueryCache, QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
-import { getMeta, getSession, type Role, type User } from './api/client.gen.ts'
+import { getMeta, getSession, type Permission, type Role, type User } from './api/client.gen.ts'
 import { ApiError, call, hasCode } from './api/errors.ts'
 
 export const sessionKey = ['session']
@@ -71,6 +71,17 @@ export function useOrgName(): string {
 export function useIsAdmin(): boolean {
   const { data: user } = useSession()
   return !!user && hasRole(user, [])
+}
+
+export interface Access {
+  roles: Role[]
+  /** Lets its holders in as well, whatever their role. */
+  permission?: Permission
+}
+
+/** Whether to offer a screen to the user. The server checks again on every request. */
+export function canOpen(user: User, { roles, permission }: Access): boolean {
+  return hasRole(user, roles) || (!!permission && user.permissions.includes(permission))
 }
 
 /** Whether the user holds one of the roles. Admins can do everything that other roles can. */
