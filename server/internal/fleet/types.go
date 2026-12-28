@@ -4,6 +4,7 @@ package fleet
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 
@@ -12,6 +13,7 @@ import (
 
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/access"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/audit"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
 )
@@ -50,24 +52,45 @@ func listTypes(ctx context.Context, q *db.Queries, orgID, after uuid.UUID, limit
 
 // CreateType adds a vehicle type to the actor's org.
 func (s Store) CreateType(ctx context.Context, actor access.Actor, name string, inspections []api.InspectionType, rules api.RuleSet) (Type, error) {
+	created, err := newType(name, inspections, rules)
+	if err != nil {
+		return Type{}, err
+	}
+	return created, s.change(ctx, actor, func(tx pgx.Tx, _ *db.Queries) error {
+		return s.insertType(ctx, tx, actor.OrgID, audit.User(actor.UserID), created)
+	})
+}
+
+// FindOrCreateType returns the vehicle type of an org with this name, ignoring case. If there
+// is none, it adds one. The caller's transaction must hold the lock on the org.
+func (s Store) FindOrCreateType(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, by audit.Actor, name string, inspections []api.InspectionType, rules api.RuleSet) (Type, error) {
+	row, err := db.New(tx).GetVehicleTypeByName(ctx, db.GetVehicleTypeByNameParams{OrgID: orgID, Name: name})
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return Type(row), err
+	}
+	created, err := newType(name, inspections, rules)
+	if err != nil {
+		return Type{}, err
+	}
+	return created, s.insertType(ctx, tx, orgID, by, created)
+}
+
+func newType(name string, inspections []api.InspectionType, rules api.RuleSet) (Type, error) {
 	id, err := uuid.NewV7()
 	if err != nil {
 		return Type{}, err
 	}
-	created, err := Type{ID: id}.with(TypeChanges{Name: &name, InspectionTypes: &inspections, RuleSet: &rules})
-	if err != nil {
-		return Type{}, err
-	}
-	return created, s.change(ctx, actor, func(tx pgx.Tx, q *db.Queries) error {
-		err := q.InsertVehicleType(ctx, db.InsertVehicleTypeParams{
-			ID: id, OrgID: actor.OrgID, Name: created.Name, InspectionTypes: created.InspectionTypes,
-			RuleSet: created.RuleSet, CreatedAt: s.Clock.Now(),
-		})
-		if err != nil {
-			return refused(err)
-		}
-		return s.log(ctx, tx, actor, "vehicle_type", "created", id, nil, created.audited())
+	return Type{ID: id}.with(TypeChanges{Name: &name, InspectionTypes: &inspections, RuleSet: &rules})
+}
+
+func (s Store) insertType(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, by audit.Actor, t Type) error {
+	err := db.New(tx).InsertVehicleType(ctx, db.InsertVehicleTypeParams{
+		ID: t.ID, OrgID: orgID, Name: t.Name, InspectionTypes: t.InspectionTypes, RuleSet: t.RuleSet, CreatedAt: s.Clock.Now(),
 	})
+	if err != nil {
+		return refused(err)
+	}
+	return s.logAs(ctx, tx, orgID, by, "vehicle_type", "created", t.ID, nil, t.audited())
 }
 
 // UpdateType changes a vehicle type in the actor's org and returns the result.

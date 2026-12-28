@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Starter templates for one vehicle type",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "name", "rule_set", "inspection_types", "zones"],
+  "properties": {
+    "version": {
+      "description": "Goes up by one with each change to the file. The audit log keeps it.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "name": {
+      "description": "The name of the vehicle type.",
+      "$ref": "#/$defs/name"
+    },
+    "rule_set": { "enum": ["fmcsa_396", "none"] },
+    "inspection_types": { "$ref": "#/$defs/inspection_types" },
+    "not_applicable_items": {
+      "description": "FMCSA items that vehicles of this type do not have.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["item", "reason"],
+        "properties": {
+          "item": { "$ref": "#/$defs/fmcsa_item" },
+          "reason": { "$ref": "#/$defs/name" }
+        }
+      }
+    },
+    "zones": {
+      "description": "In the order they are shown. The templates for every inspection type have the same zones, so that one tag serves them all.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "components"],
+        "properties": {
+          "name": { "$ref": "#/$defs/name" },
+          "components": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/$defs/component" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "instructions", "default_severity"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "instructions": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "default_severity": { "enum": ["safety", "minor"] },
+        "defect_needs_photo": { "type": "boolean" },
+        "allow_not_applicable": {
+          "description": "Whether drivers can answer that the vehicle does not have it.",
+          "type": "boolean"
+        },
+        "fmcsa_items": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/fmcsa_item" }
+        },
+        "inspection_types": {
+          "description": "Leave it out if every inspection of the vehicle type has the component.",
+          "$ref": "#/$defs/inspection_types"
+        }
+      }
+    },
+    "inspection_types": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["pre_trip", "post_trip", "pre_shift"] }
+    },
+    "fmcsa_item": {
+      "enum": [
+        "service_brakes",
+        "parking_brake",
+        "steering",
+        "lights_reflectors",
+        "tires",
+        "horn",
+        "wipers",
+        "mirrors",
+        "coupling_devices",
+        "wheels_rims",
+        "emergency_equipment"
+      ]
+    }
+  }
+}

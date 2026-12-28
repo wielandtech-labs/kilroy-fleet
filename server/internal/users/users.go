@@ -113,8 +113,9 @@ func (s Store) Create(ctx context.Context, actor access.Actor, n New) (User, err
 	})
 }
 
-// CreateFirst adds the server's first org, with n as its admin.
-func (s Store) CreateFirst(ctx context.Context, orgName string, n New) (uuid.UUID, User, error) {
+// CreateFirst adds the server's first org, with n as its admin. In the same transaction, it
+// then calls setUp, which can be nil.
+func (s Store) CreateFirst(ctx context.Context, orgName string, n New, setUp func(tx pgx.Tx, orgID uuid.UUID) error) (uuid.UUID, User, error) {
 	orgName, err := CleanName("organization name", orgName)
 	if err != nil {
 		return uuid.Nil, User{}, err
@@ -152,7 +153,10 @@ func (s Store) CreateFirst(ctx context.Context, orgName string, n New) (uuid.UUI
 		if err != nil {
 			return err
 		}
-		return s.insert(ctx, tx, orgID, audit.CommandLine, user)
+		if err := s.insert(ctx, tx, orgID, audit.CommandLine, user); err != nil || setUp == nil {
+			return err
+		}
+		return setUp(tx, orgID)
 	})
 }
 

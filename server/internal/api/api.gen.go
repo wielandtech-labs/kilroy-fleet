@@ -437,6 +437,30 @@ func (e ScanVerdict) Valid() bool {
 	}
 }
 
+// Defines values for StarterName.
+const (
+	StarterNameBus           StarterName = "bus"
+	StarterNameStraightTruck StarterName = "straight_truck"
+	StarterNameTractor       StarterName = "tractor"
+	StarterNameTrailer       StarterName = "trailer"
+)
+
+// Valid indicates whether the value is a known member of the StarterName enum.
+func (e StarterName) Valid() bool {
+	switch e {
+	case StarterNameBus:
+		return true
+	case StarterNameStraightTruck:
+		return true
+	case StarterNameTractor:
+		return true
+	case StarterNameTrailer:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TagStatus.
 const (
 	TagStatusActive     TagStatus = "active"
@@ -1422,6 +1446,21 @@ type SiteList struct {
 // SiteName Example: North yard
 type SiteName = string
 
+// StarterImport defines model for StarterImport.
+type StarterImport struct {
+	Starter StarterName `json:"starter"`
+}
+
+// StarterImportResult defines model for StarterImportResult.
+type StarterImportResult struct {
+	// Drafts The new drafts. Empty if there was nothing to add.
+	Drafts      []TemplateDraftSummary `json:"drafts"`
+	VehicleType VehicleType            `json:"vehicle_type"`
+}
+
+// StarterName defines model for StarterName.
+type StarterName string
+
 // Tag defines model for Tag.
 type Tag struct {
 	// Assignment The time that a tag was in a zone of a vehicle. It includes the moment it starts, but not the moment it ends. A tag that is in no zone now has no `assignment`.
@@ -2331,6 +2370,9 @@ type CreateSiteJSONRequestBody = NewSite
 // UpdateSiteJSONRequestBody defines body for UpdateSite for application/json ContentType.
 type UpdateSiteJSONRequestBody = SiteChanges
 
+// ImportStarterTemplatesJSONRequestBody defines body for ImportStarterTemplates for application/json ContentType.
+type ImportStarterTemplatesJSONRequestBody = StarterImport
+
 // PrintTagLabelsJSONRequestBody defines body for PrintTagLabels for application/json ContentType.
 type PrintTagLabelsJSONRequestBody = TagLabels
 
@@ -2465,6 +2507,9 @@ type ServerInterface interface {
 	// UpdateSite Edit a site
 	// (PATCH /api/v1/sites/{site_id})
 	UpdateSite(w http.ResponseWriter, r *http.Request, siteId Id)
+	// ImportStarterTemplates Add the starter templates for a vehicle type
+	// (POST /api/v1/starter-templates/import)
+	ImportStarterTemplates(w http.ResponseWriter, r *http.Request)
 	// ListTagAssignments List where tags were and when
 	// (GET /api/v1/tag-assignments)
 	ListTagAssignments(w http.ResponseWriter, r *http.Request, params ListTagAssignmentsParams)
@@ -2731,6 +2776,12 @@ func (_ Unimplemented) CreateSite(w http.ResponseWriter, r *http.Request) {
 // UpdateSite Edit a site
 // (PATCH /api/v1/sites/{site_id})
 func (_ Unimplemented) UpdateSite(w http.ResponseWriter, r *http.Request, siteId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ImportStarterTemplates Add the starter templates for a vehicle type
+// (POST /api/v1/starter-templates/import)
+func (_ Unimplemented) ImportStarterTemplates(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3808,6 +3859,20 @@ func (siw *ServerInterfaceWrapper) UpdateSite(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateSite(w, r, siteId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ImportStarterTemplates operation middleware
+func (siw *ServerInterfaceWrapper) ImportStarterTemplates(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportStarterTemplates(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4998,6 +5063,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/sites/{site_id}", wrapper.UpdateSite)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/starter-templates/import", wrapper.ImportStarterTemplates)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/tag-assignments", wrapper.ListTagAssignments)
@@ -6231,6 +6299,45 @@ type UpdateSitedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateSitedefaultApplicationProblemPlusJSONResponse) VisitUpdateSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportStarterTemplatesRequestObject struct {
+	Body *ImportStarterTemplatesJSONRequestBody
+}
+
+type ImportStarterTemplatesResponseObject interface {
+	VisitImportStarterTemplatesResponse(w http.ResponseWriter) error
+}
+
+type ImportStarterTemplates200JSONResponse StarterImportResult
+
+func (response ImportStarterTemplates200JSONResponse) VisitImportStarterTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportStarterTemplatesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ImportStarterTemplatesdefaultApplicationProblemPlusJSONResponse) VisitImportStarterTemplatesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -7561,6 +7668,9 @@ type StrictServerInterface interface {
 	// UpdateSite Edit a site
 	// (PATCH /api/v1/sites/{site_id})
 	UpdateSite(ctx context.Context, request UpdateSiteRequestObject) (UpdateSiteResponseObject, error)
+	// ImportStarterTemplates Add the starter templates for a vehicle type
+	// (POST /api/v1/starter-templates/import)
+	ImportStarterTemplates(ctx context.Context, request ImportStarterTemplatesRequestObject) (ImportStarterTemplatesResponseObject, error)
 	// ListTagAssignments List where tags were and when
 	// (GET /api/v1/tag-assignments)
 	ListTagAssignments(ctx context.Context, request ListTagAssignmentsRequestObject) (ListTagAssignmentsResponseObject, error)
@@ -8538,6 +8648,37 @@ func (sh *strictHandler) UpdateSite(w http.ResponseWriter, r *http.Request, site
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateSiteResponseObject); ok {
 		if err := validResponse.VisitUpdateSiteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ImportStarterTemplates operation middleware
+func (sh *strictHandler) ImportStarterTemplates(w http.ResponseWriter, r *http.Request) {
+	var request ImportStarterTemplatesRequestObject
+
+	var body ImportStarterTemplatesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ImportStarterTemplates(ctx, request.(ImportStarterTemplatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportStarterTemplates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportStarterTemplatesResponseObject); ok {
+		if err := validResponse.VisitImportStarterTemplatesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

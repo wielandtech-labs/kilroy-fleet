@@ -28,14 +28,16 @@ test('an admin adds a site, imports vehicles and creates a driver; a manager onl
   await checkPage(page, 'sites')
 
   await page.getByRole('link', { name: 'Vehicle types' }).click()
+  // A new organization starts with these.
+  await expect(page.getByRole('rowheader')).toHaveText(['Bus', 'Straight truck', 'Tractor', 'Trailer'])
   await page.getByRole('button', { name: 'Add a vehicle type' }).click()
-  await page.getByLabel('Name', { exact: true }).fill('Tractor')
+  await page.getByLabel('Name', { exact: true }).fill('Yard truck')
   await page.getByLabel('Pre-trip').check()
   await page.getByLabel('Post-trip').check()
   await page.getByLabel('Rule set').selectOption('fmcsa_396')
   await checkPage(page, 'vehicle-type-dialog')
   await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByRole('row', { name: /^Tractor Pre-trip, Post-trip FMCSA/ })).toBeVisible()
+  await expect(page.getByRole('row', { name: /^Yard truck Pre-trip, Post-trip FMCSA/ })).toBeVisible()
   await checkPage(page, 'vehicle-types')
 
   await page.getByRole('link', { name: 'Vehicles', exact: true }).click()

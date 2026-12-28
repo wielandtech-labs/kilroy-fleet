@@ -107,6 +107,7 @@ var rules = map[string]access.Rule{
 	"PUT /api/v1/template-drafts/{template_draft_id}":          adminOnly,
 	"GET /api/v1/template-drafts/{template_draft_id}/coverage": adminOnly,
 	"POST /api/v1/template-drafts/{template_draft_id}/publish": adminOnly,
+	"POST /api/v1/starter-templates/import":                    adminOnly,
 }
 
 type userAgentKey struct{}

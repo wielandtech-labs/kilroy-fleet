@@ -1,0 +1,180 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# schema.json describes this file. Raise the version with each change.
+version: 1
+name: Bus
+rule_set: fmcsa_396
+inspection_types: [pre_trip, post_trip]
+not_applicable_items:
+  - item: coupling_devices
+    reason: The bus does not tow anything
+zones:
+  - name: Driver area
+    components:
+      - name: Gauges and warning lights
+        instructions: Start the engine. The warning lights should come on and then go out, and every gauge should settle in its normal range.
+        default_severity: safety
+      - name: Air pressure
+        instructions: >-
+          With full pressure and the engine off, hold the brake pedal down. The needles should drop once and then hold, with no hiss.
+          Then turn the key back on, without starting the engine, and pump the pedal. The low-air warning should come on well before the pressure runs out.
+          Use "not applicable" for hydraulic brakes.
+        default_severity: safety
+        fmcsa_items: [service_brakes]
+        allow_not_applicable: true
+        inspection_types: [pre_trip]
+      - name: Service brakes
+        instructions: At walking pace, press the pedal. It should feel firm, and the bus should stop straight, without grinding or pulling to one side.
+        default_severity: safety
+        fmcsa_items: [service_brakes]
+      - name: Parking brake
+        instructions: On level ground, set the brake and pull gently against it in low gear. The bus should stay where it is.
+        default_severity: safety
+        fmcsa_items: [parking_brake]
+      - name: Steering
+        instructions: Turn the wheel both ways. It should have little play and move smoothly, without catching or squealing.
+        default_severity: safety
+        fmcsa_items: [steering]
+      - name: Horn
+        instructions: Sound it once. It should be loud and stop when you let go.
+        default_severity: safety
+        fmcsa_items: [horn]
+      - name: Wipers and washers
+        instructions: Run both. The blades should clear the glass without streaks, and the washers should reach it.
+        default_severity: safety
+        fmcsa_items: [wipers]
+      - name: Inside mirrors
+        instructions: The mirrors should be clean, whole and set so that you can see the passenger area.
+        default_severity: safety
+        fmcsa_items: [mirrors]
+      - name: Windshield and driver's window
+        instructions: Look for cracks, chips and anything else that blocks your view.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Driver's seat and seat belt
+        instructions: The seat should lock in place. Pull the belt out, check it for cuts, and make sure it latches and releases.
+        default_severity: safety
+      - name: Emergency equipment
+        instructions: Find the fire extinguisher and check that it is charged and fastened down. Count three warning triangles, or the flares that your company uses instead.
+        default_severity: safety
+        fmcsa_items: [emergency_equipment]
+      - name: Vehicle papers
+        instructions: The registration, proof of insurance and proof of the last annual inspection should be on board and readable.
+        default_severity: minor
+        inspection_types: [pre_trip]
+      - name: Problems during the trip
+        instructions: Report anything the bus did today that it should not, such as pulling, shaking, a new noise, weak brakes or a warning light.
+        default_severity: safety
+        inspection_types: [post_trip]
+  - name: Front
+    components:
+      - name: Headlights and front signals
+        instructions: Switch on low beam, high beam, marker lights, both turn signals and the hazard lights. Each one should work, and its lens should be clean and whole.
+        default_severity: safety
+        fmcsa_items: [lights_reflectors]
+      - name: Steering linkage and front suspension
+        instructions: Look at what you can see behind the front wheels. Nothing should be loose, bent, cracked, leaking or missing.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [steering]
+      - name: Bumper and front body
+        instructions: Nothing should hang loose or stick out. Report new damage.
+        default_severity: minor
+        defect_needs_photo: true
+      - name: Destination sign
+        instructions: It should light up and be readable from outside.
+        default_severity: minor
+        allow_not_applicable: true
+  - name: Left side
+    components: &side
+      - name: Outside mirrors
+        instructions: The glass should be clean, whole and held firmly, and set for the driver.
+        default_severity: safety
+        fmcsa_items: [mirrors]
+      - name: Front tire
+        instructions: Look for cuts, bulges, exposed cord and uneven wear, and listen for leaks. The main grooves need at least 4/32 inch of tread. A retreaded tire must not be on the front.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [tires]
+      - name: Rear tires
+        instructions: Check each tire for cuts, bulges, leaks and low pressure, and for objects stuck between duals. The main grooves need at least 2/32 inch of tread.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [tires]
+      - name: Wheels, rims and hubs
+        instructions: Look for cracks, bent rims, and loose or missing lug nuts. Rust streaks around a nut can mean that it is loose. No hub should leak oil.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [wheels_rims]
+      - name: Brake parts at the wheels
+        instructions: Look at the hoses, lines and brake parts that you can see. Nothing should be cracked, worn through, loose or leaking.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [service_brakes]
+      - name: Side lights and reflectors
+        instructions: The marker lights and turn signal should work. Reflectors should be in place, clean and whole.
+        default_severity: safety
+        fmcsa_items: [lights_reflectors]
+      - name: Suspension
+        instructions: The bus should stand level. Look for broken springs, leaking air bags and loose bolts.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Fuel tank
+        instructions: The cap should be tight, and the tank and its lines dry.
+        default_severity: safety
+        defect_needs_photo: true
+        allow_not_applicable: true
+      - name: Luggage and service doors
+        instructions: Every door should close and latch.
+        default_severity: safety
+        allow_not_applicable: true
+      - name: Body and windows
+        instructions: Look for broken glass, sharp edges and loose panels.
+        default_severity: minor
+        defect_needs_photo: true
+  - name: Rear
+    components:
+      - name: Rear lights and reflectors
+        instructions: Tail lights, brake lights and turn signals should work. Ask someone to press the pedal, or look for the glow on a wall. Reflectors should be clean and whole.
+        default_severity: safety
+        fmcsa_items: [lights_reflectors]
+      - name: Engine compartment and leaks
+        instructions: Look for frayed belts, worn hoses and wet spots, and for fresh fluid on the ground below. If the engine is at the front, check it there.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Exhaust
+        instructions: Look for loose or broken parts, and for soot that shows a leak.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Rear bumper and body
+        instructions: Nothing should hang loose or stick out. Report new damage.
+        default_severity: minor
+        defect_needs_photo: true
+  - name: Right side
+    components: *side
+  - name: Passenger interior
+    components:
+      - name: Passenger doors
+        instructions: Open and close each door. It should move freely, seal, and stay shut. If it has a safety edge or interlock, check that too.
+        default_severity: safety
+      - name: Emergency exits
+        instructions: Every exit door, window and roof hatch should be marked, unblocked, and easy to open and close. Any exit alarm should sound.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Aisle, steps and floor
+        instructions: Look for anything that could trip someone, such as torn covering, loose edges, spills or bags.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Seats, belts and handrails
+        instructions: Seats and rails should be firmly attached, without sharp edges. Belts, if fitted, should latch and release.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Interior lights
+        instructions: The aisle, step and exit lights should work.
+        default_severity: safety
+      - name: Wheelchair lift or ramp
+        instructions: Run it through one full cycle. It should move smoothly and stow fully. The wheelchair straps and belts should be on board and undamaged.
+        default_severity: safety
+        allow_not_applicable: true
+      - name: Heating and air conditioning
+        instructions: The fans should run, and the windshield should clear.
+        default_severity: minor

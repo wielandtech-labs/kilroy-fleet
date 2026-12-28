@@ -51,8 +51,13 @@ func (s Store) change(ctx context.Context, actor access.Actor, do func(pgx.Tx, *
 
 // log adds an audit entry for a change to one record.
 func (s Store) log(ctx context.Context, tx pgx.Tx, actor access.Actor, kind, verb string, id uuid.UUID, before, after any) error {
+	return s.logAs(ctx, tx, actor.OrgID, audit.User(actor.UserID), kind, verb, id, before, after)
+}
+
+// logAs is log for a change that a command can make too.
+func (s Store) logAs(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, by audit.Actor, kind, verb string, id uuid.UUID, before, after any) error {
 	return audit.Write(ctx, tx, audit.Entry{
-		OrgID: actor.OrgID, Actor: audit.User(actor.UserID), Action: kind + "." + verb,
+		OrgID: orgID, Actor: by, Action: kind + "." + verb,
 		Target: audit.Target{Kind: kind, ID: id}, At: s.Clock.Now(),
 		Before: before, After: after,
 	})

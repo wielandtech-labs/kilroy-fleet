@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# schema.json describes this file. Raise the version with each change.
+version: 1
+name: Trailer
+rule_set: fmcsa_396
+inspection_types: [pre_trip, post_trip]
+not_applicable_items:
+  - item: steering
+    reason: The trailer has no steering of its own
+  - item: horn
+    reason: The horn is on the tractor
+  - item: wipers
+    reason: A trailer has no windshield
+  - item: mirrors
+    reason: The mirrors are on the tractor
+  - item: emergency_equipment
+    reason: The tractor carries it
+zones:
+  - name: Nose and connections
+    components:
+      - name: Air and electric connections
+        instructions: Couplers should be seated, with whole rubber seals and no hiss. The electric plug should be fully in, and its cable whole.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [service_brakes]
+      - name: Kingpin and upper plate
+        instructions: The kingpin should not be bent, cracked or badly worn, and the plate should be flat and firmly attached. With a tractor on, check what you can see.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [coupling_devices]
+      - name: Trailer brakes
+        instructions: With the trailer connected, roll at walking pace and apply only the trailer brakes. You should feel them pull.
+        default_severity: safety
+        fmcsa_items: [service_brakes]
+      - name: Trailer parking brake
+        instructions: Set the trailer's brakes and pull gently against them. The wheels should not turn. Use "not applicable" only if the trailer was built without a parking brake.
+        default_severity: safety
+        fmcsa_items: [parking_brake]
+        allow_not_applicable: true
+      - name: Front lights and reflectors
+        instructions: Marker lights should work. Reflectors and reflective tape should be in place and clean.
+        default_severity: safety
+        fmcsa_items: [lights_reflectors]
+      - name: Front wall
+        instructions: Look for holes, bulges and loose panels.
+        default_severity: minor
+        defect_needs_photo: true
+      - name: Problems during the trip
+        instructions: Report anything the trailer did today that it should not, such as swaying, dragging, a new noise or weak brakes.
+        default_severity: safety
+        inspection_types: [post_trip]
+  - name: Left side
+    components: &side
+      - name: Landing gear
+        instructions: The legs should be fully up for driving, with the crank stowed. Look for bent legs and cracked braces.
+        default_severity: safety
+        defect_needs_photo: true
+        allow_not_applicable: true
+      - name: Side lights and reflectors
+        instructions: Marker lights and the turn signal, if fitted, should work. Reflectors and reflective tape should be in place and clean.
+        default_severity: safety
+        fmcsa_items: [lights_reflectors]
+      - name: Tires
+        instructions: Check each tire for cuts, bulges, leaks and low pressure, and for objects stuck between duals. The main grooves need at least 2/32 inch of tread.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [tires]
+      - name: Wheels, rims and hubs
+        instructions: Look for cracks, bent rims, and loose or missing lug nuts. Rust streaks around a nut can mean that it is loose. No hub should leak oil.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [wheels_rims]
+      - name: Brake parts at the wheels
+        instructions: Look at the hoses, chambers and linings that you can see. Nothing should be cracked, worn through, loose or leaking.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [service_brakes]
+      - name: Frame and suspension
+        instructions: Look for cracks, broken springs, leaking air bags and loose bolts. If the axles slide, every locking pin should be in its hole.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Side wall and floor
+        instructions: Look for holes, bulges, and broken or missing cross members underneath.
+        default_severity: minor
+        defect_needs_photo: true
+  - name: Rear
+    components:
+      - name: Rear lights and reflectors
+        instructions: Tail lights, brake lights and turn signals should work. Ask someone to press the pedal, or look for the glow on a wall. Reflectors and reflective tape should be clean.
+        default_severity: safety
+        fmcsa_items: [lights_reflectors]
+      - name: Rear impact guard
+        instructions: The bar below the doors should be straight, whole and firmly attached.
+        default_severity: safety
+        defect_needs_photo: true
+        allow_not_applicable: true
+      - name: Doors, hinges and latches
+        instructions: The doors should close fully, and every latch should lock.
+        default_severity: safety
+        allow_not_applicable: true
+      - name: Load securement
+        instructions: The load should not be able to shift or fall. Straps, chains and bars should be tight and undamaged. Use "not applicable" for an empty or sealed trailer.
+        default_severity: safety
+        defect_needs_photo: true
+        allow_not_applicable: true
+        inspection_types: [pre_trip]
+      - name: Mud flaps
+        instructions: Both should be in place and hang clear of the tires.
+        default_severity: minor
+  - name: Right side
+    components: *side
