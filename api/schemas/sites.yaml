@@ -3,6 +3,7 @@ SiteName:
   type: string
   minLength: 1
   maxLength: 200
+  description: No two active sites share one, ignoring case.
   example: North yard
 
 TimeZone:
@@ -10,9 +11,15 @@ TimeZone:
   description: An IANA time zone name. It decides when a day starts at the site.
   example: America/Chicago
 
+SiteLifecycle:
+  type: string
+  description: >-
+    Whether the fleet still uses the site. An active vehicle is always at an active site.
+  enum: [active, retired]
+
 Site:
   type: object
-  required: [id, name, time_zone]
+  required: [id, name, time_zone, status]
   properties:
     id:
       $ref: common.yaml#/Id
@@ -20,6 +27,8 @@ Site:
       $ref: "#/SiteName"
     time_zone:
       $ref: "#/TimeZone"
+    status:
+      $ref: "#/SiteLifecycle"
 
 SiteList:
   type: object
@@ -48,3 +57,23 @@ SiteChanges:
       $ref: "#/SiteName"
     time_zone:
       $ref: "#/TimeZone"
+    status:
+      $ref: "#/SiteLifecycle"
+
+SiteConflictProblem:
+  type: object
+  required: [title, status, code]
+  properties:
+    title:
+      type: string
+    status:
+      type: integer
+    detail:
+      type: string
+    code:
+      type: string
+      example: site_in_use
+    active_vehicles:
+      type: integer
+      description: How many active vehicles are at the site. Only there if the `code` is `site_in_use`.
+      example: 3

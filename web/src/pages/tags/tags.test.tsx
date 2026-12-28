@@ -30,7 +30,7 @@ const spare = tag('sparetag', { status: 'unassigned' })
 
 function open(path: string, role: Role, answers: Parameters<typeof fakeServer>[1] = {}) {
   const server = fakeServer(userWith(role), {
-    'GET /api/v1/sites': list([{ id: 'north', name: 'North yard', time_zone: 'UTC' }]),
+    'GET /api/v1/sites': list([{ id: 'north', name: 'North yard', time_zone: 'UTC', status: 'active' }]),
     'GET /api/v1/vehicle-types': list([{ id: 'tractor', name: 'Tractor', inspection_types: ['pre_trip'], rule_set: 'none' }]),
     'GET /api/v1/vehicles': list([vehicle('T-10'), vehicle('T-9'), vehicle('B-1')]),
     'GET /api/v1/vehicle-zones': list([
