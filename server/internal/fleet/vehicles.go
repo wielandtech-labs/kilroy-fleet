@@ -4,6 +4,7 @@ package fleet
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
 )
 
+// Sites use the same two words.
 const (
 	active  = string(api.VehicleLifecycleActive)
 	retired = string(api.VehicleLifecycleRetired)
@@ -86,6 +88,9 @@ func (s Store) CreateVehicle(ctx context.Context, actor access.Actor, v Vehicle)
 		return Vehicle{}, err
 	}
 	err = s.change(ctx, actor, func(tx pgx.Tx, q *db.Queries) error {
+		if err := checkSite(ctx, q, actor.OrgID, v.SiteID); err != nil {
+			return err
+		}
 		if v, err = s.insertVehicle(ctx, tx, q, actor, v); err != nil {
 			return err
 		}
@@ -105,12 +110,30 @@ func (s Store) UpdateVehicle(ctx context.Context, actor access.Actor, id uuid.UU
 		if after, err = checked(before.with(c)); err != nil {
 			return err
 		}
+		// A retired vehicle can stay at a retired site, but not move to one.
+		if after.Status == active || after.SiteID != before.SiteID {
+			if err := checkSite(ctx, q, actor.OrgID, after.SiteID); err != nil {
+				return err
+			}
+		}
 		if err := s.saveVehicle(ctx, tx, q, actor, before, after); err != nil {
 			return err
 		}
 		return schedules.Refresh(ctx, tx, actor.OrgID, &id, s.Clock.Now())
 	})
 	return after, err
+}
+
+// checkSite fails unless vehicles can be put at the site.
+func checkSite(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) error {
+	site, err := q.GetSite(ctx, db.GetSiteParams{OrgID: orgID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return users.InvalidError("there is no site with this ID")
+	}
+	if err == nil && site.Status == retired {
+		return ErrSiteRetired
+	}
+	return err
 }
 
 // insertVehicle saves a new vehicle and returns it with its ID.
@@ -189,8 +212,8 @@ func checked(v Vehicle) (Vehicle, error) {
 // also its column in a CSV file.
 type mistake struct{ field, message string }
 
-// clean returns the vehicle in the form it is stored in, and every mistake in it. The
-// database checks that the type and site exist.
+// clean returns the vehicle in the form it is stored in, and every mistake in it, apart from
+// those in the type and site.
 func (v Vehicle) clean() (Vehicle, []mistake) {
 	var mistakes []mistake
 	add := func(field, message string) { mistakes = append(mistakes, mistake{field, message}) }

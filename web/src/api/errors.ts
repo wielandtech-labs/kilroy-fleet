@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { t } from '../text/index.ts'
-import type { Problem } from './client.gen.ts'
+import type { Problem, SiteConflictProblem } from './client.gen.ts'
 
 /** An answer other than success. Decide what to do from its code, never from a text. */
 export class ApiError extends Error {
@@ -66,6 +66,8 @@ export function errorText(error: unknown): string {
   switch (error.code) {
     case 'too_many_attempts':
       return t('errors.too_many_attempts', { count: Math.max(1, Math.ceil(error.retryAfter / 60)) })
+    case 'site_in_use':
+      return t('errors.site_in_use', { count: (error.problem as Partial<SiteConflictProblem>).active_vehicles ?? 0 })
     case 'invalid_credentials':
     case 'invalid_reset_link':
     case 'unauthenticated':
@@ -80,6 +82,7 @@ export function errorText(error: unknown): string {
     case 'tag_unusable':
     case 'tag_unassigned':
     case 'vehicle_retired':
+    case 'site_retired':
     case 'email_taken':
     case 'last_admin':
     case 'user_inactive':

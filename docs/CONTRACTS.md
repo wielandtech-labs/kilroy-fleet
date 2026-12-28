@@ -33,6 +33,12 @@ Names and rules that more than one issue depends on. If an issue and this file d
 
 `fmcsa_item` holds the 11 items of § 396.11, in its order. `service_brakes` includes trailer brake connections.
 
+## Sites
+
+- A site is `active` or `retired`, and never deleted. Its schedule and holidays stay, and everything that names it still shows its name.
+- An active vehicle is always at an active site. So a site with active vehicles cannot be retired, and no vehicle can be added at, moved to or reactivated at a retired one. A retired vehicle can stay at a retired site.
+- Names are unique among active sites only, so a retired site can have the same name as another. CSV files name active sites.
+
 ## Inspection templates
 
 - A template belongs to one vehicle type and one inspection type. It has at most one draft, and published versions numbered from 1.

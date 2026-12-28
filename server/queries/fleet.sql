@@ -1,19 +1,22 @@
 -- SPDX-License-Identifier: AGPL-3.0-or-later
 
 -- name: ListSites :many
-SELECT id, name, time_zone FROM sites
+SELECT id, name, time_zone, status FROM sites
 WHERE org_id = @org_id AND id > @after_id
 ORDER BY id
 LIMIT @max_rows;
 
 -- name: GetSite :one
-SELECT id, name, time_zone FROM sites WHERE org_id = $1 AND id = $2;
+SELECT id, name, time_zone, status FROM sites WHERE org_id = $1 AND id = $2;
 
 -- name: InsertSite :exec
 INSERT INTO sites (id, org_id, name, time_zone, created_at) VALUES ($1, $2, $3, $4, $5);
 
 -- name: UpdateSite :exec
-UPDATE sites SET name = @name, time_zone = @time_zone WHERE org_id = @org_id AND id = @id;
+UPDATE sites SET name = @name, time_zone = @time_zone, status = @status WHERE org_id = @org_id AND id = @id;
+
+-- name: CountActiveVehiclesAtSite :one
+SELECT count(*) FROM vehicles WHERE org_id = @org_id AND site_id = @site_id AND status = 'active';
 
 -- name: ListVehicleTypes :many
 SELECT id, name, inspection_types, rule_set FROM vehicle_types

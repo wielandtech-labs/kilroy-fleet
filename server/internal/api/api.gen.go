@@ -482,6 +482,24 @@ func (e ScanVerdict) Valid() bool {
 	}
 }
 
+// Defines values for SiteLifecycle.
+const (
+	SiteLifecycleActive  SiteLifecycle = "active"
+	SiteLifecycleRetired SiteLifecycle = "retired"
+)
+
+// Valid indicates whether the value is a known member of the SiteLifecycle enum.
+func (e SiteLifecycle) Valid() bool {
+	switch e {
+	case SiteLifecycleActive:
+		return true
+	case SiteLifecycleRetired:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StarterName.
 const (
 	StarterNameBus           StarterName = "bus"
@@ -1437,7 +1455,9 @@ type NewPassword = string
 
 // NewSite defines model for NewSite.
 type NewSite struct {
-	// Name Example: North yard
+	// Name No two active sites share one, ignoring case.
+	//
+	// Example: North yard
 	Name SiteName `json:"name"`
 
 	// TimeZone An IANA time zone name. It decides when a day starts at the site.
@@ -1744,8 +1764,13 @@ type Site struct {
 	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
 	Id Id `json:"id"`
 
-	// Name Example: North yard
+	// Name No two active sites share one, ignoring case.
+	//
+	// Example: North yard
 	Name SiteName `json:"name"`
+
+	// Status Whether the fleet still uses the site. An active vehicle is always at an active site.
+	Status SiteLifecycle `json:"status"`
 
 	// TimeZone An IANA time zone name. It decides when a day starts at the site.
 	//
@@ -1755,13 +1780,32 @@ type Site struct {
 
 // SiteChanges defines model for SiteChanges.
 type SiteChanges struct {
-	// Name Example: North yard
+	// Name No two active sites share one, ignoring case.
+	//
+	// Example: North yard
 	Name *SiteName `json:"name,omitempty"`
+
+	// Status Whether the fleet still uses the site. An active vehicle is always at an active site.
+	Status *SiteLifecycle `json:"status,omitempty"`
 
 	// TimeZone An IANA time zone name. It decides when a day starts at the site.
 	//
 	// Example: America/Chicago
 	TimeZone *TimeZone `json:"time_zone,omitempty"`
+}
+
+// SiteConflictProblem defines model for SiteConflictProblem.
+type SiteConflictProblem struct {
+	// ActiveVehicles How many active vehicles are at the site. Only there if the `code` is `site_in_use`.
+	//
+	// Example: 3
+	ActiveVehicles *int `json:"active_vehicles,omitempty"`
+
+	// Code Example: site_in_use
+	Code   string  `json:"code"`
+	Detail *string `json:"detail,omitempty"`
+	Status int     `json:"status"`
+	Title  string  `json:"title"`
 }
 
 // SiteHoliday defines model for SiteHoliday.
@@ -1793,6 +1837,9 @@ type SiteHolidayList struct {
 	NextCursor *NextCursor `json:"next_cursor"`
 }
 
+// SiteLifecycle Whether the fleet still uses the site. An active vehicle is always at an active site.
+type SiteLifecycle string
+
 // SiteList defines model for SiteList.
 type SiteList struct {
 	Items []Site `json:"items"`
@@ -1801,7 +1848,9 @@ type SiteList struct {
 	NextCursor *NextCursor `json:"next_cursor"`
 }
 
-// SiteName Example: North yard
+// SiteName No two active sites share one, ignoring case.
+//
+// Example: North yard
 type SiteName = string
 
 // StarterImport defines model for StarterImport.
@@ -3053,7 +3102,7 @@ type ServerInterface interface {
 	// CreateSite Add a site
 	// (POST /api/v1/sites)
 	CreateSite(w http.ResponseWriter, r *http.Request)
-	// UpdateSite Edit a site
+	// UpdateSite Edit, retire or reactivate a site
 	// (PATCH /api/v1/sites/{site_id})
 	UpdateSite(w http.ResponseWriter, r *http.Request, siteId Id)
 	// DeleteSiteSchedule Remove the schedule of a site
@@ -3415,7 +3464,7 @@ func (_ Unimplemented) CreateSite(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// UpdateSite Edit a site
+// UpdateSite Edit, retire or reactivate a site
 // (PATCH /api/v1/sites/{site_id})
 func (_ Unimplemented) UpdateSite(w http.ResponseWriter, r *http.Request, siteId Id) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -8307,6 +8356,20 @@ func (response UpdateSite200JSONResponse) VisitUpdateSiteResponse(w http.Respons
 	return err
 }
 
+type UpdateSite409ApplicationProblemPlusJSONResponse SiteConflictProblem
+
+func (response UpdateSite409ApplicationProblemPlusJSONResponse) VisitUpdateSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateSitedefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -9972,7 +10035,7 @@ type StrictServerInterface interface {
 	// CreateSite Add a site
 	// (POST /api/v1/sites)
 	CreateSite(ctx context.Context, request CreateSiteRequestObject) (CreateSiteResponseObject, error)
-	// UpdateSite Edit a site
+	// UpdateSite Edit, retire or reactivate a site
 	// (PATCH /api/v1/sites/{site_id})
 	UpdateSite(ctx context.Context, request UpdateSiteRequestObject) (UpdateSiteResponseObject, error)
 	// DeleteSiteSchedule Remove the schedule of a site

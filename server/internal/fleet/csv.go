@@ -143,12 +143,16 @@ func planImport(ctx context.Context, q *db.Queries, orgID uuid.UUID, rows []row)
 	if err != nil {
 		return importPlan{}, err
 	}
-	typeIDs, siteIDs := map[string]uuid.UUID{}, map[string]uuid.UUID{}
+	typeIDs, siteIDs, retiredSites := map[string]uuid.UUID{}, map[string]uuid.UUID{}, map[string]bool{}
 	for _, t := range types {
 		typeIDs[key(t.Name)] = t.ID
 	}
 	for _, site := range sites {
-		siteIDs[key(site.Name)] = site.ID
+		if site.Status == active {
+			siteIDs[key(site.Name)] = site.ID
+		} else {
+			retiredSites[key(site.Name)] = true
+		}
 	}
 	current, former := map[string]Vehicle{}, map[string][]Vehicle{}
 	for _, v := range vehicles {
@@ -177,7 +181,9 @@ func planImport(ctx context.Context, q *db.Queries, orgID uuid.UUID, rows []row)
 		if v.TypeID, ok = typeIDs[key(r.cells["type"])]; !ok {
 			report("type", fmt.Sprintf("there is no vehicle type named %q", r.cells["type"]))
 		}
-		if v.SiteID, ok = siteIDs[key(r.cells["site"])]; !ok {
+		if v.SiteID, ok = siteIDs[key(r.cells["site"])]; !ok && retiredSites[key(r.cells["site"])] {
+			report("site", fmt.Sprintf("the site %q is retired; reactivate it first, or choose another one", r.cells["site"]))
+		} else if !ok {
 			report("site", fmt.Sprintf("there is no site named %q", r.cells["site"]))
 		}
 		unit := key(v.UnitNumber)

@@ -12,8 +12,24 @@ import (
 	"github.com/google/uuid"
 )
 
+const countActiveVehiclesAtSite = `-- name: CountActiveVehiclesAtSite :one
+SELECT count(*) FROM vehicles WHERE org_id = $1 AND site_id = $2 AND status = 'active'
+`
+
+type CountActiveVehiclesAtSiteParams struct {
+	OrgID  uuid.UUID
+	SiteID uuid.UUID
+}
+
+func (q *Queries) CountActiveVehiclesAtSite(ctx context.Context, arg CountActiveVehiclesAtSiteParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countActiveVehiclesAtSite, arg.OrgID, arg.SiteID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const getSite = `-- name: GetSite :one
-SELECT id, name, time_zone FROM sites WHERE org_id = $1 AND id = $2
+SELECT id, name, time_zone, status FROM sites WHERE org_id = $1 AND id = $2
 `
 
 type GetSiteParams struct {
@@ -25,12 +41,18 @@ type GetSiteRow struct {
 	ID       uuid.UUID
 	Name     string
 	TimeZone string
+	Status   string
 }
 
 func (q *Queries) GetSite(ctx context.Context, arg GetSiteParams) (GetSiteRow, error) {
 	row := q.db.QueryRow(ctx, getSite, arg.OrgID, arg.ID)
 	var i GetSiteRow
-	err := row.Scan(&i.ID, &i.Name, &i.TimeZone)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.TimeZone,
+		&i.Status,
+	)
 	return i, err
 }
 
@@ -218,7 +240,7 @@ func (q *Queries) InsertVehicleType(ctx context.Context, arg InsertVehicleTypePa
 
 const listSites = `-- name: ListSites :many
 
-SELECT id, name, time_zone FROM sites
+SELECT id, name, time_zone, status FROM sites
 WHERE org_id = $1 AND id > $2
 ORDER BY id
 LIMIT $3
@@ -234,6 +256,7 @@ type ListSitesRow struct {
 	ID       uuid.UUID
 	Name     string
 	TimeZone string
+	Status   string
 }
 
 // SPDX-License-Identifier: AGPL-3.0-or-later
@@ -246,7 +269,12 @@ func (q *Queries) ListSites(ctx context.Context, arg ListSitesParams) ([]ListSit
 	var items []ListSitesRow
 	for rows.Next() {
 		var i ListSitesRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.TimeZone); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.TimeZone,
+			&i.Status,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -360,12 +388,13 @@ func (q *Queries) ListVehicles(ctx context.Context, arg ListVehiclesParams) ([]L
 }
 
 const updateSite = `-- name: UpdateSite :exec
-UPDATE sites SET name = $1, time_zone = $2 WHERE org_id = $3 AND id = $4
+UPDATE sites SET name = $1, time_zone = $2, status = $3 WHERE org_id = $4 AND id = $5
 `
 
 type UpdateSiteParams struct {
 	Name     string
 	TimeZone string
+	Status   string
 	OrgID    uuid.UUID
 	ID       uuid.UUID
 }
@@ -374,6 +403,7 @@ func (q *Queries) UpdateSite(ctx context.Context, arg UpdateSiteParams) error {
 	_, err := q.db.Exec(ctx, updateSite,
 		arg.Name,
 		arg.TimeZone,
+		arg.Status,
 		arg.OrgID,
 		arg.ID,
 	)

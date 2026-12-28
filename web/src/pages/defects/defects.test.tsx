@@ -41,7 +41,7 @@ const signed: Certification = {
 function open(path: string, user: User, answers: Parameters<typeof fakeServer>[1] = {}) {
   const vehicle = { type_id: 'tractor', site_id: 'north', vin: null, serial_number: 'S', plate: null, meter_unit: 'mi', status: 'active', warnings: [] }
   const server = fakeServer(user, {
-    'GET /api/v1/sites': list([{ id: 'north', name: 'North yard', time_zone: 'America/Chicago' }]),
+    'GET /api/v1/sites': list([{ id: 'north', name: 'North yard', time_zone: 'America/Chicago', status: 'active' }]),
     'GET /api/v1/vehicles': list([{ ...vehicle, id: 't1', unit_number: 'T-1' }, { ...vehicle, id: 't2', unit_number: 'T-2' }]),
     'GET /api/v1/people': list([
       { id: 'robin', name: 'Robin Diaz', roles: ['driver'], active: true }, { id: 'mia', name: 'Mia Chen', roles: ['manager'], active: true },
