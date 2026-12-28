@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: Apache-2.0
+import * as SecureStore from 'expo-secure-store'
+import { getSession } from '../../api/client.gen'
+import { FakeServer, kilroyUrl, json } from '../test/server'
+import { Session } from './session'
+
+const refreshRoute = 'POST /api/v1/app-session/refresh'
+const signOutRoute = 'DELETE /api/v1/session'
+
+async function signedIn() {
+  const server = new FakeServer()
+  const session = new Session()
+  await session.load()
+  await session.find(kilroyUrl)
+  await session.confirmServer()
+  await session.signIn('dana@example.com', 'correct horse')
+  return { server, session }
+}
+
+async function restarted() {
+  const session = new Session()
+  await session.load()
+  return session
+}
+
+const settle = () => new Promise((resolve) => setImmediate(() => resolve(undefined)))
+const whoAmI = (session: Session) => session.authorized((options) => getSession(options))
+
+test('stays signed in after a restart', async () => {
+  await signedIn()
+  const session = await restarted()
+  expect(session.getState().server?.organizationName).toBe('Example Freight')
+  await expect(whoAmI(session)).resolves.toMatchObject({ user: { name: 'Dana Reyes' } })
+})
+
+test('keeps everything in the secure store, out of backups', async () => {
+  await signedIn()
+  for (const [, , options] of jest.mocked(SecureStore.setItemAsync).mock.calls) {
+    expect(options).toEqual({ keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY })
+  }
+})
+
+test('requests that find an expired token share one refresh', async () => {
+  const { server, session } = await signedIn()
+  server.expireAccessToken()
+  await Promise.all([whoAmI(session), whoAmI(session), whoAmI(session)])
+  expect(server.count(refreshRoute)).toBe(1)
+  await expect(whoAmI(await restarted())).resolves.toBeDefined()
+  expect(server.count(refreshRoute)).toBe(1)
+})
+
+test('new tokens are stored before they are used', async () => {
+  const { server, session } = await signedIn()
+  server.expireAccessToken()
+  let stored = false
+  jest.mocked(SecureStore.setItemAsync).mockImplementationOnce(async () => {
+    await settle()
+    expect(server.requests.at(-1)).toBe(refreshRoute)
+    stored = true
+  })
+  await whoAmI(session)
+  expect(stored).toBe(true)
+})
+
+test('a lost refresh answer signs the phone out but remembers the driver', async () => {
+  const { server, session } = await signedIn()
+  server.expireAccessToken()
+  const refresh = server.routes[refreshRoute]
+  server.routes[refreshRoute] = (body, token) => {
+    void refresh(body, token)
+    server.routes[refreshRoute] = refresh
+    throw new TypeError('fetch failed')
+  }
+  await expect(whoAmI(session)).rejects.toThrow('no usable answer')
+  expect(session.getState().account?.tokens).not.toBeNull()
+
+  await expect(whoAmI(session)).rejects.toThrow('401')
+  for (const { account } of [session.getState(), (await restarted()).getState()]) {
+    expect(account).toMatchObject({ user: { email: 'dana@example.com' }, tokens: null })
+  }
+})
+
+test.each([
+  ['a 401 page from something in between', () => new Response('<html>', { status: 401 })],
+  ['a server error', () => json(503, { title: 'Down', status: 503, code: 'unavailable' })],
+])('%s does not sign the phone out', async (_, answer) => {
+  const { server, session } = await signedIn()
+  server.expireAccessToken()
+  server.routes[refreshRoute] = answer
+  await expect(whoAmI(session)).rejects.toThrow()
+  expect(session.getState().account?.tokens).not.toBeNull()
+})
+
+test('signing out ends the session on the server, even with an expired token', async () => {
+  const { server, session } = await signedIn()
+  server.expireAccessToken()
+  await session.signOut()
+  expect(session.getState().account).toBeNull()
+  await settle()
+  expect(server.signedOut).toBe(true)
+  expect(server.requests.at(-1)).toBe(signOutRoute)
+})
+
+test('signing out works without a connection', async () => {
+  const { server, session } = await signedIn()
+  server.online = false
+  await session.signOut()
+  expect((await restarted()).getState().account).toBeNull()
+})
+
+test('signing out during a refresh does not bring the session back', async () => {
+  const { server, session } = await signedIn()
+  server.expireAccessToken()
+  const request = whoAmI(session)
+  await settle()
+  await session.signOut()
+  await request.catch(() => {})
+  await settle()
+  expect(session.getState().account).toBeNull()
+  expect((await restarted()).getState().account).toBeNull()
+  expect(server.signedOut).toBe(true)
+})
+
+test('tokens never go to a server that replaced the current one', async () => {
+  const { server, session } = await signedIn()
+  server.expireAccessToken()
+  const refresh = server.routes[refreshRoute]
+  let answer = () => {}
+  server.routes[refreshRoute] = async (body, token) => {
+    await new Promise<void>((resolve) => (answer = resolve))
+    return refresh(body, token)
+  }
+  await session.signOut()
+  await settle()
+  await session.forgetServer()
+  await session.find('https://other.example.com')
+  answer()
+  await settle()
+  expect(server.requests.filter((request) => request.includes('other.example.com'))).toEqual([
+    'GET https://other.example.com/api/v1/meta',
+  ])
+  expect(server.count(signOutRoute)).toBe(1)
+})

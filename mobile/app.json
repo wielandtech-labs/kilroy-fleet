@@ -3,6 +3,38 @@
     "name": "Kilroy Fleet",
     "slug": "kilroy-fleet",
     "version": "0.0.0",
-    "platforms": ["ios", "android"]
+    "platforms": ["ios", "android"],
+    "scheme": "kilroy-fleet",
+    "ios": {
+      "bundleIdentifier": "com.wielandtech.kilroy",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.wielandtech.kilroy",
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.ACCESS_MEDIA_LOCATION",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.VIBRATE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      ["expo-router", { "sitemap": false }],
+      ["expo-secure-store", { "faceIDPermission": false }],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Kilroy Fleet uses the camera to scan QR codes.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
+    ]
   }
 }

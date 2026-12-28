@@ -2,7 +2,7 @@
 
 Self-hosted, open source vehicle inspections with proof that the driver visited each zone.
 
-The project is at an early stage: this repository holds the plan, the base of the server, a dashboard that people can sign in to but that has no feature screens yet, and an empty driver app.
+The project is at an early stage: this repository holds the plan, the base of the server, a dashboard that people can sign in to but that has no feature screens yet, and a driver app that can connect to a server and sign in, but has no inspections yet.
 
 | File | Purpose |
 | --- | --- |

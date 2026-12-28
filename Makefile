@@ -12,7 +12,7 @@ API_DEPS := api/node_modules/.package-lock.json
 WEB_DEPS := web/node_modules/.package-lock.json
 MOBILE_DEPS := mobile/node_modules/.package-lock.json
 
-.PHONY: generate generate-db generate-api check check-generated check-licenses check-server check-web check-mobile fuzz test-integration test-browser build dev
+.PHONY: generate generate-db generate-api check check-generated check-licenses check-server check-web check-mobile fuzz test-integration test-browser build build-android build-ios dev
 
 generate: generate-db generate-api
 
@@ -67,6 +67,25 @@ test-browser: build
 build: $(WEB_DEPS)
 	cd web && npm run build
 	cd server && go build -trimpath -o bin/kilroy ./cmd/kilroy
+
+# Both build the driver app from app.json, in mobile/android or mobile/ios, which are not
+# in Git. No store account or signing key is needed: the results are only for testing.
+# Needs the Android SDK and Java 17.
+build-android: $(MOBILE_DEPS)
+	cd mobile && CI=1 npx expo prebuild --no-install --platform android
+	cd mobile/android && ./gradlew --no-daemon :server-check:testDebugUnitTest :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
+	./scripts/check-android-app.sh mobile/android/app/build/outputs/apk/release/app-release.apk
+
+# Needs a Mac with Xcode and CocoaPods.
+build-ios: $(MOBILE_DEPS)
+	cd mobile && CI=1 npx expo prebuild --no-install --platform ios
+	cd mobile/modules/server-check/ios-tests && swiftc ../ios/ConnectionFailure.swift main.swift -o ../../../ios/server-check-test
+	mobile/ios/server-check-test
+	cd mobile/ios && pod install
+	cd mobile/ios && xcodebuild -quiet -workspace KilroyFleet.xcworkspace -scheme KilroyFleet \
+		-configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+		CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build
+	./scripts/check-ios-app.sh mobile/ios/build/Build/Products/Release-iphonesimulator/KilroyFleet.app
 
 dev: $(WEB_DEPS)
 	./scripts/dev.sh
