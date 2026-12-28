@@ -61,7 +61,10 @@
     "version": "Version {{version}}",
     "start": "Start an inspection",
     "unfinished": "Not finished",
-    "continue": "Continue {{type}}: {{units}}"
+    "continue": "Continue {{type}}: {{units}}",
+    "outbox": "Signed inspections",
+    "attention_one": "The server refused 1 signed inspection or its photos. It is still on this phone.",
+    "attention_other": "The server refused {{count}} signed inspections or their photos. They are still on this phone."
   },
   "sync": {
     "check": "Checks the connection and updates the fleet data",
@@ -71,7 +74,9 @@
     "connected_unsent_other": "{{count}} items are waiting to be sent.",
     "offline": "No connection to the server. Nothing is waiting to be sent.",
     "offline_unsent_one": "No connection to the server. 1 item is waiting to be sent.",
-    "offline_unsent_other": "No connection to the server. {{count}} items are waiting to be sent."
+    "offline_unsent_other": "No connection to the server. {{count}} items are waiting to be sent.",
+    "attention_one": "1 item needs attention.",
+    "attention_other": "{{count}} items need attention."
   },
   "fleet": {
     "none": "The fleet data is not on this phone yet. It downloads as soon as the server answers.",
@@ -165,7 +170,9 @@
     "delete_title": "Delete this inspection?",
     "delete_text": "All answers, notes and photos for {{units}} are deleted from this phone.",
     "delete_yes": "Delete",
-    "all_done": "Every zone is done. Signing and sending are not part of this version of the app yet. The inspection stays on this phone."
+    "not_ready": "Finish every zone, then you can review and sign.",
+    "review": "Review and sign",
+    "signed": "This inspection is signed and saved, so it cannot be changed any more."
   },
   "zone": {
     "scan": "Point the camera at the QR code on the tag in this zone: {{zone}}.",
@@ -206,6 +213,54 @@
     "take": "Take the photo",
     "without": "Continue without a photo",
     "failed": "The photo could not be saved. Try again."
+  },
+  "review": {
+    "title": "Review and sign",
+    "intro": "Check what you are about to sign. You can still go back and change it.",
+    "no_defects": "You reported no defects.",
+    "photos_one": "1 photo",
+    "photos_other": "{{count}} photos",
+    "unverified": "{{zone}} is unverified. {{reason}}.",
+    "unknown_tag": "{{zone}}: this phone does not know the tag, so the server will check it.",
+    "sign_title": "Your signature",
+    "statement": "I did this {{type}} inspection of {{units}}. The answers, defects and notes in it are what I found.",
+    "locked": "After you sign, the inspection cannot be changed.",
+    "sign": "Sign and submit",
+    "back": "Back to the zones",
+    "unfinished": "Not every zone is finished, so you cannot sign yet."
+  },
+  "sending": {
+    "title": "Signed inspections",
+    "saved": "Signed and saved on this phone. It is sent as soon as the server can be reached while this app is open.",
+    "all_sent": "Signed and sent. The server has everything.",
+    "none": "There are no signed inspections on this phone.",
+    "item": "{{unit}}, {{type}}",
+    "signed": "Signed: {{time}}",
+    "waiting": "Waiting to be sent",
+    "waiting_photos": "Sent, but photos are still waiting to be sent",
+    "sending": "Sending…",
+    "sent": "Sent: {{time}}",
+    "attention": "Needs attention",
+    "kept": "Sent inspections leave this list after 7 days. Others stay until they are sent.",
+    "home": "Back to the first screen",
+    "share": "Share a report about the problem",
+    "share_for": "Share a report about {{unit}}",
+    "share_hint": "Send an admin the report about this problem. It has your answers and notes, but no photos.",
+    "share_failed": "The report could not be shared. Try again.",
+    "retry": "Try to send {{unit}} again"
+  },
+  "refused": {
+    "inspection_unfinished": "The server refused this inspection, because answers are missing.",
+    "inspection_differs": "The server refused this inspection, because it already has another version of it.",
+    "vehicle_already_inspected": "The server refused this inspection, because this walkaround already has one of this vehicle.",
+    "walkaround_taken": "The server refused this inspection, because the walkaround belongs to another driver.",
+    "not_found": "The server refused this inspection, because it does not know the vehicle or the checklist.",
+    "forbidden": "The server refused this inspection, because your account may not submit inspections. Ask an admin.",
+    "other": "The server refused this inspection. Reason code: {{code}}",
+    "photos_one": "1 photo could not be sent.",
+    "photos_other": "{{count}} photos could not be sent.",
+    "only_photos_one": "The server has the inspection, but 1 photo could not be sent.",
+    "only_photos_other": "The server has the inspection, but {{count}} photos could not be sent."
   },
   "leave": {
     "title": "Not everything is sent",

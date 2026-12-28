@@ -7,6 +7,8 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string | undefined,
     readonly retryAfterSeconds: number | undefined,
+    /** What went wrong, for an admin. It is not translated, so do not show it to the driver. */
+    readonly detail?: string,
   ) {
     super(`The server answered ${status} ${code ?? ''}`.trimEnd())
   }
@@ -60,5 +62,5 @@ export async function send<R extends Reply>(
   if (reply.status >= 200 && reply.status < 300) return reply.data as Success<R>
   const problem = reply.data as Partial<Problem> | null
   const retryAfter = Number.parseInt(reply.headers.get('Retry-After') ?? '', 10)
-  throw new ApiError(reply.status, problem?.code, Number.isNaN(retryAfter) ? undefined : retryAfter)
+  throw new ApiError(reply.status, problem?.code, Number.isNaN(retryAfter) ? undefined : retryAfter, problem?.detail)
 }

@@ -32,6 +32,8 @@ const signedIn: [string, ...string[]] = [
   'walkaround',
   'zone',
   'photo',
+  'review',
+  'outbox',
 ]
 
 /** The screen that fits the state, and the ones that can be opened from it. */
@@ -64,6 +66,8 @@ function Screens() {
     walkaround: '',
     zone: '',
     photo: text('photo.title'),
+    review: text('review.title'),
+    outbox: text('sending.title'),
     update: text('product'),
   }
   const allowed = screensFor(state)

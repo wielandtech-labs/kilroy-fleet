@@ -41,7 +41,8 @@ jest.mock('expo-camera', () => {
 
 const mockDeleted: string[] = []
 jest.mock('../photos/photos', () => ({
-  photoFile: (id: string) => ({ uri: `file:///photos/${id}.jpg`, exists: true, delete: () => mockDeleted.push(id) }),
+  photoFile: (id: string) => ({ uri: `file:///photos/${id}.jpg`, exists: true }),
+  deletePhotoFile: (id: string) => mockDeleted.push(id),
   savePhoto: jest.fn(async (id: string) => ({ id, sha256: 'ab'.repeat(32) })),
 }))
 

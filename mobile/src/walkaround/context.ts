@@ -2,7 +2,7 @@
 import { Alert } from 'react-native'
 import type { FleetDatabase } from '../fleet/database'
 import { useFleet, useFleetData } from '../fleet/context'
-import { photoFile } from '../photos/photos'
+import { deletePhotoFile } from '../photos/photos'
 import { useSession } from '../session/context'
 import { text } from '../text'
 import { deleteInspections, loadInspection, loadWalkaround } from './walkaround'
@@ -20,12 +20,6 @@ export function useWalkaround(id: string) {
 export function useInspection(id: string) {
   const user = useDriver()
   return useFleetData(`inspection ${user} ${id}`, (database: FleetDatabase) => loadInspection(database, user, id))
-}
-
-/** Deletes the file of a photo that no record names any more. */
-export function deletePhotoFile(id: string): void {
-  const file = photoFile(id)
-  if (file.exists) file.delete()
 }
 
 /** Gives a function that deletes inspections after the driver confirmed it, and then runs `done`. */
