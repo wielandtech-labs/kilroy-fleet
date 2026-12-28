@@ -18,10 +18,13 @@ export function tagCode({ public_id }: Tag): string {
   return `${public_id.slice(0, 4)} ${public_id.slice(4, 8)}`
 }
 
-/** Whether a search text is part of the public ID. The spaces on the label do not count. */
+/**
+ * Whether a search text is how the code on the label, or the whole public ID, starts. Shorter
+ * texts would find tags by chance, because the ID is random. Spaces do not count.
+ */
 export function hasCode({ public_id }: Tag, search: string): boolean {
   const code = search.replace(/\s/g, '').toLowerCase()
-  return code !== '' && public_id.includes(code)
+  return code.length >= 4 && public_id.startsWith(code)
 }
 
 const newTag = 'new'
@@ -47,10 +50,7 @@ export function AssignDialog({ vehicle, zone, onClose }: { vehicle: Vehicle; zon
         : call(assignTag(tag, { vehicle_id: vehicle.id, zone_id: zone.zone_id }))
     },
     refresh: tagsKey,
-    onSaved: () => {
-      notify({ tone: 'success', text: t('tags.assigned', names) })
-      onClose()
-    },
+    onSaved: () => notify({ tone: 'success', text: t('tags.assigned', names) }),
   })
   const options = [
     { value: newTag, label: t('tags.new_tag') },
@@ -60,7 +60,7 @@ export function AssignDialog({ vehicle, zone, onClose }: { vehicle: Vehicle; zon
     <Dialog title={t(zone.tag ? 'tags.replace_named' : 'tags.assign_named', names)} onClose={onClose}>
       <Form
         submit={t(zone.tag ? 'tags.replace' : 'tags.assign')} busy={save.isPending} error={save.error}
-        onSubmit={handleSubmit((values) => save.mutate(values))}
+        onSubmit={handleSubmit((values) => save.mutate(values, { onSuccess: onClose }))}
         actions={<button type="button" onClick={onClose}>{t('form.cancel')}</button>}
       >
         {zone.tag && <p>{t('tags.replace_text')}</p>}
@@ -85,15 +85,12 @@ export function RetireDialog({ tag, title, onClose }: { tag: Tag; title: string;
   const save = useSave({
     save: (values: { reason: string }) => call(retireTag(tag.id, values)),
     refresh: tagsKey,
-    onSaved: () => {
-      notify({ tone: 'success', text: t('tags.is_retired') })
-      onClose()
-    },
+    onSaved: () => notify({ tone: 'success', text: t('tags.is_retired') }),
   })
   return (
     <Dialog title={title} onClose={onClose}>
       <Form
-        submit={t('tags.retire')} busy={save.isPending} error={save.error} onSubmit={handleSubmit((values) => save.mutate(values))}
+        submit={t('tags.retire')} busy={save.isPending} error={save.error} onSubmit={handleSubmit((values) => save.mutate(values, { onSuccess: onClose }))}
         actions={<button type="button" onClick={onClose}>{t('form.cancel')}</button>}
       >
         <p>{t('tags.retire_text')}</p>
@@ -113,10 +110,7 @@ export function PrintDialog({ tags, note, onClose }: { tags: Tag[]; note?: strin
   const { register, handleSubmit } = useForm({ defaultValues: { size: LabelSize.square_2in as LabelSize } })
   const print = useMutation({
     mutationFn: ({ size }: { size: LabelSize }) => call(printTagLabels({ size, tag_ids: tags.map((tag) => tag.id) })),
-    onSuccess: (file) => {
-      download(file, 'tag-labels.pdf')
-      onClose()
-    },
+    onSuccess: (file) => download(file, 'tag-labels.pdf'),
   })
   const text = tags.length > mostLabels ? t('tags.print_many') : t('tags.print_text', { count: tags.length })
   if (tags.length === 0 || tags.length > mostLabels) {
@@ -125,7 +119,7 @@ export function PrintDialog({ tags, note, onClose }: { tags: Tag[]; note?: strin
   return (
     <Dialog title={t('tags.print')} onClose={onClose}>
       <Form
-        submit={t('tags.download')} busy={print.isPending} error={print.error} onSubmit={handleSubmit((values) => print.mutate(values))}
+        submit={t('tags.download')} busy={print.isPending} error={print.error} onSubmit={handleSubmit((values) => print.mutate(values, { onSuccess: onClose }))}
         actions={<button type="button" onClick={onClose}>{t('form.cancel')}</button>}
       >
         <p>{text} {note}</p>

@@ -137,6 +137,32 @@ test('the tags of a retired vehicle can be retired, but not printed or replaced'
   await screen.findByText('There are no tags to print.')
 })
 
+test('a short search does not find tags by chance', async () => {
+  open('/tags?show=all&q=ro', 'manager') // in "fronttag", but also in Front
+  await screen.findAllByText('Front')
+  const search = screen.getByLabelText(/^Search by unit number/)
+  await userEvent.clear(search)
+  await userEvent.type(search, 'tt') // only in "fronttag"
+  await screen.findByText('Nothing matches these filters.')
+})
+
+test('a filter for a batch that is used up shows every spare tag', async () => {
+  open('/tags/spare?batch=2026-01-01T00:00:00Z', 'admin')
+  await screen.findByText('spar etag')
+})
+
+test('a slow save does not close a dialog that was opened later', async () => {
+  let answer = () => {}
+  open('/tags', 'admin', { 'POST /api/v1/tags/worntag1/retire': () => new Promise((resolve) => { answer = () => resolve(Response.json(spare)) }) })
+  await userEvent.click(await screen.findByRole('button', { name: 'Retire the tag of T-9, Front' }))
+  await userEvent.type(screen.getByLabelText('Reason'), 'Lost{Enter}')
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Assign a tag to T-10, Rear' }))
+  answer()
+  await screen.findByText('The tag is retired.')
+  expect(screen.getByRole('dialog', { name: 'Assign a tag to T-10, Rear' })).toBeDefined()
+})
+
 test('one batch of spare tags can be printed', async () => {
   open('/tags/spare', 'admin', { 'GET /api/v1/tags': list([spare, tag('later1', { created_at: '2026-12-29T08:00:00Z' }), tag('later2', { created_at: '2026-12-29T08:00:00Z' })]) })
   await userEvent.selectOptions(await screen.findByLabelText('Created'), await screen.findByRole('option', { name: /, 2 tags$/ }))
