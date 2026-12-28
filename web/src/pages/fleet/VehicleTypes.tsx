@@ -63,15 +63,12 @@ function VehicleTypeDialog({ type, onClose }: { type?: VehicleType; onClose: () 
   const save = useSave({
     save: (values: NewVehicleType) => (type ? call(updateVehicleType(type.id, values)) : call(createVehicleType(values))),
     refresh: vehicleTypesKey,
-    onSaved: ({ name }) => {
-      notify({ tone: 'success', text: t('vehicle_types.saved', { name }) })
-      onClose()
-    },
+    onSaved: ({ name }) => notify({ tone: 'success', text: t('vehicle_types.saved', { name }) }),
   })
   return (
     <Dialog title={type ? t('vehicle_types.edit_title') : t('vehicle_types.add')} onClose={onClose}>
       <Form
-        submit={t('form.save')} busy={save.isPending} error={save.error} onSubmit={handleSubmit((values) => save.mutate(values))}
+        submit={t('form.save')} busy={save.isPending} error={save.error} onSubmit={handleSubmit((values) => save.mutate(values, { onSuccess: onClose }))}
         actions={<button type="button" onClick={onClose}>{t('form.cancel')}</button>}
       >
         <TextField label={t('vehicle_types.name')} maxLength={200} error={errors.name?.message} {...register('name', { validate: isFilled })} />

@@ -54,15 +54,12 @@ function SiteDialog({ site, onClose }: { site?: Site; onClose: () => void }) {
   const save = useSave({
     save: (values: NewSite) => (site ? call(updateSite(site.id, values)) : call(createSite(values))),
     refresh: sitesKey,
-    onSaved: ({ name }) => {
-      notify({ tone: 'success', text: t('sites.saved', { name }) })
-      onClose()
-    },
+    onSaved: ({ name }) => notify({ tone: 'success', text: t('sites.saved', { name }) }),
   })
   return (
     <Dialog title={site ? t('sites.edit_title') : t('sites.add')} onClose={onClose}>
       <Form
-        submit={t('form.save')} busy={save.isPending} error={save.error} onSubmit={handleSubmit((values) => save.mutate(values))}
+        submit={t('form.save')} busy={save.isPending} error={save.error} onSubmit={handleSubmit((values) => save.mutate(values, { onSuccess: onClose }))}
         actions={<button type="button" onClick={onClose}>{t('form.cancel')}</button>}
       >
         <TextField label={t('sites.name')} maxLength={200} error={errors.name?.message} {...register('name', { validate: isFilled })} />

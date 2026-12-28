@@ -142,15 +142,12 @@ function VehicleDialog({ vehicle, types, sites, onClose }: { vehicle?: Vehicle; 
       return vehicle ? call(updateVehicle(vehicle.id, values)) : call(createVehicle(values))
     },
     refresh: vehiclesKey,
-    onSaved: ({ unit_number }) => {
-      notify({ tone: 'success', text: t('vehicles.saved', { unit: unit_number }) })
-      onClose()
-    },
+    onSaved: ({ unit_number }) => notify({ tone: 'success', text: t('vehicles.saved', { unit: unit_number }) }),
   })
   return (
     <Dialog title={vehicle ? t('vehicles.edit_title') : t('vehicles.add')} onClose={onClose}>
       <Form
-        submit={t('form.save')} busy={save.isPending} error={save.error} onSubmit={handleSubmit((values) => save.mutate(values))}
+        submit={t('form.save')} busy={save.isPending} error={save.error} onSubmit={handleSubmit((values) => save.mutate(values, { onSuccess: onClose }))}
         actions={<button type="button" onClick={onClose}>{t('form.cancel')}</button>}
       >
         <TextField label={t('vehicles.unit_number')} maxLength={200} error={errors.unit_number?.message} {...register('unit_number', { validate: isFilled })} />
