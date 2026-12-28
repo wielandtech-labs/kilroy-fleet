@@ -38,9 +38,17 @@ func (s *Server) CreateSite(ctx context.Context, req api.CreateSiteRequestObject
 	return api.CreateSite201JSONResponse(apiSite(site)), nil
 }
 
-// UpdateSite edits a site in the actor's org.
+// UpdateSite edits, retires or reactivates a site in the actor's org.
 func (s *Server) UpdateSite(ctx context.Context, req api.UpdateSiteRequestObject) (api.UpdateSiteResponseObject, error) {
-	site, err := s.fleet().UpdateSite(ctx, actorFrom(ctx), req.SiteId, fleet.SiteChanges(*req.Body))
+	site, err := s.fleet().UpdateSite(ctx, actorFrom(ctx), req.SiteId, fleet.SiteChanges{
+		Name: req.Body.Name, TimeZone: req.Body.TimeZone, Status: req.Body.Status,
+	})
+	if count, ok := errors.AsType[fleet.SiteInUseError](err); ok {
+		detail, vehicles := err.Error(), int(count)
+		return api.UpdateSite409ApplicationProblemPlusJSONResponse{
+			Status: http.StatusConflict, Code: "site_in_use", Title: "Site in use", Detail: &detail, ActiveVehicles: &vehicles,
+		}, nil
+	}
 	if err != nil {
 		return nil, fleetProblem(err)
 	}
@@ -207,7 +215,9 @@ func (s *Server) ImportVehicles(ctx context.Context, req api.ImportVehiclesReque
 
 func (s *Server) fleet() fleet.Store { return fleet.Store{Pool: s.Pool, Clock: s.Clock} }
 
-func apiSite(s fleet.Site) api.Site { return api.Site{Id: s.ID, Name: s.Name, TimeZone: s.TimeZone} }
+func apiSite(s fleet.Site) api.Site {
+	return api.Site{Id: s.ID, Name: s.Name, TimeZone: s.TimeZone, Status: api.SiteLifecycle(s.Status)}
+}
 
 func apiVehicleType(t fleet.Type) api.VehicleType {
 	return api.VehicleType{
@@ -274,6 +284,8 @@ func fleetProblem(err error) error {
 		return &problemError{status: http.StatusConflict, code: "name_taken", title: "Name in use", detail: err.Error()}
 	case errors.Is(err, fleet.ErrUnitNumberTaken):
 		return &problemError{status: http.StatusConflict, code: "unit_number_taken", title: "Unit number in use", detail: err.Error()}
+	case errors.Is(err, fleet.ErrSiteRetired):
+		return &problemError{status: http.StatusConflict, code: "site_retired", title: "Site retired", detail: err.Error()}
 	case errors.Is(err, fleet.ErrVehicleRetired):
 		return &problemError{status: http.StatusConflict, code: "vehicle_retired", title: "Vehicle retired", detail: err.Error()}
 	case errors.Is(err, fleet.ErrAlreadyHeld):

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link } from 'react-router'
 import {
-  createVehicle, getExportVehiclesUrl, MeterUnit, updateVehicle, VehicleLifecycle, VehicleStatus,
+  createVehicle, getExportVehiclesUrl, MeterUnit, SiteLifecycle, updateVehicle, VehicleLifecycle, VehicleStatus,
   type NewVehicle, type Site, type Vehicle, type VehicleType,
 } from '../../api/client.gen.ts'
 import { call } from '../../api/errors.ts'
@@ -15,7 +15,7 @@ import { Form, isFilled, SelectField, TextField, type Option } from '../../compo
 import { useNotify } from '../../components/Notifications.tsx'
 import StatusBadge from '../../components/StatusBadge.tsx'
 import { Table, useLocalList, type Column } from '../../components/Table.tsx'
-import { contains, useSites, useVehicles, useVehicleTypes, vehiclesKey } from '../../lists.ts'
+import { contains, siteOptions, useSites, useVehicles, useVehicleTypes, vehiclesKey } from '../../lists.ts'
 import { useSave } from '../../save.ts'
 import { useIsAdmin } from '../../session.ts'
 import Page from '../../shell/Page.tsx'
@@ -78,7 +78,7 @@ export default function Vehicles() {
     })
   }
 
-  const needsSite = sites.data?.length === 0
+  const needsSite = sites.data?.every((site) => site.status === SiteLifecycle.retired)
   const needsType = types.data?.length === 0
   return (
     <Page
@@ -101,7 +101,7 @@ export default function Vehicles() {
         filters={[
           { name: 'q', label: t('vehicles.search'), type: 'search' },
           { name: 'type', label: t('vehicles.type'), type: 'select', options: named(types.data) },
-          { name: 'site', label: t('vehicles.site'), type: 'select', options: named(sites.data) },
+          { name: 'site', label: t('vehicles.site'), type: 'select', options: siteOptions(sites.data) },
           {
             name: 'condition', label: t('vehicles.condition'), type: 'select',
             options: Object.values(VehicleStatus).map((value) => ({ value, label: t(`status.vehicle.${value}`) })),
@@ -140,6 +140,8 @@ type Values = Required<NewVehicle>
 
 function VehicleDialog({ vehicle, types, sites, onClose }: { vehicle?: Vehicle; types: VehicleType[]; sites: Site[]; onClose: () => void }) {
   const notify = useNotify()
+  // A retired vehicle can stay at a retired site.
+  const choices = sites.filter(({ id, status }) => status === SiteLifecycle.active || id === vehicle?.site_id)
   const { register, handleSubmit, formState: { errors } } = useForm<Values>({
     defaultValues: vehicle && { ...vehicle, vin: vehicle.vin ?? '', serial_number: vehicle.serial_number ?? '', plate: vehicle.plate ?? '' },
   })
@@ -159,7 +161,7 @@ function VehicleDialog({ vehicle, types, sites, onClose }: { vehicle?: Vehicle; 
       >
         <TextField label={t('vehicles.unit_number')} maxLength={200} error={errors.unit_number?.message} {...register('unit_number', { validate: isFilled })} />
         <SelectField label={t('vehicles.type')} options={named(types)} error={errors.type_id?.message} {...register('type_id', { required: t('form.required') })} />
-        <SelectField label={t('vehicles.site')} options={named(sites)} error={errors.site_id?.message} {...register('site_id', { required: t('form.required') })} />
+        <SelectField label={t('vehicles.site')} options={siteOptions(choices)} error={errors.site_id?.message} {...register('site_id', { required: t('form.required') })} />
         <TextField label={t('vehicles.vin')} hint={t('vehicles.vin_hint')} error={errors.vin?.message} {...register('vin', { validate: checkVin })} />
         <TextField label={t('vehicles.serial_number')} maxLength={200} error={errors.serial_number?.message} {...register('serial_number')} />
         <TextField label={t('vehicles.plate')} hint={t('vehicles.plate_hint')} maxLength={200} {...register('plate')} />

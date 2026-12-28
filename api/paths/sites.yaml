@@ -3,7 +3,7 @@ collection:
   get:
     operationId: listSites
     summary: List the organization's sites
-    description: Every role. The oldest sites come first.
+    description: Every role. Includes retired sites. The oldest ones come first.
     security:
       - session: []
       - bearer: []
@@ -23,7 +23,7 @@ collection:
     operationId: createSite
     summary: Add a site
     description: >-
-      Admins only. Fails with `name_taken` if another site has the name, ignoring case.
+      Admins only. Fails with `name_taken` if another active site has the name, ignoring case.
     security:
       - session: []
       - bearer: []
@@ -52,10 +52,11 @@ item:
         $ref: ../schemas/common.yaml#/Id
   patch:
     operationId: updateSite
-    summary: Edit a site
+    summary: Edit, retire or reactivate a site
     description: >-
-      Admins only. Changes only the fields that are sent. Fails with `name_taken` if
-      another site has the name, ignoring case.
+      Admins only. Changes only the fields that are sent. Sites are never deleted. Fails with
+      `name_taken` if another active site has the name, ignoring case, and with
+      `site_in_use` if a site should be retired while active vehicles are at it.
     security:
       - session: []
       - bearer: []
@@ -72,5 +73,13 @@ item:
           application/json:
             schema:
               $ref: ../schemas/sites.yaml#/Site
+      "409":
+        description: >-
+          Nothing was changed. The `code` is `site_in_use` if active vehicles are at a site that
+          should be retired, and `name_taken` if another active site has the name.
+        content:
+          application/problem+json:
+            schema:
+              $ref: ../schemas/sites.yaml#/SiteConflictProblem
       default:
         $ref: ../openapi.yaml#/components/responses/Error

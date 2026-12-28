@@ -24,7 +24,7 @@ collection:
     summary: Add a vehicle
     description: >-
       Admins only. Fails with `unit_number_taken` if another active vehicle has the unit
-      number, ignoring case.
+      number, ignoring case, and with `site_retired` if the site is retired.
     security:
       - session: []
       - bearer: []
@@ -72,7 +72,8 @@ item:
     summary: Edit, retire or reactivate a vehicle
     description: >-
       Admins only. Changes only the fields that are sent. Vehicles are never deleted. Fails
-      with `unit_number_taken` if another active vehicle has the unit number, ignoring case.
+      with `unit_number_taken` if another active vehicle has the unit number, ignoring case,
+      and with `site_retired` if the vehicle would move to a retired site, or be active at one.
     security:
       - session: []
       - bearer: []
@@ -125,7 +126,7 @@ import:
       Admins only. The first row holds the headers `unit_number`, `type`, `site`, `vin`,
       `serial_number`, `plate` and `meter_unit`, in any order. All are required, but the
       cells under `plate` and under one of `vin` and `serial_number` can be empty. `type`
-      and `site` are names. A row whose unit number belongs to an active vehicle updates
+      and `site` are names, and the site must be active. A row whose unit number belongs to an active vehicle updates
       that vehicle, and an empty cell clears its value. Every other row adds a vehicle.
       Vehicles that are not in the file stay as they are. If any row has an error, nothing
       is saved. The file can be up to 1 MiB.
