@@ -56,3 +56,18 @@ VehicleStatus:
 TagStatus:
   type: string
   enum: [unassigned, active, damaged, retired]
+
+FmcsaItem:
+  type: string
+  enum:
+    - service_brakes
+    - parking_brake
+    - steering
+    - lights_reflectors
+    - tires
+    - horn
+    - wipers
+    - mirrors
+    - coupling_devices
+    - wheels_rims
+    - emergency_equipment
