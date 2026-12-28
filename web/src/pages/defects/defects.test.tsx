@@ -417,3 +417,148 @@ test('a slow answer does not bring back the state before a change', async () => 
   await new Promise((resolve) => { setTimeout(resolve, 50) })
   expect(screen.queryByRole('button', { name: 'Start work' })).toBeNull()
 })
+
+const manager: User = { ...userWith('manager'), id: 'mia', name: 'Mia Chen' }
+const resolvedEvents = [reported, event(2, { status: 'resolved', certification_id: 'c1' })]
+
+test.each(['resolved', 'closed'] as const)('a %s defect is reopened with a reason, and its certification stays', async (status) => {
+  const server = open('/defects/d1', mechanic, {
+    'GET /api/v1/defects/d1': () => Response.json(detail({ status, revision: 2 }, resolvedEvents, [signed])),
+    'POST /api/v1/defects/d1/status': () => Response.json(
+      detail({ revision: 3 }, [...resolvedEvents, event(3, { status: 'open', text: 'Out again' })], [signed]),
+    ),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Reopen' }))
+  await userEvent.type(screen.getByLabelText('Why it is reopened'), '  ')
+  await userEvent.click(button('Reopen defect'))
+  await screen.findByText('Fill in this field.')
+  expect(bodies(server, '/api/v1/defects/d1/status')).toEqual([])
+  await userEvent.type(screen.getByLabelText('Why it is reopened'), 'Out again')
+  await userEvent.click(button('Reopen defect'))
+
+  await screen.findByText('Kim Park reopened the defect.')
+  expect(bodies(server, '/api/v1/defects/d1/status')).toEqual([{ revision: 2, status: 'open', reason: 'Out again' }])
+  expect(screen.getByText('The old wording.')).toBeDefined()
+  expect(screen.getByText('The defect was reopened after this, so it no longer counts.')).toBeDefined()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Progress' }))
+  expect(localStorage).toHaveLength(0)
+})
+
+test('a mechanic can raise the severity, and sees no way to lower it', async () => {
+  const minor = detail({ severity: 'minor' })
+  const server = open('/defects/d1', mechanic, {
+    'GET /api/v1/defects/d1': () => Response.json(minor),
+    'POST /api/v1/defects/d1/severity': () => Response.json(detail({ revision: 2 }, [reported, event(2, { kind: 'severity_changed', severity: 'safety' })])),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Raise severity' }))
+  await userEvent.click(button('Raise to safety-critical'))
+  await screen.findByText('Kim Park changed the severity to “Safety-critical”.')
+  expect(bodies(server, '/api/v1/defects/d1/severity')).toEqual([{ revision: 1, severity: 'safety' }])
+  expect(screen.queryByRole('button', { name: /severity/i })).toBeNull()
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Progress' }))
+})
+
+test.each([['manager', manager], ['admin', { ...userWith('admin'), id: 'ada', name: 'Ada' }]] as const)('a %s lowers the severity, with a reason', async (_, user) => {
+  const server = open('/defects/d1', user, {
+    'POST /api/v1/defects/d1/severity': () => Response.json(detail({ severity: 'minor', revision: 2 })),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Lower severity' }))
+  await userEvent.click(button('Lower to minor'))
+  await screen.findByText('Fill in this field.')
+  await userEvent.type(screen.getByLabelText('Why it is not safety-critical'), 'Only the lens')
+  await userEvent.click(button('Lower to minor'))
+  await screen.findByRole('button', { name: 'Raise severity' })
+  expect(bodies(server, '/api/v1/defects/d1/severity')).toEqual([{ revision: 1, severity: 'minor', reason: 'Only the lens' }])
+})
+
+test('the severity of a resolved defect cannot change, but anyone in the shop can comment on it', async () => {
+  const server = open('/defects/d1', manager, {
+    'GET /api/v1/defects/d1': () => Response.json(detail({ status: 'resolved', revision: 2 }, resolvedEvents, [signed])),
+    'POST /api/v1/defects/d1/comments': () => Response.json(
+      detail({ status: 'resolved', revision: 3 }, [...resolvedEvents, event(3, { kind: 'commented', actor_id: 'mia', text: 'Watch this one' })], [signed]),
+    ),
+  })
+  await userEvent.type(await screen.findByLabelText('Comment'), 'Watch this one')
+  expect(screen.queryByRole('button', { name: /severity/i })).toBeNull()
+  await userEvent.click(button('Add comment'))
+  await screen.findByText('Mia Chen commented.')
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Comment').value).toBe('')
+  expect(bodies(server, '/api/v1/defects/d1/comments')).toEqual([{ revision: 2, text: 'Watch this one' }])
+  expect(localStorage).toHaveLength(0)
+})
+
+test('typed reasons and comments survive closing the page, each on its own', async () => {
+  let current = detail()
+  const answers = { 'GET /api/v1/defects/d1': () => Response.json(current) }
+  let page = open('/defects/d1', manager, answers)
+  await userEvent.type(await screen.findByLabelText('Comment'), 'Ask the dealer')
+  await userEvent.click(button('Lower severity'))
+  await userEvent.type(screen.getByLabelText('Why it is not safety-critical'), 'Only the lens')
+  page.close()
+
+  page = open('/defects/d1', manager, answers)
+  expect((await screen.findByLabelText<HTMLTextAreaElement>('Comment')).value).toBe('Ask the dealer')
+  await userEvent.click(button('Lower severity'))
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Why it is not safety-critical').value).toBe('Only the lens')
+  page.close()
+
+  current = detail({ status: 'resolved', revision: 2 }, resolvedEvents, [signed])
+  page = open('/defects/d1', manager, answers)
+  await userEvent.click(await screen.findByRole('button', { name: 'Reopen' }))
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Why it is reopened').value).toBe('')
+  await userEvent.type(screen.getByLabelText('Why it is reopened'), 'Out again')
+  page.close()
+
+  open('/defects/d1', manager, answers)
+  await userEvent.click(await screen.findByRole('button', { name: 'Reopen' }))
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Why it is reopened').value).toBe('Out again')
+})
+
+test('a decision on an outdated page is not saved, and the reason is kept', async () => {
+  let current = detail()
+  const server = open('/defects/d1', manager, {
+    'GET /api/v1/defects/d1': () => Response.json(current),
+    'POST /api/v1/defects/d1/severity': () => problem(409, 'defect_changed'),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Lower severity' }))
+  await userEvent.type(screen.getByLabelText('Why it is not safety-critical'), 'Only the lens')
+  current = detail({ revision: 2 }, [reported, event(2, { kind: 'commented', text: 'The bracket is cracked too' })])
+  window.dispatchEvent(new Event('visibilitychange')) // the page reads the defect again behind the dialog
+  await screen.findByText('The bracket is cracked too')
+  await userEvent.click(button('Lower to minor'))
+  await screen.findByText(/^This defect changed in the meantime/)
+  expect(bodies(server, '/api/v1/defects/d1/severity').map((body) => body.revision)).toEqual([1])
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await userEvent.click(button('Lower severity'))
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Why it is not safety-critical').value).toBe('Only the lens')
+})
+
+test('a comment whose answer got lost cannot be added twice', async () => {
+  let current = detail()
+  const lost = open('/defects/d1', mechanic, {
+    'GET /api/v1/defects/d1': () => Response.json(current),
+    'POST /api/v1/defects/d1/comments': () => { throw new TypeError('no connection') },
+  })
+  await userEvent.type(await screen.findByLabelText('Comment'), 'Ask the dealer')
+  await userEvent.click(button('Add comment'))
+  await screen.findByText(/^The server did not answer/)
+  lost.close()
+
+  current = detail({ revision: 2 }, [reported, event(2, { kind: 'commented', text: 'Ask the dealer' })])
+  const again = open('/defects/d1', mechanic, {
+    'GET /api/v1/defects/d1': () => Response.json(current),
+    'POST /api/v1/defects/d1/comments': () => problem(409, 'defect_changed'),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Add comment' }))
+  await screen.findByText(/it may already hold what you sent/)
+  expect(bodies(again, '/api/v1/defects/d1/comments').map((body) => body.revision)).toEqual([1])
+})
+
+test('someone who can only certify can neither reopen nor comment', async () => {
+  const driver: User = { ...userWith('driver'), id: 'robin', name: 'Robin Diaz', permissions: ['certify_repairs'] }
+  open('/defects/d1', driver, { 'GET /api/v1/defects/d1': () => Response.json(detail({ status: 'resolved', revision: 2 }, resolvedEvents, [signed])) })
+  await screen.findByText('The old wording.')
+  expect(screen.queryByRole('button', { name: 'Reopen' })).toBeNull()
+  expect(screen.queryByLabelText('Comment')).toBeNull()
+})

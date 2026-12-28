@@ -11,7 +11,7 @@ import { useNotify } from '../../components/Notifications.tsx'
 import Pending from '../../components/Pending.tsx'
 import StatusBadge from '../../components/StatusBadge.tsx'
 import { limit, readAll, useSites, useVehicles } from '../../lists.ts'
-import { useSession } from '../../session.ts'
+import { hasRole, useSession } from '../../session.ts'
 import Page from '../../shell/Page.tsx'
 import RoleGate from '../../shell/RoleGate.tsx'
 import { siteTime } from '../../text/dates.ts'
@@ -19,8 +19,10 @@ import { t } from '../../text/index.ts'
 import Photos from '../inspections/Photos.tsx'
 import { NotFound } from '../NotFound.tsx'
 import CertifyDialog from './CertifyDialog.tsx'
+import CommentForm from './CommentForm.tsx'
 import { defectKey, defectName, isPending, isShop, listKey, useChange, useNames } from './defects.ts'
 import History from './History.tsx'
+import ReasonDialog, { type ReasonedChange } from './ReasonDialog.tsx'
 import SeverityBadge from './SeverityBadge.tsx'
 import WorkForm from './WorkForm.tsx'
 
@@ -60,7 +62,7 @@ function Detail({ detail, vehicle, site, user, nameOf }: Props) {
   const { defect, events } = detail
   const { state } = useLocation()
   const name = defectName(defect, vehicle.unit_number)
-  const canWork = isShop(user) && isPending(defect)
+  const canChange = isShop(user)
   return (
     <Page title={name} actions={<Link to={{ pathname: '/defects', search: state?.filters }}>{t('defect.back')}</Link>}>
       {defect.severity === DefectSeverity.safety && isPending(defect) && <p className="note warning">{t('defect.do_not_operate')}</p>}
@@ -79,10 +81,11 @@ function Detail({ detail, vehicle, site, user, nameOf }: Props) {
           <RoleGate roles={['manager']}><p><Link to={`/inspections/${defect.inspection_id}`}>{t('defect.inspection')}</Link></p></RoleGate>
         )}
       </div>
-      {canWork && <Progress defect={defect} user={user} />}
-      {canWork && <WorkForm defect={defect} user={user} meterUnit={vehicle.meter_unit} />}
+      {canChange && <Progress defect={defect} user={user} />}
+      {canChange && isPending(defect) && <WorkForm defect={defect} user={user} meterUnit={vehicle.meter_unit} />}
       <Certifications detail={detail} name={name} user={user} nameOf={nameOf} timeZone={site.time_zone} />
       {defect.component_id && <Earlier defect={defect} timeZone={site.time_zone} />}
+      {canChange && <CommentForm defect={defect} user={user} />}
       <History events={events} nameOf={nameOf} timeZone={site.time_zone} />
     </Page>
   )
@@ -91,6 +94,12 @@ function Detail({ detail, vehicle, site, user, nameOf }: Props) {
 function assigneeText({ assignee_id: assignee }: Defect, user: User, nameOf: Props['nameOf']): string {
   if (!assignee) return t('defect.nobody')
   return assignee === user.id ? t('defect.you') : nameOf(assignee)
+}
+
+/** How the user can change the severity, if at all. Only managers and admins can lower it. */
+function severityChange({ severity }: Defect, user: User): ReasonedChange | null {
+  if (severity === DefectSeverity.minor) return 'raise'
+  return hasRole(user, ['manager']) ? 'lower' : null
 }
 
 /** What one tap does next in each status. */
@@ -123,20 +132,44 @@ function Progress({ defect, user }: { defect: Defect; user: User }) {
   }
   const next = nextStep[status as keyof typeof nextStep]
   const isMine = defect.assignee_id === user.id
+  const severity = severityChange(defect, user)
+  const [asking, setAsking] = useState<ReasonedChange | null>(null)
+  const [changes, setChanges] = useState(0)
+  const heading = useRef<HTMLHeadingElement>(null)
+  // The button that opened the dialog can be gone, so the keyboard would lose its place.
+  useEffect(() => { if (changes > 0) heading.current?.focus() }, [changes])
   return (
     <section>
-      <h2>{t('defect.progress')}</h2>
+      <h2 ref={heading} tabIndex={-1}>{t('defect.progress')}</h2>
       {error && <p className="form-error" role="alert">{errorText(error)}</p>}
-      {/* The buttons stay in place when their text changes, which keeps the keyboard's place. */}
-      <div className="buttons">
-        <button type="button" className="primary" aria-disabled={busy} onClick={start(() => move.mutate(next.to))}>{t(next.text)}</button>
-        <button type="button" aria-disabled={busy} onClick={start(() => assign.mutate(isMine ? undefined : user.id))}>
-          {t(isMine ? 'defect.unassign_me' : 'defect.assign_me')}
-        </button>
-        {status === DefectStatus.in_progress && (
-          <button type="button" aria-disabled={busy} onClick={start(() => move.mutate(DefectStatus.open))}>{t('defect.stop')}</button>
-        )}
-      </div>
+      {isPending(defect) ? (
+        // The buttons stay in place when their text changes, which keeps the keyboard's place.
+        <div className="buttons">
+          <button type="button" className="primary" aria-disabled={busy} onClick={start(() => move.mutate(next.to))}>{t(next.text)}</button>
+          <button type="button" aria-disabled={busy} onClick={start(() => assign.mutate(isMine ? undefined : user.id))}>
+            {t(isMine ? 'defect.unassign_me' : 'defect.assign_me')}
+          </button>
+          {status === DefectStatus.in_progress && (
+            <button type="button" aria-disabled={busy} onClick={start(() => move.mutate(DefectStatus.open))}>{t('defect.stop')}</button>
+          )}
+          {severity && (
+            <button type="button" aria-disabled={busy} onClick={start(() => setAsking(severity))}>{t(`defect.${severity}.open`)}</button>
+          )}
+        </div>
+      ) : (
+        <div className="stack">
+          <p>{t('defect.reopen_when')}</p>
+          <div className="buttons">
+            <button type="button" onClick={start(() => setAsking('reopen'))}>{t('defect.reopen.open')}</button>
+          </div>
+        </div>
+      )}
+      {asking && (
+        <ReasonDialog
+          change={asking} defect={defect} user={user} onClose={() => setAsking(null)}
+          onDone={() => { setAsking(null); setChanges((count) => count + 1) }}
+        />
+      )}
     </section>
   )
 }
