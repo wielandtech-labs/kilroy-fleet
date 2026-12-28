@@ -3,9 +3,10 @@
 """Tries the built Android app on an emulator against a real server with 500 vehicles.
 
 Run it with `make test-android`. It fails if the first sync takes 10 seconds or more, or if the
-fleet is not there when the app opens again without a connection. Then it walks to a zone, takes a
-photo and answers, and stops the app at each step: it has to open at the same place. It also checks
-the size of every button, with normal and with double text size and in dark mode.
+fleet is not there when the app opens again without a connection. As an admin, it looks at the tags
+of a vehicle. Then it walks to a zone, takes a photo and answers, and stops the app at each step: it
+has to open at the same place. It also checks the size of every button, with normal and with double
+text size and in dark mode.
 """
 
 import concurrent.futures
@@ -262,6 +263,15 @@ def check_targets(where: str) -> None:
     print(f"{where}: {checked} targets are large enough")
 
 
+def check_tagging() -> None:
+    """With a connection, an admin sees the zones of a vehicle and their tags."""
+    tap(scroll_to("^Assign tags$"))
+    tap(find("^T-0, "))
+    print("T-0:", label(find(r"^(\d+) of \1 zones have a tag")))
+    find("^Front: tag ")
+    check_targets("Assigning tags")
+
+
 def check_walkaround() -> None:
     """Without a connection, stops the app at each step of an inspection."""
     adb("shell", "pm", "grant", APP, "android.permission.CAMERA")
@@ -328,6 +338,7 @@ def main() -> None:
         if seconds >= LIMIT_SECONDS:
             raise SystemExit(f"The first sync has to finish in less than {LIMIT_SECONDS} seconds")
 
+        check_tagging()
         adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
         open_app()
         find("^No connection to the server")

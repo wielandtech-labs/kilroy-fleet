@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store'
 import { getSession } from '../../api/client.gen'
 import { FakeServer, json, kilroyUrl, meta } from '../test/server'
 import { deleteApp, fillStorage } from '../test/setup'
-import { Session } from './session'
+import { isAdmin, Session } from './session'
 
 const refreshRoute = 'POST /api/v1/app-session/refresh'
 const signOutRoute = 'DELETE /api/v1/session'
@@ -216,4 +216,25 @@ test('an old search that ends late does not replace the server to confirm', asyn
   await session.confirmServer()
   expect(session.getState().server).toEqual({ url: kilroyUrl, organizationName: 'Example Freight' })
   await session.signIn('dana@example.com', 'correct horse')
+})
+
+test('learns of new roles when the app opens, without a new sign-in', async () => {
+  const { server, session } = await signedIn()
+  expect(isAdmin(session.getState())).toBe(false)
+  server.roles = ['driver', 'admin']
+  await session.resume()
+  expect(isAdmin(session.getState())).toBe(true)
+  const again = await restarted()
+  expect(isAdmin(again.getState())).toBe(true)
+  await expect(whoAmI(again)).resolves.toBeDefined()
+})
+
+test('keeps new tokens when it learns of new roles at the same time', async () => {
+  const { server, session } = await signedIn()
+  server.expireAccessToken()
+  server.roles = ['admin']
+  await session.resume()
+  expect(isAdmin(session.getState())).toBe(true)
+  server.expireAccessToken()
+  await expect(whoAmI(await restarted())).resolves.toBeDefined()
 })

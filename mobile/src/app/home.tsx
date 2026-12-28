@@ -7,7 +7,7 @@ import { useTask } from '../components/useTask'
 import { useFleet, useFleetData } from '../fleet/context'
 import { useSession } from '../session/context'
 import { confirmSignOut } from '../session/leave'
-import { appVersion } from '../session/session'
+import { appVersion, isAdmin } from '../session/session'
 import { text } from '../text'
 import { useDriver } from '../walkaround/context'
 import { useRestorePlace } from '../walkaround/place'
@@ -42,6 +42,9 @@ export default function Home() {
         />
       ))}
       {fleetState.vehicles > 0 && <Button label={text('vehicles.open')} onPress={() => router.push('/vehicles')} secondary />}
+      {isAdmin(state) && fleetState.vehicles > 0 && (
+        <Button label={text('tagging.title')} onPress={() => router.push('/tag-pick')} secondary />
+      )}
       <Paragraph quiet>{text('home.signed_in', { name: state.account?.user.name ?? '' })}</Paragraph>
       {problem !== null && <Problem>{problem}</Problem>}
       <Button

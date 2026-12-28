@@ -15,7 +15,6 @@ const user = {
   id: '01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3',
   name: 'Dana Reyes',
   email: 'dana@example.com',
-  roles: ['driver'],
 }
 
 type Handler = (body: Record<string, string>, token: string | undefined, query: URLSearchParams) => Response | Promise<Response>
@@ -174,6 +173,7 @@ export class FakeServer {
   issued = 0
   signedOut = true
   online = true
+  roles = ['driver']
   routes: Record<string, Handler> = {
     'GET /api/v1/meta': () => json(200, meta),
     'POST /api/v1/app-session': ({ password }) =>
@@ -185,7 +185,7 @@ export class FakeServer {
       }
       return this.issue()
     },
-    'GET /api/v1/session': (_, token) => (this.accepts(token) ? json(200, { user }) : refuse(401, 'unauthenticated')),
+    'GET /api/v1/session': (_, token) => (this.accepts(token) ? json(200, { user: { ...user, roles: this.roles } }) : refuse(401, 'unauthenticated')),
     'GET /api/v1/sync/reference': (_, token, query) => {
       if (!this.accepts(token)) return refuse(401, 'unauthenticated')
       return json(200, query.has('cursor') ? changes(query.get('cursor')!) : wholeFleet)
@@ -226,7 +226,7 @@ export class FakeServer {
     this.issued++
     this.signedOut = false
     return json(200, {
-      user,
+      user: { ...user, roles: this.roles },
       access_token: `access-${this.issued}`,
       access_token_expires_at: '2026-12-28T07:00:00Z',
       refresh_token: `refresh-${this.issued}`,
