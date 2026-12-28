@@ -1742,6 +1742,53 @@ type StarterImportResult struct {
 // StarterName defines model for StarterName.
 type StarterName string
 
+// SyncReference defines model for SyncReference.
+type SyncReference struct {
+	// Cursor Send this to get the next page, or the next time to get later changes.
+	Cursor string `json:"cursor"`
+
+	// More Whether another page follows now.
+	More bool `json:"more"`
+
+	// RemovedIds Vehicles that were retired, template versions that have a newer one, and tags that are in no zone any more. It can name records that the phone never had.
+	RemovedIds []Id `json:"removed_ids"`
+
+	// Reset True if this page starts from the beginning, because there was no cursor or the server does not know it. Everything received before, on earlier pages too, is then out of date.
+	Reset bool   `json:"reset"`
+	Sites []Site `json:"sites"`
+
+	// Tags Tags that are in a zone.
+	Tags []SyncTag `json:"tags"`
+
+	// TemplateVersions The latest version for each vehicle type and inspection type.
+	TemplateVersions []TemplateVersion `json:"template_versions"`
+	VehicleTypes     []VehicleType     `json:"vehicle_types"`
+
+	// Vehicles Active vehicles only.
+	Vehicles []Vehicle `json:"vehicles"`
+}
+
+// SyncTag defines model for SyncTag.
+type SyncTag struct {
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// PublicIdSha256 SHA-256 of the tag's public ID, in lower-case hex. It is enough to recognize a tag that was scanned, but not to print a copy of its QR code.
+	PublicIdSha256 string `json:"public_id_sha256"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id `json:"vehicle_id"`
+
+	// ZoneId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	ZoneId Id `json:"zone_id"`
+}
+
 // Tag defines model for Tag.
 type Tag struct {
 	// Assignment The time that a tag was in a zone of a vehicle. It includes the moment it starts, but not the moment it ends. A tag that is in no zone now has no `assignment`.
@@ -2581,6 +2628,12 @@ type ListSitesParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// GetSyncReferenceParams defines parameters for GetSyncReference.
+type GetSyncReferenceParams struct {
+	// Cursor The `cursor` of the previous answer. Leave it out to get everything.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListTagAssignmentsParams defines parameters for ListTagAssignments.
 type ListTagAssignmentsParams struct {
 	// TagId Leave out other tags.
@@ -2940,6 +2993,9 @@ type ServerInterface interface {
 	// ImportStarterTemplates Add the starter templates for a vehicle type
 	// (POST /api/v1/starter-templates/import)
 	ImportStarterTemplates(w http.ResponseWriter, r *http.Request)
+	// GetSyncReference Get what changed since the last sync
+	// (GET /api/v1/sync/reference)
+	GetSyncReference(w http.ResponseWriter, r *http.Request, params GetSyncReferenceParams)
 	// ListTagAssignments List where tags were and when
 	// (GET /api/v1/tag-assignments)
 	ListTagAssignments(w http.ResponseWriter, r *http.Request, params ListTagAssignmentsParams)
@@ -3293,6 +3349,12 @@ func (_ Unimplemented) SetSiteSchedule(w http.ResponseWriter, r *http.Request, s
 // ImportStarterTemplates Add the starter templates for a vehicle type
 // (POST /api/v1/starter-templates/import)
 func (_ Unimplemented) ImportStarterTemplates(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSyncReference Get what changed since the last sync
+// (GET /api/v1/sync/reference)
+func (_ Unimplemented) GetSyncReference(w http.ResponseWriter, r *http.Request, params GetSyncReferenceParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4868,6 +4930,39 @@ func (siw *ServerInterfaceWrapper) ImportStarterTemplates(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
+// GetSyncReference operation middleware
+func (siw *ServerInterfaceWrapper) GetSyncReference(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSyncReferenceParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSyncReference(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTagAssignments operation middleware
 func (siw *ServerInterfaceWrapper) ListTagAssignments(w http.ResponseWriter, r *http.Request) {
 
@@ -6236,6 +6331,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/starter-templates/import", wrapper.ImportStarterTemplates)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/sync/reference", wrapper.GetSyncReference)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/tag-assignments", wrapper.ListTagAssignments)
@@ -7947,6 +8045,45 @@ func (response ImportStarterTemplatesdefaultApplicationProblemPlusJSONResponse) 
 	return err
 }
 
+type GetSyncReferenceRequestObject struct {
+	Params GetSyncReferenceParams
+}
+
+type GetSyncReferenceResponseObject interface {
+	VisitGetSyncReferenceResponse(w http.ResponseWriter) error
+}
+
+type GetSyncReference200JSONResponse SyncReference
+
+func (response GetSyncReference200JSONResponse) VisitGetSyncReferenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSyncReferencedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetSyncReferencedefaultApplicationProblemPlusJSONResponse) VisitGetSyncReferenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTagAssignmentsRequestObject struct {
 	Params ListTagAssignmentsParams
 }
@@ -9486,6 +9623,9 @@ type StrictServerInterface interface {
 	// ImportStarterTemplates Add the starter templates for a vehicle type
 	// (POST /api/v1/starter-templates/import)
 	ImportStarterTemplates(ctx context.Context, request ImportStarterTemplatesRequestObject) (ImportStarterTemplatesResponseObject, error)
+	// GetSyncReference Get what changed since the last sync
+	// (GET /api/v1/sync/reference)
+	GetSyncReference(ctx context.Context, request GetSyncReferenceRequestObject) (GetSyncReferenceResponseObject, error)
 	// ListTagAssignments List where tags were and when
 	// (GET /api/v1/tag-assignments)
 	ListTagAssignments(ctx context.Context, request ListTagAssignmentsRequestObject) (ListTagAssignmentsResponseObject, error)
@@ -10814,6 +10954,32 @@ func (sh *strictHandler) ImportStarterTemplates(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ImportStarterTemplatesResponseObject); ok {
 		if err := validResponse.VisitImportStarterTemplatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSyncReference operation middleware
+func (sh *strictHandler) GetSyncReference(w http.ResponseWriter, r *http.Request, params GetSyncReferenceParams) {
+	var request GetSyncReferenceRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSyncReference(ctx, request.(GetSyncReferenceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSyncReference")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSyncReferenceResponseObject); ok {
+		if err := validResponse.VisitGetSyncReferenceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+SyncReference:
+  type: object
+  required: [reset, cursor, more, sites, vehicle_types, vehicles, template_versions, tags, removed_ids]
+  properties:
+    reset:
+      type: boolean
+      description: >-
+        True if this page starts from the beginning, because there was no cursor or the server
+        does not know it. Everything received before, on earlier pages too, is then out of date.
+    cursor:
+      type: string
+      description: Send this to get the next page, or the next time to get later changes.
+    more:
+      type: boolean
+      description: Whether another page follows now.
+    sites:
+      type: array
+      items:
+        $ref: sites.yaml#/Site
+    vehicle_types:
+      type: array
+      items:
+        $ref: vehicle_types.yaml#/VehicleType
+    vehicles:
+      type: array
+      description: Active vehicles only.
+      items:
+        $ref: vehicles.yaml#/Vehicle
+    template_versions:
+      type: array
+      description: The latest version for each vehicle type and inspection type.
+      items:
+        $ref: templates.yaml#/TemplateVersion
+    tags:
+      type: array
+      description: Tags that are in a zone.
+      items:
+        $ref: "#/SyncTag"
+    removed_ids:
+      type: array
+      description: >-
+        Vehicles that were retired, template versions that have a newer one, and tags that are
+        in no zone any more. It can name records that the phone never had.
+      items:
+        $ref: common.yaml#/Id
+
+SyncTag:
+  type: object
+  required: [id, public_id_sha256, vehicle_id, zone_id]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    public_id_sha256:
+      type: string
+      pattern: ^[0-9a-f]{64}$
+      description: >-
+        SHA-256 of the tag's public ID, in lower-case hex. It is enough to recognize a tag that
+        was scanned, but not to print a copy of its QR code.
+    vehicle_id:
+      $ref: common.yaml#/Id
+    zone_id:
+      $ref: common.yaml#/Id

@@ -32,6 +32,7 @@ Issue 01 creates these. All work from the repo root.
 | `make test-browser` | Dashboard tests in Chromium against the built server and a real Postgres |
 | `make build` | Builds `server/bin/kilroy` with the dashboard inside |
 | `make build-android`, `make build-ios` | Build the driver app without signing keys, and check its permissions. Both run in CI; the second needs a Mac |
+| `make test-android` | Tries the app from `make build-android` on an Android emulator against a real server, and times the first sync |
 | `make dev` | Runs Postgres, server and dashboard locally with sample data |
 
 ## Working rules

@@ -5,6 +5,7 @@ import {
   Keyboard,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -34,8 +35,8 @@ function useCoveredHeight(): number {
   return height
 }
 
-/** A page that scrolls when the text is large or the keyboard is open. */
-export function Screen({ children }: { children: ReactNode }) {
+/** A page that scrolls when the text is large or the keyboard is open. Pulling it down runs `onRefresh`. */
+export function Screen({ children, onRefresh }: { children: ReactNode; onRefresh?: () => Promise<void> }) {
   const insets = useSafeAreaInsets()
   const keyboard = useCoveredHeight()
   return (
@@ -47,11 +48,22 @@ export function Screen({ children }: { children: ReactNode }) {
         ]}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
+        refreshControl={onRefresh && <PullToRefresh onRefresh={onRefresh} />}
       >
         {children}
       </ScrollView>
     </View>
   )
+}
+
+/** Android passes the page itself in `props`, and draws it inside the control. */
+function PullToRefresh({ onRefresh, ...props }: { onRefresh: () => Promise<void> }) {
+  const [refreshing, setRefreshing] = useState(false)
+  const refresh = () => {
+    setRefreshing(true)
+    void onRefresh().finally(() => setRefreshing(false))
+  }
+  return <RefreshControl {...props} refreshing={refreshing} onRefresh={refresh} colors={[colors.action]} />
 }
 
 export function Paragraph({ children, quiet = false }: { children: ReactNode; quiet?: boolean }) {

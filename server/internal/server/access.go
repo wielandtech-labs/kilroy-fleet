@@ -69,6 +69,7 @@ var rules = map[string]access.Rule{
 	"POST /api/v1/vehicles/import":                        adminOnly,
 	"GET /api/v1/vehicles/{vehicle_id}":                   access.SignedIn,
 	"PATCH /api/v1/vehicles/{vehicle_id}":                 adminOnly,
+	"GET /api/v1/sync/reference":                          access.SignedIn,
 
 	// The list of public IDs is enough to print copies of every QR code, so only those who
 	// manage tags see it.

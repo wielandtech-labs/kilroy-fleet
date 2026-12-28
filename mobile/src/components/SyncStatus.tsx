@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { useFleet } from '../fleet/context'
 import { useSession } from '../session/context'
 import type { State } from '../session/session'
 import { countedText, text } from '../text'
@@ -11,14 +12,18 @@ function describe({ connection, unsent }: State): string {
   return unsent === 0 ? text('sync.connected') : countedText('sync.connected_unsent', unsent)
 }
 
-/** Shows whether the server answers and how much is unsent. Press it to look again. */
+/** Shows whether the server answers and how much is unsent. Press it to look again and sync. */
 export function SyncStatus() {
   const { session, state } = useSession()
+  const { fleet } = useFleet()
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityHint={text('sync.check')}
-      onPress={() => void session.check()}
+      onPress={() => {
+        void session.check()
+        void fleet.sync()
+      }}
       style={({ pressed }) => [styles.bar, pressed && styles.pressed]}
     >
       <View style={[styles.dot, state.connection === 'connected' && state.unsent === 0 && styles.filled]} />

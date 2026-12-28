@@ -89,6 +89,12 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - run: JAVA_HOME="$JAVA_HOME_17_X64" make build-android
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - run: sudo chmod 666 /dev/kvm && ./scripts/start-emulator.sh
+      - run: make test-android
 
   build-ios:
     # GitHub often has no free Arm Mac, and cancels a job that waits 15 minutes for one.

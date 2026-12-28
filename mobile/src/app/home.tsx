@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Button, Heading, Paragraph, Problem, Screen } from '../components/ui'
+import { FleetStatus } from '../components/FleetStatus'
 import { SyncStatus } from '../components/SyncStatus'
 import { useTask } from '../components/useTask'
+import { useFleet } from '../fleet/context'
 import { useSession } from '../session/context'
 import { confirmSignOut } from '../session/leave'
 import { appVersion } from '../session/session'
@@ -9,11 +11,16 @@ import { text } from '../text'
 
 export default function Home() {
   const { session, state } = useSession()
+  const { fleet } = useFleet()
   const { busy, problem, run } = useTask()
+  const refresh = async () => {
+    await Promise.all([session.check(), fleet.sync()])
+  }
   return (
-    <Screen>
+    <Screen onRefresh={refresh}>
       <SyncStatus />
       <Heading>{text('home.title')}</Heading>
+      <FleetStatus />
       <Paragraph>{text('home.empty')}</Paragraph>
       <Paragraph quiet>{text('home.signed_in', { name: state.account?.user.name ?? '' })}</Paragraph>
       {problem !== null && <Problem>{problem}</Problem>}

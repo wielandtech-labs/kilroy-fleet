@@ -288,3 +288,46 @@ func TestExpectedRowsOfOlderInspections(t *testing.T) {
 		t.Errorf("rows = %q, %v, want %q", got, err, want)
 	}
 }
+
+// Phones must also get the records from before the server kept track of changes.
+func TestSyncOfOlderRecords(t *testing.T) {
+	t.Parallel()
+	pool := testdb.NewEmpty(t)
+	conn := stdlib.OpenDBFromPool(pool)
+	defer conn.Close() //nolint:errcheck // the database is dropped anyway
+	provider, err := goose.NewProvider(goose.DialectPostgres, conn, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(t.Context(), 12); err != nil {
+		t.Fatal(err)
+	}
+	// IDs end in: 1 org, 3 site, 4 type, 5 vehicle, 6 retired vehicle, 7 zone, 8 and 9
+	// versions, a tag, b tag that was taken off.
+	_, err = pool.Exec(t.Context(), strings.ReplaceAll(`
+		INSERT INTO orgs (id, name, created_at) VALUES ('#1', 'Example Freight', '2026-12-01Z');
+		INSERT INTO sites (id, org_id, name, time_zone, created_at) VALUES ('#3', '#1', 'North', 'UTC', '2026-12-01Z');
+		INSERT INTO vehicle_types (id, org_id, name, inspection_types, rule_set, created_at) VALUES ('#4', '#1', 'Tractor', '{pre_trip}', 'none', '2026-12-01Z');
+		INSERT INTO vehicles (id, org_id, unit_number, type_id, site_id, meter_unit, status, serial_number, created_at)
+			VALUES ('#5', '#1', 'T-1', '#4', '#3', 'mi', 'active', '1', '2026-12-01Z'), ('#6', '#1', 'T-2', '#4', '#3', 'mi', 'retired', '2', '2026-12-01Z');
+		INSERT INTO zones (id, org_id, type_id) VALUES ('#7', '#1', '#4');
+		INSERT INTO template_versions (id, org_id, type_id, inspection_type, number, rule_set, published_at, content)
+			VALUES ('#8', '#1', '#4', 'pre_trip', 1, 'none', '2026-12-01Z', '{"zones":[]}'), ('#9', '#1', '#4', 'pre_trip', 2, 'none', '2026-12-01Z', '{"zones":[]}');
+		INSERT INTO tags (id, org_id, public_id, status, created_at)
+			VALUES ('#a', '#1', 'aaaaaaaaaaaaaaaaaaaaaaaaaa', 'active', '2026-12-01Z'), ('#b', '#1', 'bbbbbbbbbbbbbbbbbbbbbbbbbb', 'unassigned', '2026-12-01Z');
+		INSERT INTO tag_assignments (id, org_id, tag_id, vehicle_id, zone_id, started_at, ended_at)
+			VALUES ('#c', '#1', '#b', '#5', '#7', '2026-12-01Z', '2026-12-02Z'), ('#d', '#1', '#a', '#5', '#7', '2026-12-02Z', NULL);
+	`, "#", "01932c07-9a3e-7b52-8f4d-2c6e1a90b70"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate.Up(t.Context(), pool, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := pool.Query(t.Context(), `SELECT kind || ' ' || right(record_id::text, 1) FROM sync_changes ORDER BY record_id`)
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	want := []string{"site 3", "vehicle_type 4", "vehicle 5", "template_version 9", "tag a"}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("changes = %q, %v, want %q", got, err, want)
+	}
+}

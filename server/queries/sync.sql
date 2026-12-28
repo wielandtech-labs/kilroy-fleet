@@ -1,0 +1,36 @@
+-- SPDX-License-Identifier: AGPL-3.0-or-later
+
+-- name: LastSyncRevision :one
+-- Zero if nothing has changed yet.
+SELECT coalesce(max(revision), 0)::bigint AS revision FROM sync_changes WHERE org_id = $1;
+
+-- name: ListSyncChanges :many
+SELECT kind, record_id, revision FROM sync_changes
+WHERE org_id = @org_id AND revision > @after
+ORDER BY revision
+LIMIT @max_rows;
+
+-- name: SyncSites :many
+SELECT id, name, time_zone FROM sites WHERE org_id = @org_id AND id = ANY(@ids::uuid[]) ORDER BY id;
+
+-- name: SyncVehicleTypes :many
+SELECT id, name, inspection_types, rule_set FROM vehicle_types
+WHERE org_id = @org_id AND id = ANY(@ids::uuid[])
+ORDER BY id;
+
+-- name: SyncVehicles :many
+-- Leaves out retired vehicles.
+SELECT id, unit_number, type_id, site_id, coalesce(vin, '')::text AS vin,
+  coalesce(serial_number, '')::text AS serial_number, coalesce(plate, '')::text AS plate, meter_unit, status
+FROM vehicles
+WHERE org_id = @org_id AND id = ANY(@ids::uuid[]) AND status = 'active'
+ORDER BY id;
+
+-- name: SyncTemplateVersions :many
+-- Leaves out versions that have a newer one.
+SELECT v.id, v.type_id, v.inspection_type, v.number, v.rule_set, v.published_at, v.content FROM template_versions v
+WHERE v.org_id = @org_id AND v.id = ANY(@ids::uuid[]) AND NOT EXISTS (
+  SELECT 1 FROM template_versions newer
+  WHERE newer.org_id = v.org_id AND newer.type_id = v.type_id AND newer.inspection_type = v.inspection_type
+    AND newer.number > v.number)
+ORDER BY v.id;

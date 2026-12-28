@@ -153,12 +153,15 @@ export class Session {
   }
 
   /** Sends a request as the signed-in user. Gets new tokens first if the old ones have expired. */
-  async authorized<R extends Reply>(request: (options: RequestInit) => Promise<R>): Promise<Success<R>> {
+  async authorized<R extends Reply>(
+    request: (options: RequestInit) => Promise<R>,
+    { timeout }: Pick<SendOptions, 'timeout'> = {},
+  ): Promise<Success<R>> {
     const generation = this.generation
     const used = this.state.account?.tokens
     if (!used) throw new ApiError(401, 'unauthenticated', undefined)
     try {
-      return await this.request(request, { token: used.access })
+      return await this.request(request, { token: used.access, timeout })
     } catch (error) {
       if (!isSignedOut(error) || this.generation !== generation) throw error
     }
@@ -166,7 +169,7 @@ export class Session {
     // Another request may have fetched new tokens in the meantime.
     const tokens = current && current !== used ? current : await this.refresh()
     if (this.generation !== generation) throw new ApiError(401, 'unauthenticated', undefined)
-    return this.request(request, { token: tokens.access })
+    return this.request(request, { token: tokens.access, timeout })
   }
 
   /** Gets new tokens, one request at a time: using a refresh token twice signs the phone out. */

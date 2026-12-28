@@ -59,7 +59,7 @@
     "version": "Version {{version}}"
   },
   "sync": {
-    "check": "Checks the connection again",
+    "check": "Checks the connection and updates the fleet data",
     "unknown": "Checking the connection…",
     "connected": "Connected. Nothing is waiting to be sent.",
     "connected_unsent_one": "1 item is waiting to be sent.",
@@ -67,6 +67,14 @@
     "offline": "No connection to the server. Nothing is waiting to be sent.",
     "offline_unsent_one": "No connection to the server. 1 item is waiting to be sent.",
     "offline_unsent_other": "No connection to the server. {{count}} items are waiting to be sent."
+  },
+  "fleet": {
+    "none": "The fleet data is not on this phone yet. It downloads as soon as the server answers.",
+    "first": "Downloading the fleet data…",
+    "vehicles_one": "1 vehicle is on this phone.",
+    "vehicles_other": "{{count}} vehicles are on this phone.",
+    "synced": "Last updated: {{time}}",
+    "failed": "The fleet data could not be updated. Pull down to try again."
   },
   "leave": {
     "title": "Not everything is sent",
