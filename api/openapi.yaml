@@ -58,6 +58,22 @@ paths:
     $ref: paths/vehicles.yaml#/import
   /api/v1/vehicles/{vehicle_id}:
     $ref: paths/vehicles.yaml#/item
+  /api/v1/tags:
+    $ref: paths/tags.yaml#/collection
+  /api/v1/tags/lookup:
+    $ref: paths/tags.yaml#/lookup
+  /api/v1/tags/{tag_id}/assign:
+    $ref: paths/tags.yaml#/assign
+  /api/v1/tags/{tag_id}/replace:
+    $ref: paths/tags.yaml#/replace
+  /api/v1/tags/{tag_id}/retire:
+    $ref: paths/tags.yaml#/retire
+  /api/v1/tag-assignments:
+    $ref: paths/tags.yaml#/assignments
+  /api/v1/tag-labels:
+    $ref: paths/tags.yaml#/labels
+  /api/v1/vehicle-zones:
+    $ref: paths/tags.yaml#/zones
 
 components:
   securitySchemes:

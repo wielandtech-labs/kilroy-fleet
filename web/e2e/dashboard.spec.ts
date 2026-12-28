@@ -12,7 +12,7 @@ test.beforeEach(({ page }) => {
 })
 
 const menus = {
-  manager: ['Home', 'Vehicles', 'Vehicle types', 'Sites', 'Connect phones'],
+  manager: ['Home', 'Vehicles', 'Tags', 'Vehicle types', 'Sites', 'Connect phones'],
   mechanic: ['Home', 'Vehicles'],
 }
 

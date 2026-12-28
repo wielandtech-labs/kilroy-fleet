@@ -101,7 +101,7 @@ export function Table<T extends { id: string }>({ caption, columns, list, empty 
   return (
     <>
       {list.rows.length === 0 ? (
-        empty ?? <EmptyState title={t('table.empty')}>{t('table.empty_text')}</EmptyState>
+        empty || <EmptyState title={t('table.empty')}>{t('table.empty_text')}</EmptyState>
       ) : (
         // Wide tables scroll sideways on phones, which must also work by keyboard.
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex

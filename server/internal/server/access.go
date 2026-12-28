@@ -21,7 +21,10 @@ const sessionCookie = "__Host-kilroy_session"
 
 const maxBody = 1 << 20 // bytes
 
-var adminOnly = access.Role(api.RoleAdmin)
+var (
+	adminOnly = access.Role(api.RoleAdmin)
+	managers  = access.Role(api.RoleManager)
+)
 
 // rules says who may use each operation. One without a rule is closed to everyone, and a
 // test fails until it has one.
@@ -60,6 +63,18 @@ var rules = map[string]access.Rule{
 	"POST /api/v1/vehicles/import":                        adminOnly,
 	"GET /api/v1/vehicles/{vehicle_id}":                   access.SignedIn,
 	"PATCH /api/v1/vehicles/{vehicle_id}":                 adminOnly,
+
+	// The list of public IDs is enough to print copies of every QR code, so only those who
+	// manage tags see it.
+	"GET /api/v1/tags":                   managers,
+	"POST /api/v1/tags":                  adminOnly,
+	"POST /api/v1/tags/lookup":           managers,
+	"POST /api/v1/tags/{tag_id}/assign":  adminOnly,
+	"POST /api/v1/tags/{tag_id}/replace": adminOnly,
+	"POST /api/v1/tags/{tag_id}/retire":  adminOnly,
+	"GET /api/v1/tag-assignments":        managers,
+	"POST /api/v1/tag-labels":            adminOnly,
+	"GET /api/v1/vehicle-zones":          managers,
 
 	"GET /api/v1/template-drafts":                              adminOnly,
 	"POST /api/v1/template-drafts":                             adminOnly,

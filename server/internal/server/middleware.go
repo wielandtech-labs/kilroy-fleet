@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/logs"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/taghelp"
 )
 
 // logRequests gives each request an ID, which its response and log lines carry, and logs
@@ -31,7 +32,7 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 			}
 			s.Logger.Log(ctx, level, "request",
 				"method", r.Method,
-				"path", r.URL.Path,
+				"path", taghelp.LogPath(r.URL.Path),
 				"status", wrapped.Status(),
 				"bytes", wrapped.BytesWritten(),
 				"duration_ms", s.Clock.Now().Sub(start).Milliseconds(),

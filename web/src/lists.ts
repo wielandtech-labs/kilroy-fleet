@@ -3,7 +3,7 @@
 // The lists that several screens share. Each is read whole, because the server has no search
 // and the screens show names where the records hold IDs.
 import { useQuery } from '@tanstack/react-query'
-import { listSites, listUsers, listVehicles, listVehicleTypes, type NextCursor } from './api/client.gen.ts'
+import { listSites, listTags, listUsers, listVehicles, listVehicleTypes, listVehicleZones, type NextCursor } from './api/client.gen.ts'
 import { call } from './api/errors.ts'
 
 const limit = 200 // the most that the server allows
@@ -29,6 +29,8 @@ export const sitesKey = ['sites']
 export const vehicleTypesKey = ['vehicle-types']
 export const vehiclesKey = ['vehicles']
 export const usersKey = ['users']
+/** Every list that a change to a tag makes out of date. */
+export const tagsKey = ['tags']
 
 export function useSites() {
   return useQuery({
@@ -55,6 +57,18 @@ export function useUsers() {
   return useQuery({
     queryKey: usersKey,
     queryFn: () => sorted(readAll((cursor) => call(listUsers({ limit, cursor }))), (user) => user.name),
+  })
+}
+
+export function useVehicleZones() {
+  return useQuery({ queryKey: [...tagsKey, 'zones'], queryFn: () => readAll((cursor) => call(listVehicleZones({ limit, cursor }))) })
+}
+
+/** The tags that are in no zone and can still be used. */
+export function useSpareTags() {
+  return useQuery({
+    queryKey: [...tagsKey, 'spare'],
+    queryFn: () => readAll((cursor) => call(listTags({ limit, cursor, status: 'unassigned' }))),
   })
 }
 

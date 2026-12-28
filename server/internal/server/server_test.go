@@ -85,6 +85,29 @@ func TestDashboardRoutes(t *testing.T) {
 	wantProblem(t, do(t, h, http.MethodGet, "/api/v1/password"), http.StatusMethodNotAllowed, "method_not_allowed")
 }
 
+// Everyone can open a tag's address, so it must not say which tags exist or where they are.
+func TestTagHelpPage(t *testing.T) {
+	var out bytes.Buffer
+	s := newTestServer(&out) // has no database, so the page cannot read or record anything
+	s.Dashboard = http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("the dashboard answered") })
+	h := s.Handler()
+	const id = "aebagbafaydqqcikbmga2dqpca"
+	first := do(t, h, http.MethodGet, "/t/"+id+"?u=04DE5F1EACC040&n=00003D&c=94EED9EE65337086")
+	other := do(t, h, http.MethodGet, "/t/nothing")
+	if first.Code != http.StatusOK || !strings.Contains(first.Body.String(), "vehicle inspection tag") {
+		t.Errorf("GET = %d %s", first.Code, first.Body)
+	}
+	if first.Body.String() != other.Body.String() || first.Code != other.Code {
+		t.Error("the page differs between two addresses")
+	}
+	if rec := do(t, h, http.MethodHead, "/t/"+id); rec.Code != http.StatusOK {
+		t.Errorf("HEAD = %d, want 200", rec.Code)
+	}
+	if log := out.String(); strings.Contains(log, id) || strings.Contains(log, "04DE5F") {
+		t.Errorf("the log says which tag was opened: %s", log)
+	}
+}
+
 func TestRequestLog(t *testing.T) {
 	var out bytes.Buffer
 	rec := do(t, newTestServer(&out).Handler(), http.MethodGet, "/missing?c=secret")
