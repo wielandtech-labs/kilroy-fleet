@@ -2,7 +2,7 @@
 
 // Repairs the defect that inspections.spec.ts reports, on a phone.
 import { expect, test, type Page } from '@playwright/test'
-import { admin, checkPage, password, signIn } from './helpers.ts'
+import { admin, checkPage, password, signIn, sizes } from './helpers.ts'
 
 const phone = { width: 390, height: 844 }
 const name = 'T-104, Lights (Front)'
@@ -167,4 +167,66 @@ test('a repair works by keyboard alone, next to the earlier defects of the compo
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'Certification' })).toBeFocused()
   await expect(page.getByText('Only dirt in the socket')).toBeVisible()
+})
+
+test('a manager reopens a defect, lowers its severity and comments, and a mechanic can only raise it', async ({ browser }) => {
+  test.setTimeout(120_000) // checkPage looks at each screen twice
+  const office = await browser.newContext({ baseURL: process.env.KILROY_PUBLIC_URL, viewport: sizes[1] })
+  let page = await office.newPage()
+  await page.goto('/defects?status=resolved')
+  await signIn(page, 'manager@example.com')
+  await page.getByRole('link', { name }).first().click()
+  await expect(page.getByRole('button', { name: 'Lower severity' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Reopen' }).click()
+  await page.getByLabel('Why it is reopened').fill('The light went out again')
+  await page.getByLabel('Why it is reopened').blur()
+
+  // The page is closed by accident.
+  const address = page.url()
+  await page.close()
+  page = await office.newPage()
+  await page.goto(address)
+  await page.getByRole('button', { name: 'Reopen' }).click()
+  await expect(page.getByLabel('Why it is reopened')).toHaveValue('The light went out again')
+  await checkPage(page, 'defect-reopen-dialog')
+  await page.getByRole('button', { name: 'Reopen defect' }).click()
+  await expect(page.getByRole('heading', { name: 'Progress' })).toBeFocused()
+  await expect(page.getByText('The defect was reopened after this, so it no longer counts.')).toBeVisible()
+  await expect(page.getByText('I certify that the defect described in this record has been repaired.')).toBeVisible()
+
+  const floor = await browser.newContext({ baseURL: process.env.KILROY_PUBLIC_URL, viewport: phone })
+  const shop = await floor.newPage()
+  await shop.goto(address)
+  await signIn(shop, 'mechanic@example.com')
+  await expect(shop.getByRole('button', { name: 'Start work' })).toBeVisible()
+  await expect(shop.getByRole('button', { name: /severity/ })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Lower severity' }).click()
+  await page.getByLabel('Why it is not safety-critical').fill('Only the high beam is out')
+  await checkPage(page, 'defect-lower-dialog')
+  await page.getByRole('button', { name: 'Lower to minor' }).click()
+  await expect(page.getByText('changed the severity to “Minor”.')).toBeVisible()
+  await page.getByLabel('Comment').fill('The dealer has the bulbs')
+  await page.reload()
+  await expect(page.getByLabel('Comment')).toHaveValue('The dealer has the bulbs')
+  await page.getByRole('button', { name: 'Add comment' }).click()
+  await expect(page.getByText('commented.')).toBeVisible()
+  await expect(page.getByLabel('Comment')).toHaveValue('')
+  await checkPage(page, 'defect-reopened')
+  await office.close()
+
+  await shop.reload()
+  await shop.getByRole('button', { name: 'Raise severity' }).click()
+  await checkPage(shop, 'defect-raise-dialog')
+  await shop.setViewportSize(phone)
+  await shop.getByRole('button', { name: 'Raise to safety-critical' }).click()
+  await expect(shop.getByText('Sam the mechanic changed the severity to “Safety-critical”.')).toBeVisible()
+  await expect(shop.getByRole('button', { name: /severity/ })).toHaveCount(0)
+
+  // Other tests expect a vehicle without open defects.
+  await shop.getByRole('button', { name: 'Certify' }).click()
+  await shop.getByLabel('The defect is repaired').check()
+  await shop.getByRole('button', { name: 'Sign', exact: true }).click()
+  await expect(shop.getByText('Resolved', { exact: true })).toBeVisible()
+  await floor.close()
 })
