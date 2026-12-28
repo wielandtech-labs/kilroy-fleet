@@ -6,11 +6,12 @@ import type { VehicleStatus } from '../../api/client.gen'
 import { useFleet } from '../fleet/context'
 import type { KnownVehicle } from '../fleet/status'
 import { text } from '../text'
-import { colors } from './theme'
+import { themed } from './theme'
 import { Button, Heading, Paragraph, Screen } from './ui'
 
 /** The status in words. The color only repeats it, and is never green. */
 export function StatusLabel({ status }: { status: VehicleStatus | null }) {
+  const styles = useStyles()
   return <Text style={[styles.label, styles[status ?? 'ok']]}>{statusText(status)}</Text>
 }
 
@@ -63,6 +64,7 @@ export function OpenDefects({ vehicle }: { vehicle: KnownVehicle }) {
  */
 export function DoNotOperateNotice({ vehicle }: { vehicle: KnownVehicle }) {
   const age = useDataAge()
+  const styles = useStyles()
   const [read, setRead] = useState<string[]>([])
   const reasons = [...vehicle.reports, ...vehicle.pending_defects]
     .filter(({ severity }) => severity === 'safety')
@@ -102,23 +104,25 @@ export function DoNotOperateNotice({ vehicle }: { vehicle: KnownVehicle }) {
   )
 }
 
-const styles = StyleSheet.create({
-  label: {
-    alignSelf: 'flex-start',
-    fontSize: 16,
-    lineHeight: 23,
-    fontWeight: '600',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 6,
-    overflow: 'hidden',
-  },
-  ok: { color: colors.text, backgroundColor: colors.noticeBackground },
-  open_defects: { color: colors.problem, backgroundColor: colors.problemBackground },
-  do_not_operate: { color: colors.onProblem, backgroundColor: colors.problem },
-  unit: { fontSize: 26, lineHeight: 34, fontWeight: '600', color: colors.onProblem },
-  title: { fontSize: 40, lineHeight: 48, fontWeight: '800', color: colors.onProblem },
-  reasons: { gap: 12 },
-  reasonsTitle: { fontSize: 22, lineHeight: 30, fontWeight: '700', color: colors.onProblem },
-  reason: { fontSize: 18, lineHeight: 26, color: colors.onProblem },
-})
+const useStyles = themed((colors) =>
+  StyleSheet.create({
+    label: {
+      alignSelf: 'flex-start',
+      fontSize: 16,
+      lineHeight: 23,
+      fontWeight: '600',
+      paddingHorizontal: 12,
+      paddingVertical: 4,
+      borderRadius: 6,
+      overflow: 'hidden',
+    },
+    ok: { color: colors.text, backgroundColor: colors.noticeBackground },
+    open_defects: { color: colors.problem, backgroundColor: colors.problemBackground },
+    do_not_operate: { color: colors.onDanger, backgroundColor: colors.danger },
+    unit: { fontSize: 26, lineHeight: 34, fontWeight: '600', color: colors.onDanger },
+    title: { fontSize: 40, lineHeight: 48, fontWeight: '800', color: colors.onDanger },
+    reasons: { gap: 12 },
+    reasonsTitle: { fontSize: 22, lineHeight: 30, fontWeight: '700', color: colors.onDanger },
+    reason: { fontSize: 18, lineHeight: 26, color: colors.onDanger },
+  }),
+)

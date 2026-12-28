@@ -27,4 +27,6 @@ test('asks for the camera, and never for the location or the microphone', () => 
   // Added for development builds only; the build removes it from release builds.
   expect(usage.toSorted()).toEqual(['NSCameraUsageDescription', 'NSLocalNetworkUsageDescription'])
   expect(infoPlist.UIBackgroundModes).toBeUndefined()
+  // Follows the phone into dark mode.
+  expect(infoPlist.UIUserInterfaceStyle).toBe('Automatic')
 })

@@ -1,0 +1,457 @@
+// SPDX-License-Identifier: Apache-2.0
+import type {
+  AnswerResult,
+  InspectionType,
+  NoScanReason,
+  ScanMethod,
+  Site,
+  TemplateComponent,
+  TemplateVersion,
+  TemplateZone,
+  VehicleType,
+} from '../../api/client.gen'
+import type { FleetDatabase } from '../fleet/database'
+import type { KnownVehicle } from '../fleet/status'
+import type { SavedPhoto } from '../photos/photos'
+import { newId } from './ids'
+
+export const maxTrailers = 3
+
+/** What a scanner read, before anyone decides what it means. */
+export interface TagReading {
+  method: Exclude<ScanMethod, 'none'>
+  /** The whole text, whatever it is. The server judges it. */
+  raw: string
+  phoneTime: Date
+}
+
+export interface Scan {
+  id: string
+  zoneId: string
+  method: ScanMethod
+  raw: string | null
+  reason: NoScanReason | null
+  /** By the phone's clock, in RFC 3339. */
+  phoneTime: string
+  tagKnown: boolean
+  photos: SavedPhoto[]
+}
+
+export interface Answer {
+  id: string
+  componentId: string
+  result: AnswerResult
+  /** These only count while the result is `defect`. */
+  defectId: string
+  note: string
+  photos: SavedPhoto[]
+}
+
+export interface Inspection {
+  id: string
+  walkaroundId: string
+  vehicle: KnownVehicle
+  typeName: string
+  version: TemplateVersion
+  /** The oldest comes first. */
+  scans: Scan[]
+  answers: Map<string, Answer>
+}
+
+export interface Walkaround {
+  id: string
+  type: InspectionType
+  /** The vehicle that the walkaround started with comes first. */
+  inspections: Inspection[]
+}
+
+/** A vehicle with what a driver needs to know before inspecting it. */
+export interface Candidate {
+  vehicle: KnownVehicle
+  typeName: string
+  siteName: string
+  /** The inspections of its type, and whether each has a checklist on this phone. */
+  inspections: { type: InspectionType; ready: boolean }[]
+}
+
+/**
+ * Vehicle types have no field for this, so their names decide. Anything that is not named after a
+ * vehicle that drives itself can be towed.
+ */
+export function canTow(typeName: string): boolean {
+  return /tractor|truck/i.test(typeName) && !/trailer/i.test(typeName)
+}
+
+export function canBeTowed(typeName: string): boolean {
+  return /trailer/i.test(typeName) || !/tractor|truck|bus\b/i.test(typeName)
+}
+
+export function isAnswered(component: TemplateComponent, answer: Answer | undefined): boolean {
+  if (answer === undefined) return false
+  if (answer.result !== 'defect') return true
+  return answer.note.trim() !== '' && (!component.defect_needs_photo || answer.photos.length > 0)
+}
+
+/** Whether the checklist can be opened: a failed scan counts too, once the driver gave a reason. */
+export function isOpen(zone: TemplateZone, { scans }: Inspection): boolean {
+  return !zone.requires_scan || scans.some(({ zoneId }) => zoneId === zone.id)
+}
+
+export function zoneState(zone: TemplateZone, inspection: Inspection): { done: boolean; defects: number } {
+  const answerTo = ({ id }: TemplateComponent) => inspection.answers.get(id)
+  return {
+    done: isOpen(zone, inspection) && zone.components.every((component) => isAnswered(component, answerTo(component))),
+    defects: zone.components.filter((component) => answerTo(component)?.result === 'defect').length,
+  }
+}
+
+async function currentVersion({ db }: FleetDatabase, vehicleTypeId: string, type: InspectionType): Promise<string | null> {
+  const row = await db.getFirstAsync<{ id: string }>(
+    `SELECT id FROM template_versions WHERE vehicle_type_id = ? AND inspection_type = ? AND NOT removed
+    ORDER BY record->>'number' DESC`,
+    vehicleTypeId,
+    type,
+  )
+  return row?.id ?? null
+}
+
+async function vehicleType({ db }: FleetDatabase, id: string): Promise<VehicleType | null> {
+  const row = await db.getFirstAsync<{ record: string }>('SELECT record FROM vehicle_types WHERE id = ?', id)
+  return row === null ? null : (JSON.parse(row.record) as VehicleType)
+}
+
+/** Null if the vehicle cannot be inspected any more. */
+export async function loadCandidate(database: FleetDatabase, vehicleId: string): Promise<Candidate | null> {
+  const vehicle = await database.vehicle(vehicleId)
+  if (vehicle === null || vehicle.removed) return null
+  const type = await vehicleType(database, vehicle.type_id)
+  const site = await database.db.getFirstAsync<{ record: string }>('SELECT record FROM sites WHERE id = ?', vehicle.site_id)
+  const inspections: Candidate['inspections'] = []
+  for (const one of type?.inspection_types ?? []) {
+    inspections.push({ type: one, ready: (await currentVersion(database, vehicle.type_id, one)) !== null })
+  }
+  return {
+    vehicle,
+    typeName: type?.name ?? '',
+    siteName: site === null ? '' : (JSON.parse(site.record) as Site).name,
+    inspections,
+  }
+}
+
+/** Keeps the scan that a driver starts with, and returns its ID. Only the latest one is of use. */
+export async function saveStartingScan(
+  database: FleetDatabase,
+  user: string,
+  place: { vehicleId: string; zoneId: string },
+  { method, raw, phoneTime }: TagReading,
+): Promise<string> {
+  const id = newId(phoneTime.getTime())
+  await database.change(async ({ db }) => {
+    await db.runAsync('DELETE FROM starting_scans WHERE user_id = ?', user)
+    await db.runAsync(
+      'INSERT INTO starting_scans (id, user_id, vehicle_id, zone_id, method, raw, phone_time) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      id,
+      user,
+      place.vehicleId,
+      place.zoneId,
+      method,
+      raw,
+      phoneTime.toISOString(),
+    )
+  })
+  return id
+}
+
+interface NewInspection {
+  user: string
+  vehicleId: string
+  /** The scan that the driver chose the vehicle with. It counts for its zone. */
+  scanId?: string
+}
+
+async function addInspection(
+  database: FleetDatabase,
+  walkaroundId: string,
+  type: InspectionType,
+  { user, vehicleId, scanId }: NewInspection,
+): Promise<void> {
+  const { db } = database
+  const vehicle = await database.vehicle(vehicleId)
+  const versionId = vehicle === null || vehicle.removed ? null : await currentVersion(database, vehicle.type_id, type)
+  if (versionId === null) throw new Error('This vehicle cannot be inspected')
+  const id = newId()
+  await db.runAsync(
+    'INSERT INTO inspections (id, user_id, vehicle_id, template_version_id, walkaround_id) VALUES (?, ?, ?, ?, ?)',
+    id,
+    user,
+    vehicleId,
+    versionId,
+    walkaroundId,
+  )
+  // The tag can be in a zone that only another inspection of this vehicle has.
+  await db.runAsync(
+    `INSERT INTO zone_scans (id, inspection_id, zone_id, method, raw, phone_time, tag_known)
+    SELECT id, ?, zone_id, method, raw, phone_time, 1 FROM starting_scans
+    WHERE id = ? AND user_id = ? AND vehicle_id = ? AND zone_id IN
+      (SELECT zone.value->>'id' FROM template_versions, json_each(record, '$.zones') AS zone WHERE template_versions.id = ?)`,
+    id,
+    scanId ?? '',
+    user,
+    vehicleId,
+    versionId,
+  )
+  await db.runAsync('DELETE FROM starting_scans WHERE user_id = ?', user)
+}
+
+/** Starts a walkaround with its first vehicle, and returns its ID. */
+export async function startWalkaround(database: FleetDatabase, type: InspectionType, first: NewInspection): Promise<string> {
+  const id = newId()
+  await database.change(async (inside) => {
+    await inside.db.runAsync('INSERT INTO walkarounds (id, user_id, inspection_type) VALUES (?, ?, ?)', id, first.user, type)
+    await addInspection(inside, id, type, first)
+  })
+  return id
+}
+
+export async function addTrailer(database: FleetDatabase, walkaroundId: string, trailer: NewInspection): Promise<void> {
+  await database.change(async (inside) => {
+    const walkaround = await loadWalkaround(inside, trailer.user, walkaroundId)
+    if (walkaround === null || trailerProblem(walkaround, trailer.vehicleId) !== null) throw new Error('This trailer cannot be added')
+    await addInspection(inside, walkaroundId, walkaround.type, trailer)
+  })
+}
+
+/** Why a vehicle cannot be added to a walkaround, or null if it can. */
+export function trailerProblem({ inspections }: Walkaround, vehicleId: string): 'already_there' | 'too_many' | null {
+  if (inspections.some(({ vehicle }) => vehicle.id === vehicleId)) return 'already_there'
+  return inspections.length > maxTrailers ? 'too_many' : null
+}
+
+interface InspectionRow {
+  id: string
+  walkaround_id: string
+  vehicle_id: string
+  version: string
+  type_name: string | null
+}
+
+async function readInspection(database: FleetDatabase, row: InspectionRow): Promise<Inspection> {
+  const { db } = database
+  const vehicle = (await database.vehicle(row.vehicle_id))!
+  const photos = await db.getAllAsync<SavedPhoto & { owner: string }>(
+    `SELECT photos.id, sha256, coalesce(scan_id, answer_id) AS owner FROM photos
+    LEFT JOIN zone_scans ON zone_scans.id = scan_id LEFT JOIN answers ON answers.id = answer_id
+    WHERE coalesce(zone_scans.inspection_id, answers.inspection_id) = ? ORDER BY photos.id`,
+    row.id,
+  )
+  const photosOf = (owner: string) => photos.filter((photo) => photo.owner === owner).map(({ id, sha256 }) => ({ id, sha256 }))
+  const scans = await db.getAllAsync<Omit<Scan, 'tagKnown' | 'photos'> & { tag_known: number }>(
+    `SELECT id, zone_id AS zoneId, method, raw, reason, phone_time AS phoneTime, tag_known
+    FROM zone_scans WHERE inspection_id = ? ORDER BY rowid`,
+    row.id,
+  )
+  const answers = await db.getAllAsync<Omit<Answer, 'photos'>>(
+    'SELECT id, component_id AS componentId, result, defect_id AS defectId, note FROM answers WHERE inspection_id = ?',
+    row.id,
+  )
+  return {
+    id: row.id,
+    walkaroundId: row.walkaround_id,
+    vehicle,
+    typeName: row.type_name ?? '',
+    version: JSON.parse(row.version) as TemplateVersion,
+    scans: scans.map(({ tag_known, ...scan }) => ({ ...scan, tagKnown: tag_known === 1, photos: photosOf(scan.id) })),
+    answers: new Map(answers.map((answer) => [answer.componentId, { ...answer, photos: photosOf(answer.id) }])),
+  }
+}
+
+const selectInspections = `SELECT inspections.id, walkaround_id, vehicle_id, template_versions.record AS version,
+    vehicle_types.record->>'name' AS type_name
+  FROM inspections JOIN template_versions ON template_versions.id = template_version_id
+  LEFT JOIN vehicle_types ON vehicle_types.id = template_versions.vehicle_type_id`
+
+export async function loadInspection(database: FleetDatabase, user: string, id: string): Promise<Inspection | null> {
+  const row = await database.db.getFirstAsync<InspectionRow>(
+    `${selectInspections} WHERE inspections.id = ? AND user_id = ? AND walkaround_id IS NOT NULL`,
+    id,
+    user,
+  )
+  return row === null ? null : readInspection(database, row)
+}
+
+export async function loadWalkaround(database: FleetDatabase, user: string, id: string): Promise<Walkaround | null> {
+  const { db } = database
+  const row = await db.getFirstAsync<{ inspection_type: InspectionType }>(
+    'SELECT inspection_type FROM walkarounds WHERE id = ? AND user_id = ?',
+    id,
+    user,
+  )
+  if (row === null) return null
+  const inspections: Inspection[] = []
+  for (const inspection of await db.getAllAsync<InspectionRow>(
+    `${selectInspections} WHERE walkaround_id = ? ORDER BY inspections.rowid`,
+    id,
+  )) {
+    inspections.push(await readInspection(database, inspection))
+  }
+  return { id, type: row.inspection_type, inspections }
+}
+
+export interface WalkaroundSummary {
+  id: string
+  type: InspectionType
+  unitNumbers: string[]
+}
+
+/** The driver's walkarounds on this phone. The newest comes first. */
+export async function loadWalkarounds({ db }: FleetDatabase, user: string): Promise<WalkaroundSummary[]> {
+  const rows = await db.getAllAsync<{ id: string; type: InspectionType; unit_number: string }>(
+    `SELECT walkarounds.id, inspection_type AS type, unit_number
+    FROM walkarounds JOIN inspections ON walkaround_id = walkarounds.id JOIN vehicles ON vehicles.id = vehicle_id
+    WHERE walkarounds.user_id = ? ORDER BY walkarounds.rowid DESC, inspections.rowid`,
+    user,
+  )
+  const found = new Map<string, WalkaroundSummary>()
+  for (const { id, type, unit_number } of rows) {
+    const summary = found.get(id) ?? { id, type, unitNumbers: [] }
+    summary.unitNumbers.push(unit_number)
+    found.set(id, summary)
+  }
+  return [...found.values()]
+}
+
+/** Records that a tag was read in a zone. */
+export async function saveScan(
+  { db }: FleetDatabase,
+  inspectionId: string,
+  zoneId: string,
+  { method, raw, phoneTime }: TagReading,
+  tagKnown: boolean,
+): Promise<void> {
+  await db.runAsync(
+    'INSERT INTO zone_scans (id, inspection_id, zone_id, method, raw, phone_time, tag_known) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    newId(phoneTime.getTime()),
+    inspectionId,
+    zoneId,
+    method,
+    raw,
+    phoneTime.toISOString(),
+    tagKnown ? 1 : 0,
+  )
+}
+
+/** Records why a zone could not be scanned, and returns the ID for its photo. */
+export async function saveFailedScan(
+  { db }: FleetDatabase,
+  inspectionId: string,
+  zoneId: string,
+  reason: NoScanReason,
+): Promise<string> {
+  const now = new Date()
+  const id = newId(now.getTime())
+  await db.runAsync(
+    `INSERT INTO zone_scans (id, inspection_id, zone_id, method, reason, phone_time, tag_known) VALUES (?, ?, ?, 'none', ?, ?, 0)`,
+    id,
+    inspectionId,
+    zoneId,
+    reason,
+    now.toISOString(),
+  )
+  return id
+}
+
+/** Saves an answer or its note. A defect with a note also counts for the status of the vehicle. */
+export async function saveAnswer(
+  database: FleetDatabase,
+  { id: inspectionId, vehicle }: Inspection,
+  zone: TemplateZone,
+  component: TemplateComponent,
+  change: { result: AnswerResult } | { note: string },
+): Promise<void> {
+  await database.change(async (inside) => {
+    const { db } = inside
+    if ('result' in change) {
+      await db.runAsync(
+        `INSERT INTO answers (id, inspection_id, component_id, result, defect_id) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (inspection_id, component_id) DO UPDATE SET result = excluded.result`,
+        newId(),
+        inspectionId,
+        component.id,
+        change.result,
+        newId(),
+      )
+    } else {
+      await db.runAsync(
+        'UPDATE answers SET note = ? WHERE inspection_id = ? AND component_id = ?',
+        change.note,
+        inspectionId,
+        component.id,
+      )
+    }
+    const answer = await db.getFirstAsync<{ result: AnswerResult; defect_id: string; note: string }>(
+      'SELECT result, defect_id, note FROM answers WHERE inspection_id = ? AND component_id = ?',
+      inspectionId,
+      component.id,
+    )
+    // The driver may have deleted the inspection while this was waiting.
+    if (answer === null) return
+    if (answer.result !== 'defect' || answer.note.trim() === '') return inside.removeReport(answer.defect_id)
+    await inside.saveReport({
+      id: answer.defect_id,
+      vehicle_id: vehicle.id,
+      zone_name: zone.name,
+      component_name: component.name,
+      severity: component.default_severity,
+      note: answer.note.trim(),
+    })
+  })
+}
+
+/** What a photo shows: a zone that could not be scanned, or a defect. */
+export type PhotoOwner = { scanId: string } | { answerId: string }
+
+export async function addPhoto({ db }: FleetDatabase, { id, sha256 }: SavedPhoto, owner: PhotoOwner): Promise<void> {
+  const [column, ownerId] = 'scanId' in owner ? ['scan_id', owner.scanId] : ['answer_id', owner.answerId]
+  await db.runAsync(`INSERT INTO photos (id, sha256, ${column}) VALUES (?, ?, ?)`, id, sha256, ownerId)
+}
+
+export async function removePhoto({ db }: FleetDatabase, id: string): Promise<void> {
+  await db.runAsync('DELETE FROM photos WHERE id = ?', id)
+}
+
+/**
+ * Deletes one inspection, or a whole walkaround, that the driver does not want to finish. Returns
+ * the IDs of its photos, whose files can then go too.
+ */
+export async function deleteInspections(
+  database: FleetDatabase,
+  user: string,
+  which: { inspectionId: string } | { walkaroundId: string },
+): Promise<string[]> {
+  const [column, id] = 'inspectionId' in which ? ['id', which.inspectionId] : ['walkaround_id', which.walkaroundId]
+  const wanted = `SELECT id FROM inspections WHERE ${column} = ? AND user_id = ?`
+  let photos: { id: string }[] = []
+  await database.change(async (inside) => {
+    const { db } = inside
+    photos = await db.getAllAsync(
+      `SELECT id FROM photos WHERE scan_id IN (SELECT id FROM zone_scans WHERE inspection_id IN (${wanted}))
+      OR answer_id IN (SELECT id FROM answers WHERE inspection_id IN (${wanted}))`,
+      id,
+      user,
+      id,
+      user,
+    )
+    const defects = await db.getAllAsync<{ defect_id: string }>(
+      `SELECT defect_id FROM answers WHERE inspection_id IN (${wanted})`,
+      id,
+      user,
+    )
+    for (const { defect_id } of defects) await inside.removeReport(defect_id)
+    await db.runAsync(`DELETE FROM inspections WHERE id IN (${wanted})`, id, user)
+    await db.runAsync(
+      'DELETE FROM walkarounds WHERE user_id = ? AND id NOT IN (SELECT walkaround_id FROM inspections WHERE walkaround_id IS NOT NULL)',
+      user,
+    )
+  })
+  return photos.map((photo) => photo.id)
+}

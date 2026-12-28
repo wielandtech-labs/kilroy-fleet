@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { createHash } from 'node:crypto'
 import type { Meta, SyncReference } from '../../api/client.gen'
 
 export const kilroyUrl = 'https://kilroy.example.com'
@@ -104,6 +105,64 @@ export const wholeFleet = changes('1', {
   vehicles: [vehicle(1), vehicle(2)],
   template_versions: [templateVersion(1)],
   tags: [tag(1)],
+})
+
+/** The text of a tag's QR code. The app does not care about the host. */
+export const tagText = (letter: string) => `https://any.example.com/t/${letter.repeat(25)}a`
+
+const placed = (letter: string, vehicleNumber: number, zone: string) => ({
+  id: id('tag', letter.charCodeAt(0)),
+  public_id_sha256: createHash('sha256').update(`${letter.repeat(25)}a`).digest('hex'),
+  vehicle_id: id('vehicle', vehicleNumber),
+  zone_id: zone,
+})
+
+const component = (name: string, more: object = {}) => ({
+  id: name.toLowerCase(),
+  name,
+  instructions: '',
+  allowed_answers: ['ok' as const, 'defect' as const],
+  default_severity: 'safety' as const,
+  defect_needs_photo: false,
+  ...more,
+})
+
+const zoneOf = (name: string, ...components: ReturnType<typeof component>[]) => ({
+  id: name.toLowerCase(),
+  name,
+  requires_scan: true,
+  components,
+})
+
+const checklist = (number: number, typeNumber: number, type: 'pre_trip' | 'post_trip', zones: ReturnType<typeof zoneOf>[]) => ({
+  ...templateVersion(number),
+  vehicle_type_id: id('type', typeNumber),
+  inspection_type: type,
+  zones,
+})
+
+const front = zoneOf('Front', component('Lights', { instructions: 'Switch them on.' }), component('Glass', { defect_needs_photo: true }))
+const cab = { ...zoneOf('Cab', component('Papers', { allowed_answers: ['ok', 'defect', 'not_applicable'] })), requires_scan: false }
+const nose = zoneOf('Nose', component('Hoses', { default_severity: 'minor' }))
+
+/**
+ * T-1 and T-2 are tractors and T-3 to T-7 trailers. Tag b is at the front of T-1, c at its rear,
+ * which only the post-trip has, d at the front of T-2, e at the nose of T-3, and f on a retired vehicle.
+ */
+export const walkaroundFleet = changes('1', {
+  reset: true,
+  sites: wholeFleet.sites,
+  vehicle_types: [
+    { id: id('type', 1), name: 'Tractor', inspection_types: ['pre_trip', 'post_trip', 'pre_shift'], rule_set: 'none' },
+    { id: id('type', 2), name: 'Trailer', inspection_types: ['pre_trip'], rule_set: 'none' },
+  ],
+  vehicles: [vehicle(1), vehicle(2), ...[3, 4, 5, 6, 7].map((number) => vehicle(number, { type_id: id('type', 2) }))],
+  template_versions: [
+    checklist(1, 1, 'pre_trip', [cab, front]),
+    checklist(2, 1, 'post_trip', [front, zoneOf('Rear', component('Coupling'))]),
+    checklist(3, 2, 'pre_trip', [nose]),
+  ],
+  tags: [placed('b', 1, 'front'), placed('c', 1, 'rear'), placed('d', 2, 'front'), placed('e', 3, 'nose'), placed('f', 99, 'front')],
 })
 
 /**

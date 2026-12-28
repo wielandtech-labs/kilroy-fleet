@@ -18,7 +18,7 @@ async function ids({ db }: FleetDatabase, table: string, condition = 'true') {
 }
 
 const startInspection = ({ db }: FleetDatabase) =>
-  db.runAsync(`INSERT INTO inspections VALUES ('inspection-1', 'dana', 'vehicle-1', 'version-1')`)
+  db.runAsync(`INSERT INTO inspections (id, user_id, vehicle_id, template_version_id) VALUES ('inspection-1', 'dana', 'vehicle-1', 'version-1')`)
 
 /** Every row of every table, to see that nothing changed. */
 async function everything({ db }: FleetDatabase) {

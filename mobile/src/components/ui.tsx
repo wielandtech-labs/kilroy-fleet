@@ -15,7 +15,7 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { text } from '../text'
-import { colors, touchHeight } from './theme'
+import { themed, useColors, touchHeight } from './theme'
 
 /**
  * Android draws the keyboard over the app. iOS makes room for it with a setting of the page.
@@ -45,6 +45,7 @@ interface ScreenProps {
 /** A page that scrolls when the text is large or the keyboard is open. Pulling it down runs `onRefresh`. */
 export function Screen({ children, onRefresh, danger = false }: ScreenProps) {
   const insets = useSafeAreaInsets()
+  const styles = useStyles()
   const keyboard = useCoveredHeight()
   return (
     <View style={[styles.screen, danger && styles.danger, { paddingBottom: keyboard === 0 ? 0 : keyboard + insets.bottom }]}>
@@ -67,18 +68,30 @@ export function Screen({ children, onRefresh, danger = false }: ScreenProps) {
 /** Android passes the page itself in `props`, and draws it inside the control. */
 function PullToRefresh({ onRefresh, ...props }: { onRefresh: () => Promise<void> }) {
   const [refreshing, setRefreshing] = useState(false)
+  const colors = useColors()
   const refresh = () => {
     setRefreshing(true)
     void onRefresh().finally(() => setRefreshing(false))
   }
-  return <RefreshControl {...props} refreshing={refreshing} onRefresh={refresh} colors={[colors.action]} />
+  return (
+    <RefreshControl
+      {...props}
+      refreshing={refreshing}
+      onRefresh={refresh}
+      colors={[colors.action]}
+      progressBackgroundColor={colors.background}
+      tintColor={colors.action}
+    />
+  )
 }
 
 export function Paragraph({ children, quiet = false }: { children: ReactNode; quiet?: boolean }) {
+  const styles = useStyles()
   return <Text style={[styles.text, quiet && styles.quiet]}>{children}</Text>
 }
 
 export function Heading({ children }: { children: ReactNode }) {
+  const styles = useStyles()
   return (
     <Text accessibilityRole="header" style={styles.heading}>
       {children}
@@ -88,6 +101,7 @@ export function Heading({ children }: { children: ReactNode }) {
 
 /** Something that went wrong. Screen readers announce it as soon as it appears. */
 export function Problem({ children }: { children: ReactNode }) {
+  const styles = useStyles()
   return (
     <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={[styles.box, styles.problem]}>
       {children}
@@ -96,6 +110,7 @@ export function Problem({ children }: { children: ReactNode }) {
 }
 
 export function Notice({ children }: { children: ReactNode }) {
+  const styles = useStyles()
   return <Text style={[styles.box, styles.notice]}>{children}</Text>
 }
 
@@ -108,6 +123,8 @@ interface ButtonProps {
 }
 
 export function Button({ label, onPress, secondary = false, busy = false, disabled = busy }: ButtonProps) {
+  const styles = useStyles()
+  const colors = useColors()
   return (
     <Pressable
       accessibilityRole="button"
@@ -124,6 +141,7 @@ export function Button({ label, onPress, secondary = false, busy = false, disabl
 }
 
 export function Field({ label, hint, ...input }: { label: string; hint?: string } & TextInputProps) {
+  const styles = useStyles()
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
@@ -134,6 +152,8 @@ export function Field({ label, hint, ...input }: { label: string; hint?: string 
 }
 
 export function Loading() {
+  const styles = useStyles()
+  const colors = useColors()
   return (
     <View style={styles.loading}>
       <ActivityIndicator size="large" color={colors.action} accessibilityLabel={text('loading')} />
@@ -141,43 +161,45 @@ export function Loading() {
   )
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  danger: { backgroundColor: colors.problem },
-  content: { paddingTop: 24, gap: 20, width: '100%', maxWidth: 640, alignSelf: 'center' },
-  text: { fontSize: 18, lineHeight: 26, color: colors.text },
-  quiet: { color: colors.quiet },
-  heading: { fontSize: 26, lineHeight: 34, fontWeight: '700', color: colors.text },
-  box: { fontSize: 18, lineHeight: 26, padding: 16, borderRadius: 8, overflow: 'hidden' },
-  problem: { color: colors.problem, backgroundColor: colors.problemBackground },
-  notice: { color: colors.text, backgroundColor: colors.noticeBackground },
-  button: {
-    minHeight: touchHeight,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: colors.action,
-    backgroundColor: colors.action,
-  },
-  secondary: { backgroundColor: colors.background },
-  pressed: { opacity: 0.7 },
-  buttonText: { fontSize: 18, fontWeight: '600', color: colors.onAction, textAlign: 'center', flexShrink: 1 },
-  secondaryText: { color: colors.action },
-  field: { gap: 6 },
-  label: { fontSize: 18, fontWeight: '600', color: colors.text },
-  input: {
-    minHeight: touchHeight,
-    fontSize: 18,
-    color: colors.text,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background },
-})
+const useStyles = themed((colors) =>
+  StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
+    danger: { backgroundColor: colors.danger },
+    content: { paddingTop: 24, gap: 20, width: '100%', maxWidth: 640, alignSelf: 'center' },
+    text: { fontSize: 18, lineHeight: 26, color: colors.text },
+    quiet: { color: colors.quiet },
+    heading: { fontSize: 26, lineHeight: 34, fontWeight: '700', color: colors.text },
+    box: { fontSize: 18, lineHeight: 26, padding: 16, borderRadius: 8, overflow: 'hidden' },
+    problem: { color: colors.problem, backgroundColor: colors.problemBackground },
+    notice: { color: colors.text, backgroundColor: colors.noticeBackground },
+    button: {
+      minHeight: touchHeight,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 12,
+      paddingHorizontal: 20,
+      paddingVertical: 12,
+      borderRadius: 8,
+      borderWidth: 2,
+      borderColor: colors.action,
+      backgroundColor: colors.action,
+    },
+    secondary: { backgroundColor: colors.background },
+    pressed: { opacity: 0.7 },
+    buttonText: { fontSize: 18, fontWeight: '600', color: colors.onAction, textAlign: 'center', flexShrink: 1 },
+    secondaryText: { color: colors.action },
+    field: { gap: 6 },
+    label: { fontSize: 18, fontWeight: '600', color: colors.text },
+    input: {
+      minHeight: touchHeight,
+      fontSize: 18,
+      color: colors.text,
+      paddingHorizontal: 14,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background },
+  }),
+)

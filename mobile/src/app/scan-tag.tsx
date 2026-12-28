@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: Apache-2.0
+import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useState } from 'react'
+import { Button, Paragraph, Problem, Screen } from '../components/ui'
+import { useFleet } from '../fleet/context'
+import { text } from '../text'
+import { useDriver } from '../walkaround/context'
+import { Scanner } from '../walkaround/scanner'
+import { findTag, type TagPlace } from '../walkaround/tags'
+import { saveStartingScan, type TagReading } from '../walkaround/walkaround'
+
+/** Finds a vehicle by any of its tags. */
+export default function ScanTag() {
+  const router = useRouter()
+  const { fleet } = useFleet()
+  const user = useDriver()
+  const { walkaround } = useLocalSearchParams<{ walkaround?: string }>()
+  const [problem, setProblem] = useState<string | null>(null)
+
+  const onRead = async (reading: TagReading) => {
+    try {
+      const tag = (await fleet.read((database) => findTag(database, reading.raw))) as TagPlace
+      if (tag.kind !== 'known') return setProblem(text(`tag.${tag.kind}`))
+      if (tag.unitNumber === null) return setProblem(text('tag.vehicle_gone'))
+      let scan = ''
+      await fleet.write(
+        async (database) => {
+          scan = await saveStartingScan(database, user, tag, reading)
+        },
+        { silent: true },
+      )
+      router.replace({ pathname: '/begin', params: { vehicle: tag.vehicleId, scan, walkaround } })
+    } catch {
+      setProblem(text('something_wrong'))
+    }
+  }
+
+  return (
+    <Screen>
+      {problem === null ? (
+        <>
+          <Paragraph>{text('tag.start')}</Paragraph>
+          <Scanner why={text('tag.need_camera')} onRead={(reading) => void onRead(reading)} />
+        </>
+      ) : (
+        <>
+          <Problem>{problem}</Problem>
+          <Button label={text('tag.again')} onPress={() => setProblem(null)} />
+        </>
+      )}
+    </Screen>
+  )
+}

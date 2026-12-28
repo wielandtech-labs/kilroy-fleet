@@ -28,6 +28,15 @@ jest.mock('expo-file-system', () => ({
   })),
 }))
 
+jest.mock('expo-crypto', () => {
+  const { createHash, randomBytes } = jest.requireActual<typeof import('node:crypto')>('node:crypto')
+  return {
+    CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+    getRandomBytes: (count: number) => new Uint8Array(randomBytes(count)),
+    digestStringAsync: async (_algorithm: string, data: string) => createHash('sha256').update(data).digest('hex'),
+  }
+})
+
 // A real SQLite, which Node has built in. Its files also last for one test.
 const mockFolder = mkdtempSync(join(tmpdir(), 'kilroy-'))
 const mockOpen = new Set<DatabaseSync>()

@@ -28,9 +28,12 @@
     "not_enrollment": "That is not the code that connects a phone. It is on the dashboard's \"Connect phones\" page.",
     "checking": "Checking the server…",
     "again": "Scan again",
-    "need_camera": "To scan the code, allow Kilroy Fleet to use the camera. You can also go back and type the address.",
+    "need_camera": "To scan the code, allow Kilroy Fleet to use the camera. You can also go back and type the address."
+  },
+  "camera": {
     "allow": "Allow the camera",
-    "settings": "Open settings"
+    "settings": "Open settings",
+    "failed": "The camera did not start. Close other apps that use it, then try again."
   },
   "confirm": {
     "title": "Is this your fleet?",
@@ -54,9 +57,11 @@
   "home": {
     "title": "Home",
     "signed_in": "Signed in as {{name}}",
-    "empty": "Inspections are not part of this version of the app yet.",
     "sign_out": "Sign out",
-    "version": "Version {{version}}"
+    "version": "Version {{version}}",
+    "start": "Start an inspection",
+    "unfinished": "Not finished",
+    "continue": "Continue {{type}}: {{units}}"
   },
   "sync": {
     "check": "Checks the connection and updates the fleet data",
@@ -107,6 +112,100 @@
     "only": "Only a signed repair certification clears a safety-critical defect. Only a manager releases a hold.",
     "inspect": "You can still inspect this vehicle and report defects.",
     "continue": "I have read this"
+  },
+  "type": {
+    "pre_trip": "Pre-trip",
+    "post_trip": "Post-trip",
+    "pre_shift": "Pre-shift"
+  },
+  "pick": {
+    "title": "Choose a vehicle",
+    "trailer_title": "Add a trailer",
+    "scan": "Scan a tag on the vehicle",
+    "scan_trailer": "Scan a tag on the trailer"
+  },
+  "tag": {
+    "title": "Scan a tag",
+    "start": "Point the camera at the QR code on any tag of the vehicle.",
+    "need_camera": "To scan a tag, allow Kilroy Fleet to use the camera. You can also go back and search for the unit number.",
+    "need_camera_zone": "To scan the tag, allow Kilroy Fleet to use the camera. You can also continue without a scan.",
+    "again": "Scan again",
+    "not_a_tag": "That is not a Kilroy Fleet tag. Look for the label with a QR code on the vehicle.",
+    "unknown": "This phone does not know that tag. Go back and search for the unit number.",
+    "vehicle_gone": "That tag is on a vehicle that is not on this phone any more. It may be retired.",
+    "wrong": "That tag belongs to {{unit}}, {{zone}}. Nothing was recorded for {{current}}.",
+    "wrong_zone_unknown": "That tag belongs to another zone of {{unit}}. Nothing was recorded for {{current}}.",
+    "wrong_vehicle_gone": "That tag belongs to a vehicle that is not on this phone any more. Nothing was recorded for {{current}}."
+  },
+  "begin": {
+    "title": "Start",
+    "what": "What do you want to inspect?",
+    "start": "Start {{type}}",
+    "not_ready": "There is no checklist for {{type}} on this phone. An admin has to publish one first.",
+    "no_types": "The type of this vehicle is not on this phone yet. Update the fleet data on the first screen.",
+    "add": "Add to this walkaround",
+    "trailer_type": "This vehicle's type has no checklist for {{type}} on this phone, so it cannot be added.",
+    "not_trailer": "{{unit}} has the type {{type}}, which is not towed. Choose a trailer.",
+    "already_there": "This vehicle is already part of the walkaround.",
+    "too_many": "A walkaround can have 3 trailers at most."
+  },
+  "walkaround": {
+    "gone": "This inspection is not on this phone any more.",
+    "done": "Done",
+    "not_done": "Not done",
+    "done_defects_one": "Done, 1 defect",
+    "done_defects_other": "Done, {{count}} defects",
+    "not_done_defects_one": "Not done, 1 defect",
+    "not_done_defects_other": "Not done, {{count}} defects",
+    "add_trailer": "Add a trailer",
+    "remove": "Remove {{unit}}",
+    "remove_title": "Remove {{unit}}?",
+    "remove_text": "Its answers, notes and photos are deleted from this phone.",
+    "delete": "Delete this inspection",
+    "delete_title": "Delete this inspection?",
+    "delete_text": "All answers, notes and photos for {{units}} are deleted from this phone.",
+    "delete_yes": "Delete",
+    "all_done": "Every zone is done. Signing and sending are not part of this version of the app yet. The inspection stays on this phone."
+  },
+  "zone": {
+    "scan": "Point the camera at the QR code on the tag in this zone: {{zone}}.",
+    "cannot_scan": "Can't scan",
+    "why": "Why can't you scan the tag?",
+    "why_hint": "You can go on with the checklist either way. The zone is marked as unverified.",
+    "back_to_scan": "Try to scan again",
+    "unverified": "Not scanned: {{reason}}. The zone is marked as unverified.",
+    "unknown_tag": "This phone does not know the tag that you scanned, so the server will check it later.",
+    "add_scan_photo": "Take a photo of the tag's place",
+    "scan_after_all": "Scan the tag after all",
+    "finished": "Back to the zones"
+  },
+  "reason": {
+    "tag_missing": "The tag is missing",
+    "tag_unreadable": "The tag is damaged or unreadable",
+    "phone_no_nfc": "This phone cannot read NFC tags",
+    "other": "Something else, such as the camera"
+  },
+  "answer": {
+    "ok": "OK",
+    "defect": "Defect",
+    "not_applicable": "Not applicable",
+    "note_for": "What is wrong with {{component}}?",
+    "note_needed": "A defect needs a note.",
+    "photo_needed": "A defect here needs a photo.",
+    "photo_for": "Take a photo of {{component}}",
+    "photo_number": "Photo {{number}} of {{component}}",
+    "scan_photo_number": "Photo {{number}} of the tag's place",
+    "remove_photo": "Remove photo {{number}}",
+    "not_saved": "This could not be saved on the phone. Free some space, then try again."
+  },
+  "photo": {
+    "title": "Take a photo",
+    "defect": "Show the defect: {{component}}.",
+    "scan": "Show where the tag is or should be.",
+    "need_camera": "To take a photo, allow Kilroy Fleet to use the camera.",
+    "take": "Take the photo",
+    "without": "Continue without a photo",
+    "failed": "The photo could not be saved. Try again."
   },
   "leave": {
     "title": "Not everything is sent",

@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: Apache-2.0
+import { useRouter } from 'expo-router'
+import { createContext, use, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import type { FleetDatabase } from '../fleet/database'
+import { useFleet } from '../fleet/context'
+import { useSession } from '../session/context'
+
+/** A screen above the home screen. Its parameters are only IDs, a step, and what was searched for. */
+interface OpenScreen {
+  name: string
+  params?: Record<string, string>
+}
+
+export async function savePlace({ db }: FleetDatabase, user: string, screens: OpenScreen[]): Promise<void> {
+  await db.runAsync(
+    'INSERT INTO places (user_id, screens) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET screens = excluded.screens',
+    user,
+    JSON.stringify(screens),
+  )
+}
+
+export async function loadPlace({ db }: FleetDatabase, user: string): Promise<OpenScreen[]> {
+  const row = await db.getFirstAsync<{ screens: string }>('SELECT screens FROM places WHERE user_id = ?', user)
+  return row === null ? [] : (JSON.parse(row.screens) as OpenScreen[])
+}
+
+/** Whose screens are open again. Until then, the current ones must not replace the saved ones. */
+const PlaceContext = createContext<RefObject<string | null> | null>(null)
+
+/** Remembers the screens that a driver has open, so that they are there after the app was closed. */
+export function PlaceProvider({ children }: { children: ReactNode }) {
+  return <PlaceContext value={useRef<string | null>(null)}>{children}</PlaceContext>
+}
+
+interface NavigationState {
+  routes: { name: string; params?: object }[]
+}
+
+/** Gives a function that saves the open screens. Call it whenever they change. */
+export function useSavePlace(): (state: NavigationState | undefined) => void {
+  const restored = use(PlaceContext)!
+  const { fleet } = useFleet()
+  return (state) => {
+    const user = restored.current
+    if (user === null || state?.routes[0]?.name !== 'home') return
+    const screens = state.routes.slice(1).map(({ name, params }) => ({ name, params: params as OpenScreen['params'] }))
+    // Losing the place is not worth an error message: the answers are saved by themselves.
+    void fleet.write((database) => savePlace(database, user, screens), { silent: true }).catch(() => {})
+  }
+}
+
+/** For the home screen: opens the saved screens again above it. Returns whether that is done. */
+export function useRestorePlace(): boolean {
+  const restored = use(PlaceContext)!
+  const { fleet } = useFleet()
+  const { state } = useSession()
+  const router = useRouter()
+  const user = state.account?.user.id
+  const [done, setDone] = useState(false)
+  useEffect(() => {
+    if (user === undefined) return
+    let wanted = true
+    const open = (screens: OpenScreen[]) => {
+      if (!wanted) return
+      restored.current = user
+      for (const { name, params } of screens) router.push({ pathname: `/${name}`, params } as Parameters<typeof router.push>[0])
+      setDone(true)
+    }
+    void fleet.read((database) => loadPlace(database, user)).then((screens) => open(screens ?? []), () => open([]))
+    return () => {
+      wanted = false
+      restored.current = null
+    }
+  }, [fleet, restored, router, user])
+  return done
+}
