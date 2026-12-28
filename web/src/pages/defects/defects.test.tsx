@@ -166,6 +166,7 @@ test('several defects are assigned at once, and one that changed stays selected'
       return problem(409, 'defect_changed')
     },
   })
+  const vehiclesRead = () => server.fetch.mock.calls.filter(([url]) => url.startsWith('/api/v1/vehicles')).length
   await userEvent.click(await screen.findByRole('button', { name: 'Assign 0 defects' }))
   await screen.findByText('Select at least one defect.')
   await screen.findByText('Choose a person, or nobody.')
@@ -178,6 +179,7 @@ test('several defects are assigned at once, and one that changed stays selected'
   await userEvent.click(button('Assign 2 defects'))
   await screen.findByText('1 defect is assigned to Kim Park.')
   await screen.findByText('1 defect changed in the meantime and was not assigned. The list is up to date now.')
+  await waitFor(() => expect(vehiclesRead()).toBe(2)) // their status can have changed too
   await userEvent.click(button('Assign 1 defect'))
   await screen.findByRole('button', { name: 'Assign 0 defects' })
   expect(bodies(server, '/api/v1/defects/d1/assignee')).toEqual([{ revision: 1, assignee_id: 'kim' }])

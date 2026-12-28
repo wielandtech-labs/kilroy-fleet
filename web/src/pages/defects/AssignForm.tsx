@@ -5,6 +5,7 @@ import { assignDefect, type Defect, type Person } from '../../api/client.gen.ts'
 import { call, errorText } from '../../api/errors.ts'
 import { CheckboxField, SelectField } from '../../components/Form.tsx'
 import { useNotify } from '../../components/Notifications.tsx'
+import { vehiclesKey } from '../../lists.ts'
 import { t } from '../../text/index.ts'
 import { defectsKey, isOutdated } from './defects.ts'
 
@@ -48,6 +49,8 @@ export default function AssignForm({ defects, people, all, onAll, onAssigned }: 
     },
     // These also run if the user has left the screen by then.
     onSuccess: async ({ assigned, outdated, error }, { to: assignee }) => {
+      // What someone else changed can also have changed the status of the vehicle.
+      if (outdated > 0) void client.invalidateQueries({ queryKey: vehiclesKey })
       await client.invalidateQueries({ queryKey: defectsKey })
       onAssigned(assigned)
       if (assigned.length > 0) {
