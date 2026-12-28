@@ -55,6 +55,11 @@ export function hasCode(error: unknown, code: string): boolean {
   return error instanceof ApiError && error.code === code
 }
 
+/** Whether a request may have worked although it failed here, such as when the connection broke. */
+export function mayHaveWorked(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 0 || error.status >= 500)
+}
+
 /** Says in plain words what went wrong. */
 export function errorText(error: unknown): string {
   if (!(error instanceof ApiError)) return t('errors.other')

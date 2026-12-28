@@ -326,3 +326,94 @@ test('a driver who may certify can read and sign defects, and nothing else', asy
   expect(within(screen.getByRole('navigation')).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Defects'])
   expect(server.fetch.mock.calls.some(([url]) => url.startsWith('/api/v1/people'))).toBe(false)
 })
+
+const recorded = () => Response.json(detail({ revision: 2 }, [reported, event(2, { kind: 'work_recorded', text: 'Replaced the bulb', work: { parts: [] } })]))
+
+/** Answers only when told to. */
+function slow() {
+  let answer: (response: Response) => void = () => {}
+  const response = new Promise<Response>((resolve) => { answer = resolve })
+  return { response, answer }
+}
+
+test('notes whose answer got lost cannot be recorded twice', async () => {
+  let current = detail()
+  const server = open('/defects/d1', mechanic, {
+    'GET /api/v1/defects/d1': () => Response.json(current),
+    'POST /api/v1/defects/d1/work': () => { throw new TypeError('no connection') },
+  })
+  await userEvent.type(await screen.findByLabelText('Work done'), 'Replaced the bulb')
+  await userEvent.click(button('Record work'))
+  await screen.findByText(/^The server did not answer/)
+  server.close()
+
+  // The server did save them, which the page shows when it opens again.
+  current = await recorded().json()
+  const again = open('/defects/d1', mechanic, {
+    'GET /api/v1/defects/d1': () => Response.json(current),
+    'POST /api/v1/defects/d1/work': (_, init) => JSON.parse(init!.body as string).revision === 1 ? problem(409, 'defect_changed') : recorded(),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Record work' }))
+  await screen.findByText(/it may already hold what you sent/)
+  expect(bodies(again, '/api/v1/defects/d1/work').map((body) => body.revision)).toEqual([1])
+  await userEvent.click(button('Record work')) // after reading that, it is a decision
+  await waitFor(() => expect(bodies(again, '/api/v1/defects/d1/work').map((body) => body.revision)).toEqual([1, 2]))
+})
+
+test('notes that are being recorded cannot change, and do not come back after leaving the page', async () => {
+  const { response, answer } = slow()
+  open('/defects/d1', mechanic, { 'POST /api/v1/defects/d1/work': () => response })
+  const work = await screen.findByLabelText<HTMLTextAreaElement>('Work done')
+  await userEvent.type(work, 'Replaced the bulb')
+  await userEvent.click(button('Record work'))
+  await userEvent.type(work, ' and more')
+  await userEvent.click(button('Add a part'))
+  await userEvent.click(button('Discard these notes'))
+  expect(work.value).toBe('Replaced the bulb')
+  expect(screen.queryByLabelText('Part 1')).toBeNull()
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  await userEvent.click(screen.getByRole('link', { name: 'All defects' }))
+  await screen.findByRole('link', { name: 'T-2' })
+  expect(localStorage).toHaveLength(1)
+  answer(recorded())
+  await waitFor(() => expect(localStorage).toHaveLength(0))
+})
+
+test('leaving asks first while photos are on their way, and they cannot join other notes', async () => {
+  const { response, answer } = slow()
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 1, height: 1, close: () => {} }))
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ fillRect: () => {}, drawImage: () => {} } as never)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(new Blob(['jpeg'])))
+  const server = open('/defects/d1', mechanic)
+  const answered = server.fetch.getMockImplementation()!
+  server.fetch.mockImplementation(async (url, init) => (init?.method === 'PUT' ? response : answered(url, init)))
+  await userEvent.type(await screen.findByLabelText('Work done'), 'Wrong truck')
+  await userEvent.upload(screen.getByLabelText('Add photos'), new File(['x'], 'x.png', { type: 'image/png' }))
+  await screen.findByText('Sending 1 photo…')
+  await userEvent.click(button('Discard these notes'))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await userEvent.click(screen.getByRole('link', { name: 'All defects' }))
+  await screen.findByRole('dialog', { name: 'Leave without saving?' })
+  await userEvent.click(button('Stay here'))
+  answer(new Response(null, { status: 204 }))
+  await screen.findByRole('img', { name: 'Photo 1' })
+  vi.restoreAllMocks()
+})
+
+test('a slow answer does not bring back the state before a change', async () => {
+  const { response, answer } = slow()
+  let reads = 0
+  open('/defects/d1', mechanic, {
+    'GET /api/v1/defects/d1': () => (++reads === 1 ? Response.json(detail()) : response),
+    'POST /api/v1/defects/d1/status': () => Response.json(detail({ status: 'in_progress', revision: 2 })),
+  })
+  await screen.findByRole('button', { name: 'Start work' })
+  window.dispatchEvent(new Event('visibilitychange')) // the user comes back to the tab
+  await waitFor(() => expect(reads).toBe(2))
+  await userEvent.click(button('Start work'))
+  await screen.findByRole('button', { name: 'Pause to wait for parts' })
+  answer(Response.json(detail()))
+  await new Promise((resolve) => { setTimeout(resolve, 50) })
+  expect(screen.queryByRole('button', { name: 'Start work' })).toBeNull()
+})

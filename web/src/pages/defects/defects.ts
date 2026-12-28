@@ -71,6 +71,8 @@ export function isOutdated(error: unknown): boolean {
 }
 
 export function showDefect(client: ReturnType<typeof useQueryClient>, detail: DefectDetail) {
-  client.setQueryData(defectKey(detail.defect.id), detail)
+  const queryKey = defectKey(detail.defect.id)
+  void client.cancelQueries({ queryKey }) // an answer on its way is out of date
+  client.setQueryData(queryKey, detail)
   void client.invalidateQueries({ queryKey: listKey })
 }

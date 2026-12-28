@@ -20,6 +20,15 @@ export function readDraft<T>(key: string): Partial<T> {
   }
 }
 
+/** Deletes a draft once it is sent. This also works after the form is gone, when useDraft no longer does. */
+export function deleteDraft(key: string) {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    // The browser allows no storage, so there is no draft.
+  }
+}
+
 /** Keeps the draft up to date while the form is used. `keep` returns what to store, or null for nothing. */
 export function useDraft<T extends FieldValues>(form: UseFormReturn<T>, key: string, keep: (values: T) => object | null) {
   const { subscribe } = form

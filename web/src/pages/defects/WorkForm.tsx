@@ -3,11 +3,12 @@ import { useMutation } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useFieldArray, useForm, useWatch } from 'react-hook-form'
 import { recordDefectWork, type Defect, type MeterUnit, type User } from '../../api/client.gen.ts'
-import { errorText } from '../../api/errors.ts'
+import { errorText, mayHaveWorked } from '../../api/errors.ts'
 import Dialog from '../../components/Dialog.tsx'
 import { Form, isFilled, TextAreaField, TextField } from '../../components/Form.tsx'
+import LeaveGuard from '../../components/LeaveGuard.tsx'
 import { useNotify } from '../../components/Notifications.tsx'
-import { draftKey, readDraft, useDraft } from '../../drafts.ts'
+import { deleteDraft, draftKey, readDraft, useDraft } from '../../drafts.ts'
 import { sendPhoto } from '../../photos.ts'
 import { t } from '../../text/index.ts'
 import { Photo } from '../inspections/Photos.tsx'
@@ -19,9 +20,14 @@ interface Values {
   hours: string
   meter: string
   photos: { id: string; sentAt: number }[]
+  /**
+   * The defect's revision when these notes were sent, until the server says no. If the answer got
+   * lost, sending them again with this revision cannot record them twice.
+   */
+  revision: number | null
 }
 
-const empty: Values = { description: '', parts: [], hours: '', meter: '', photos: [] }
+const empty: Values = { description: '', parts: [], hours: '', meter: '', photos: [], revision: null }
 const mostHours = 1000
 const mostMeter = 1e9
 const mostParts = 100
@@ -37,9 +43,9 @@ const optionalNumber = (text: string) => (text.trim() === '' ? undefined : Numbe
 
 /** What to keep while it is not recorded. */
 function unrecorded(values: Values): Values | null {
-  const { description, parts, hours, meter, photos } = values
+  const { description, parts, hours, meter, photos, revision } = values
   const isUsed = description || hours || meter || parts.length > 0 || photos.length > 0
-  return isUsed ? { description, parts, hours, meter, photos } : null
+  return isUsed ? { description, parts, hours, meter, photos, revision } : null
 }
 
 const workKey = (user: User, defect: Defect) => draftKey('work', user.id, defect.id)
@@ -72,7 +78,7 @@ export default function WorkForm({ defect, user, meterUnit }: { defect: Defect; 
   const save = useChange(
     defect.id,
     (work: Values) => recordDefectWork(defect.id, {
-      revision: defect.revision,
+      revision: work.revision!,
       description: work.description,
       parts: work.parts.map(({ name, quantity }) => ({ name, quantity: Number(quantity) })),
       labor_hours: optionalNumber(work.hours),
@@ -80,6 +86,7 @@ export default function WorkForm({ defect, user, meterUnit }: { defect: Defect; 
       photo_ids: work.photos.map(({ id }) => id),
     }),
     () => {
+      deleteDraft(key)
       reset(empty)
       notify({ tone: 'success', text: t('defect.recorded') })
     },
@@ -100,18 +107,38 @@ export default function WorkForm({ defect, user, meterUnit }: { defect: Defect; 
     },
   })
 
+  const record = (work: Values) => {
+    const revision = work.revision ?? defect.revision
+    setValue('revision', revision)
+    save.mutate({ ...work, revision }, { onError: (error) => { if (!mayHaveWorked(error)) setValue('revision', null) } })
+  }
+  // While the notes are on their way, nothing can be added that would be cleared with them.
+  const saving = save.isPending
+  const busy = saving || send.isPending
+  const removePart = (index: number) => {
+    if (saving) return
+    parts.remove(index)
+    addPart.current?.focus()
+  }
+  const removePhoto = (id: string) => {
+    if (busy) return
+    setValue('photos', getValues('photos').filter((photo) => photo.id !== id))
+    addPhotos.current?.focus()
+  }
+
   return (
     <section>
+      <LeaveGuard unsaved={send.isPending} />
       <h2>{t('defect.work')}</h2>
       <div className="card narrow">
         <p className="hint">{t('defect.work_hint')} {t('defect.draft_hint')}</p>
         <Form
-          submit={t('defect.record')} busy={save.isPending || send.isPending} error={save.error}
-          onSubmit={handleSubmit((work) => save.mutate(work))}
-          actions={hasNotes && <button type="button" onClick={() => setDiscarding(true)}>{t('defect.discard')}</button>}
+          submit={t('defect.record')} busy={busy} error={save.error}
+          onSubmit={handleSubmit(record)}
+          actions={hasNotes && <button type="button" aria-disabled={busy} onClick={() => { if (!busy) setDiscarding(true) }}>{t('defect.discard')}</button>}
         >
           <TextAreaField
-            label={t('defect.description')} hint={t('defect.description_hint')} maxLength={2000} error={errors.description?.message}
+            label={t('defect.description')} hint={t('defect.description_hint')} maxLength={2000} readOnly={saving} error={errors.description?.message}
             {...register('description', { validate: isFilled })}
           />
           <fieldset className="parts">
@@ -119,32 +146,32 @@ export default function WorkForm({ defect, user, meterUnit }: { defect: Defect; 
             {parts.fields.map((field, i) => (
               <div className="part" key={field.id}>
                 <TextField
-                  label={t('defect.part', { number: i + 1 })} maxLength={200} autoComplete="off" error={errors.parts?.[i]?.name?.message}
+                  label={t('defect.part', { number: i + 1 })} maxLength={200} autoComplete="off" readOnly={saving} error={errors.parts?.[i]?.name?.message}
                   {...register(`parts.${i}.name`, { validate: isFilled })}
                 />
                 <TextField
-                  label={t('defect.quantity')} inputMode="decimal" autoComplete="off" error={errors.parts?.[i]?.quantity?.message}
+                  label={t('defect.quantity')} inputMode="decimal" readOnly={saving} autoComplete="off" error={errors.parts?.[i]?.quantity?.message}
                   {...register(`parts.${i}.quantity`, { validate: isQuantity })}
                 />
-                <button type="button" onClick={() => { parts.remove(i); addPart.current?.focus() }}>{t('defect.remove_part', { number: i + 1 })}</button>
+                <button type="button" aria-disabled={saving} onClick={() => removePart(i)}>{t('defect.remove_part', { number: i + 1 })}</button>
               </div>
             ))}
             {parts.fields.length < mostParts && (
-              <button type="button" ref={addPart} onClick={() => parts.append({ name: '', quantity: '1' })}>{t('defect.add_part')}</button>
+              <button type="button" ref={addPart} aria-disabled={saving} onClick={() => { if (!saving) parts.append({ name: '', quantity: '1' }) }}>{t('defect.add_part')}</button>
             )}
           </fieldset>
           <TextField
-            label={t('defect.labor')} hint={t('defect.labor_hint')} inputMode="decimal" autoComplete="off" error={errors.hours?.message}
+            label={t('defect.labor')} hint={t('defect.labor_hint')} inputMode="decimal" readOnly={saving} autoComplete="off" error={errors.hours?.message}
             {...register('hours', { validate: numberUpTo(mostHours) })}
           />
           <TextField
-            label={t('defect.meter')} hint={t(`defect.meter_hint.${meterUnit}`)} inputMode="decimal" autoComplete="off" error={errors.meter?.message}
+            label={t('defect.meter')} hint={t(`defect.meter_hint.${meterUnit}`)} inputMode="decimal" readOnly={saving} autoComplete="off" error={errors.meter?.message}
             {...register('meter', { validate: numberUpTo(mostMeter) })}
           />
           <TextField
             label={t('defect.photos')} hint={t('defect.photos_hint')} type="file" accept="image/*" multiple ref={addPhotos}
-            error={send.error ? errorText(send.error) : undefined} aria-disabled={send.isPending}
-            onClick={(event) => { if (send.isPending) event.preventDefault() }}
+            error={send.error ? errorText(send.error) : undefined} aria-disabled={busy}
+            onClick={(event) => { if (busy) event.preventDefault() }}
             onChange={(event) => {
               const files = [...(event.target.files ?? [])]
               event.target.value = '' // so that the same file can be chosen again
@@ -159,12 +186,7 @@ export default function WorkForm({ defect, user, meterUnit }: { defect: Defect; 
               {photos.map(({ id }, i) => (
                 <li key={id}>
                   <Photo id={id} name={t('defect.photo_added', { number: i + 1 })} />
-                  <button
-                    type="button"
-                    onClick={() => { setValue('photos', getValues('photos').filter((photo) => photo.id !== id)); addPhotos.current?.focus() }}
-                  >
-                    {t('defect.remove_photo', { number: i + 1 })}
-                  </button>
+                  <button type="button" aria-disabled={busy} onClick={() => removePhoto(id)}>{t('defect.remove_photo', { number: i + 1 })}</button>
                 </li>
               ))}
             </ul>

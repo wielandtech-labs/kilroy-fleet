@@ -8,7 +8,7 @@ import Dialog from '../../components/Dialog.tsx'
 import { Form, isFilled, RadioGroup, TextAreaField, TextField } from '../../components/Form.tsx'
 import { useNotify } from '../../components/Notifications.tsx'
 import Pending from '../../components/Pending.tsx'
-import { draftKey, readDraft, useDraft } from '../../drafts.ts'
+import { deleteDraft, draftKey, readDraft, useDraft } from '../../drafts.ts'
 import { t } from '../../text/index.ts'
 import { defectKey, isOutdated, showDefect } from './defects.ts'
 import { hasUnrecordedWork } from './WorkForm.tsx'
@@ -44,7 +44,7 @@ export default function CertifyDialog({ defect, name, user, onClose, onSigned }:
   const reasonKey = draftKey('certify', user.id, defect.id)
   const [saved] = useState(() => readDraft<Values>(reasonKey))
   const form = useForm<Values>({ defaultValues: { kind: null, reason: saved.reason ?? '', password: '' } })
-  const { register, handleSubmit, control, setFocus, setValue, formState: { errors } } = form
+  const { register, handleSubmit, control, setFocus, formState: { errors } } = form
   useDraft(form, reasonKey, keepReason)
   const kind = useWatch({ control, name: 'kind' })
   const statement = statements.data?.find((one) => one.kind === kind)
@@ -58,7 +58,7 @@ export default function CertifyDialog({ defect, name, user, onClose, onSigned }:
       }))
     },
     onSuccess: (detail) => {
-      setValue('reason', '') // which also deletes the draft
+      deleteDraft(reasonKey)
       showDefect(client, detail)
       notify({ tone: 'success', text: t('defect.signed') })
       onSigned()
