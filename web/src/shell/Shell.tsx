@@ -78,22 +78,31 @@ function SignedIn({ user, screens }: { user: User; screens: Screen[] }) {
   )
 }
 
+const signingOut = 'signing-out'
+
 function SignOutButton() {
   const client = useQueryClient()
   const navigate = useNavigate()
+  const { state } = useLocation()
   const notify = useNotify()
   const leave = useMutation({
     mutationFn: () => call(signOut()),
-    onSuccess: async () => {
-      await navigate('/') // the next person should not start where this one stopped
-      setUser(client, null)
-    },
+    onSuccess: () => setUser(client, null),
     onError: (error) => {
       if (!hasCode(error, 'unauthenticated')) notify({ tone: 'error', text: errorText(error) })
     },
   })
+  // First go home, because the next person should not start where this one stopped. A screen
+  // with unsaved changes can stop that, and then nobody is signed out.
+  const { mutate } = leave
+  const isLeaving = state === signingOut
+  useEffect(() => {
+    if (!isLeaving) return
+    void navigate('/', { replace: true }) // so that going back or reloading does not sign out again
+    mutate()
+  }, [isLeaving, navigate, mutate])
   return (
-    <button type="button" aria-disabled={leave.isPending} onClick={() => { if (!leave.isPending) leave.mutate() }}>
+    <button type="button" aria-disabled={leave.isPending} onClick={() => { if (!leave.isPending) void navigate('/', { state: signingOut }) }}>
       {t('shell.sign_out')}
     </button>
   )
