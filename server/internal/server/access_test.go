@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"testing"
 
@@ -43,6 +44,13 @@ func TestOperationsHaveAccessRules(t *testing.T) {
 				continue
 			}
 			target := pathID.ReplaceAllString(path, "01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3")
+			query := url.Values{}
+			for _, p := range op.Parameters { // without the required ones, the answer is 400
+				if p.Value.In == "query" && p.Value.Required {
+					query.Set(p.Value.Name, "x")
+				}
+			}
+			target += "?" + query.Encode()
 			wantProblem(t, do(t, h, method, target), http.StatusUnauthorized, "unauthenticated")
 
 			// Someone without any role stands for every role that a rule does not name.

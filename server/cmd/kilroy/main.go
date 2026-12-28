@@ -29,6 +29,8 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/jobs"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/logs"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/migrate"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/photos"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/photos/storage"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/schedules"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/server"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/starters"
@@ -132,10 +134,17 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 }
 
 func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) error {
+	content, err := openPhotos(ctx, cfg.Photos, logger)
+	if err != nil {
+		return err
+	}
 	expected := schedules.Store{Pool: pool, Clock: clock.System{}}
 	client, err := jobs.New(pool, logger,
 		jobs.Every(24*time.Hour, schedules.Worker{Store: expected, Logger: logger}, schedules.Args{}),
 		jobs.Every(time.Minute, schedules.MissedWorker{Store: expected, Logger: logger}, schedules.MissedArgs{}),
+		jobs.Every(24*time.Hour, photos.Worker{
+			Store: photos.Store{Pool: pool, Clock: clock.System{}, Storage: content}, Logger: logger,
+		}, photos.Args{}),
 	)
 	if err != nil {
 		return err
@@ -150,9 +159,36 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *s
 	}
 	srv := &server.Server{
 		Pool: pool, Jobs: client, Logger: logger, Clock: clock.System{}, Version: version,
-		PublicURL: cfg.PublicURL, TagKeys: cfg.TagKeys, TrustedProxies: cfg.TrustedProxies, Dashboard: pages,
+		PublicURL: cfg.PublicURL, TagKeys: cfg.TagKeys, Photos: content, TrustedProxies: cfg.TrustedProxies, Dashboard: pages,
 	}
 	return srv.Run(ctx, listener)
+}
+
+// openPhotos returns the storage that the settings name. A folder that cannot be used is a
+// mistake in the settings. A bucket can be out of reach for a while, so the server starts
+// anyway: phones keep what they could not send.
+func openPhotos(ctx context.Context, cfg config.Photos, logger *slog.Logger) (storage.Storage, error) {
+	switch {
+	case cfg.Folder != "":
+		disk, err := storage.NewDisk(cfg.Folder)
+		if err != nil {
+			return nil, fmt.Errorf("KILROY_PHOTO_DIR cannot be used: %w", err)
+		}
+		return disk, disk.Check(ctx)
+	case cfg.S3 != nil:
+		s3, err := storage.NewS3(*cfg.S3)
+		if err != nil {
+			return nil, fmt.Errorf("set up the photo bucket: %w", err)
+		}
+		checkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		if err := s3.Check(checkCtx); err != nil {
+			logger.ErrorContext(ctx, "photos cannot be saved now", "error", err)
+		}
+		return s3, nil
+	default:
+		return nil, errors.New("set KILROY_PHOTO_DIR to a folder for photos, or KILROY_S3_ENDPOINT and the settings that go with it to a bucket")
+	}
 }
 
 // recompute prints every change before it saves any. It holds no lock while it prints, because

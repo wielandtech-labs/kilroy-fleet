@@ -145,3 +145,44 @@ func TestLoadTagKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadPhotos(t *testing.T) {
+	s3 := func(change ...string) map[string]string {
+		env := map[string]string{
+			"KILROY_DATABASE_URL": databaseURL, "KILROY_S3_ENDPOINT": "https://s3.example.com/", "KILROY_S3_BUCKET": "photos",
+			"KILROY_S3_ACCESS_KEY_ID": "id-1", "KILROY_S3_SECRET_ACCESS_KEY": "hunter3",
+		}
+		for i := 0; i < len(change); i += 2 {
+			env[change[i]] = change[i+1]
+		}
+		return env
+	}
+
+	cfg, err := load(map[string]string{"KILROY_DATABASE_URL": databaseURL})
+	if err != nil || cfg.Photos != (config.Photos{}) {
+		t.Errorf("without settings: %+v, %v", cfg.Photos, err)
+	}
+	cfg, err = load(map[string]string{"KILROY_DATABASE_URL": databaseURL, "KILROY_PHOTO_DIR": "/srv/photos"})
+	if err != nil || cfg.Photos != (config.Photos{Folder: "/srv/photos"}) {
+		t.Errorf("folder: %+v, %v", cfg.Photos, err)
+	}
+	cfg, err = load(s3())
+	if err != nil || cfg.Photos.Folder != "" || cfg.Photos.S3 == nil {
+		t.Fatalf("bucket: %+v, %v", cfg.Photos, err)
+	}
+	if got := *cfg.Photos.S3; got.Endpoint.Host != "s3.example.com" || got.Region != "us-east-1" || got.Bucket != "photos" || got.AccessKey != "id-1" || got.SecretKey != "hunter3" {
+		t.Errorf("bucket: %+v", got)
+	}
+
+	for want, env := range map[string]map[string]string{
+		"both set":                    s3("KILROY_PHOTO_DIR", "/srv/photos"),
+		"KILROY_S3_BUCKET":            s3("KILROY_S3_BUCKET", ""),
+		"KILROY_S3_SECRET_ACCESS_KEY": s3("KILROY_S3_SECRET_ACCESS_KEY", ""),
+		"KILROY_S3_ENDPOINT must be":  s3("KILROY_S3_ENDPOINT", "s3.example.com"),
+		"without the bucket":          s3("KILROY_S3_ENDPOINT", "https://s3.example.com/photos"),
+	} {
+		if _, err := load(env); err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "hunter3") {
+			t.Errorf("error = %v, want one with %q and without the key", err, want)
+		}
+	}
+}

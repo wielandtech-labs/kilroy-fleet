@@ -78,6 +78,8 @@ paths:
     $ref: paths/tags.yaml#/assignments
   /api/v1/tag-labels:
     $ref: paths/tags.yaml#/labels
+  /api/v1/photos/{photo_id}:
+    $ref: paths/photos.yaml#/item
   /api/v1/vehicle-zones:
     $ref: paths/tags.yaml#/zones
   /api/v1/inspections:
