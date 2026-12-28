@@ -137,6 +137,10 @@ def start_proxy(folder: str) -> str:
     return certificate
 
 
+# The Android SDK is often not in PATH.
+os.environ["PATH"] = os.pathsep.join([os.path.join(os.environ.get("ANDROID_HOME", ""), "platform-tools"), os.environ["PATH"]])
+
+
 def adb(*args: str) -> str:
     return subprocess.run(["adb", *args], check=True, capture_output=True, text=True, timeout=120).stdout
 

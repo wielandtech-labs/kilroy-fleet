@@ -299,7 +299,7 @@ func TestSyncOfOlderRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := provider.UpTo(t.Context(), 12); err != nil {
+	if _, err := provider.UpTo(t.Context(), 13); err != nil {
 		t.Fatal(err)
 	}
 	// IDs end in: 1 org, 3 site, 4 type, 5 vehicle, 6 retired vehicle, 7 zone, 8 and 9

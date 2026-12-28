@@ -4,4 +4,4 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-exec ./scripts/with-server.sh npm --prefix web exec --no -- playwright test --trace off "$@"
+exec ./scripts/with-server.sh sh -c 'cd web && exec node_modules/.bin/playwright test --trace off "$@"' sh "$@"

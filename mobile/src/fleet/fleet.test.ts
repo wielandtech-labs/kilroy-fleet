@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { SyncReference } from '../../api/client.gen'
 import { Session } from '../session/session'
-import { changes, FakeServer, json, kilroyUrl, vehicle, wholeFleet } from '../test/server'
+import { changes, FakeServer, json, kilroyUrl, refuse, vehicle, wholeFleet } from '../test/server'
 import { FleetDatabase } from './database'
 import { Fleet } from './fleet'
 
@@ -99,6 +100,41 @@ test('leaving the server forgets its fleet, even if an answer is still on its wa
   await settle()
   expect(fleet.getState()).toMatchObject({ loaded: false, vehicles: 0, syncedAt: null, syncing: false, failed: false })
   expect(await (await FleetDatabase.open(kilroyUrl)).summary()).toEqual({ vehicles: 0, syncedAt: null })
+})
+
+test('an old answer does not count after leaving the server and coming back', async () => {
+  const { server, session, fleet } = await signedIn()
+  const answers: ((page: SyncReference) => void)[] = []
+  server.routes[syncRoute] = async () => json(200, await new Promise((resolve) => answers.push(resolve)))
+  const old = fleet.sync()
+  await settle()
+  await session.forgetServer()
+  await session.find(kilroyUrl)
+  await session.confirmServer()
+  await session.signIn('dana@example.com', 'correct horse')
+  await settle()
+  answers[0](changes('2', { vehicles: [vehicle(3)] }))
+  await old
+  await settle()
+  expect(await (await FleetDatabase.open(kilroyUrl)).cursor()).toBeUndefined()
+  answers[1](wholeFleet)
+  await settle()
+  expect(fleet.getState()).toMatchObject({ vehicles: 2, failed: false })
+})
+
+test('a sync that failed is tried again without the driver', async () => {
+  const { server, fleet, stop } = await signedIn()
+  const answer = server.routes[syncRoute]
+  server.routes[syncRoute] = () => refuse(500, 'internal')
+  const timer = jest.spyOn(globalThis, 'setTimeout')
+  await fleet.sync()
+  expect(fleet.getState().failed).toBe(true)
+  const [again] = timer.mock.calls.find(([, delay]) => delay === 30_000)!
+  server.routes[syncRoute] = answer
+  ;(again as () => void)()
+  await settle()
+  expect(fleet.getState().failed).toBe(false)
+  stop()
 })
 
 test('another driver does not wait for a sync of the one before', async () => {

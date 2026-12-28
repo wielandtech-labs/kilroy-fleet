@@ -1,8 +1,9 @@
 -- SPDX-License-Identifier: AGPL-3.0-or-later
 
--- name: LastSyncRevision :one
--- Zero if nothing has changed yet.
-SELECT coalesce(max(revision), 0)::bigint AS revision FROM sync_changes WHERE org_id = $1;
+-- name: GetSyncPosition :one
+-- The revision is zero if nothing has changed yet.
+SELECT sync_epoch, (SELECT coalesce(max(revision), 0) FROM sync_changes WHERE org_id = orgs.id)::bigint AS revision
+FROM orgs WHERE id = $1;
 
 -- name: ListSyncChanges :many
 SELECT kind, record_id, revision FROM sync_changes

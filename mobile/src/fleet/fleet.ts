@@ -16,6 +16,8 @@ const nothing: FleetState = { loaded: false, vehicles: 0, syncedAt: null, syncin
 /** One page can be a few hundred kilobytes, and yards have slow connections. */
 const pageTimeoutMs = 60_000
 
+const retryMs = 30_000
+
 /** Keeps a copy of the fleet on the phone, and brings it up to date. */
 export class Fleet {
   private state = nothing
@@ -24,6 +26,9 @@ export class Fleet {
   private ready = false
   private database: Promise<FleetDatabase> | null = null
   private running: { user: string; done: Promise<void> } | null = null
+  /** Goes up when the server changes, so that an old download cannot fill the new database. */
+  private generation = 0
+  private retry: ReturnType<typeof setTimeout> | undefined
 
   constructor(private readonly session: Session) {}
 
@@ -42,7 +47,11 @@ export class Fleet {
   /** Follows the session until the returned function is called. */
   start(): () => void {
     this.follow()
-    return this.session.subscribe(() => this.follow())
+    const unsubscribe = this.session.subscribe(() => this.follow())
+    return () => {
+      unsubscribe()
+      clearTimeout(this.retry)
+    }
   }
 
   /** Syncs once the server answers and someone is signed in, such as when the app was opened. */
@@ -58,6 +67,8 @@ export class Fleet {
 
   private changeServer(url: string | null) {
     const left = this.database
+    this.generation++
+    clearTimeout(this.retry)
     this.url = url
     this.ready = false
     this.running = null
@@ -98,10 +109,9 @@ export class Fleet {
   }
 
   private async run(url: string, user: string): Promise<void> {
-    const current = () => {
-      const { server, account } = this.session.getState()
-      return this.url === url && server?.url === url && account?.user.id === user
-    }
+    const generation = this.generation
+    const current = () => this.generation === generation && this.session.getState().account?.user.id === user
+    clearTimeout(this.retry)
     this.set({ syncing: true })
     try {
       const database = await this.open(url)
@@ -111,7 +121,10 @@ export class Fleet {
       const summary = await database.summary()
       if (current()) this.set({ ...summary, loaded: true, syncing: false, failed: false })
     } catch {
-      if (current()) this.set({ syncing: false, failed: true })
+      if (!current()) return
+      this.set({ syncing: false, failed: true })
+      // Without a connection, `follow` syncs as soon as there is one.
+      this.retry = setTimeout(() => this.ready && void this.sync(), retryMs)
     }
   }
 

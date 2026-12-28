@@ -12,18 +12,24 @@ import (
 	"github.com/google/uuid"
 )
 
-const lastSyncRevision = `-- name: LastSyncRevision :one
+const getSyncPosition = `-- name: GetSyncPosition :one
 
-SELECT coalesce(max(revision), 0)::bigint AS revision FROM sync_changes WHERE org_id = $1
+SELECT sync_epoch, (SELECT coalesce(max(revision), 0) FROM sync_changes WHERE org_id = orgs.id)::bigint AS revision
+FROM orgs WHERE id = $1
 `
 
+type GetSyncPositionRow struct {
+	SyncEpoch uuid.UUID
+	Revision  int64
+}
+
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Zero if nothing has changed yet.
-func (q *Queries) LastSyncRevision(ctx context.Context, orgID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, lastSyncRevision, orgID)
-	var revision int64
-	err := row.Scan(&revision)
-	return revision, err
+// The revision is zero if nothing has changed yet.
+func (q *Queries) GetSyncPosition(ctx context.Context, id uuid.UUID) (GetSyncPositionRow, error) {
+	row := q.db.QueryRow(ctx, getSyncPosition, id)
+	var i GetSyncPositionRow
+	err := row.Scan(&i.SyncEpoch, &i.Revision)
+	return i, err
 }
 
 const listSyncChanges = `-- name: ListSyncChanges :many

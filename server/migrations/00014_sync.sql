@@ -15,6 +15,10 @@ CREATE TABLE sync_changes (
   UNIQUE (org_id, revision)
 );
 
+-- Part of every cursor. Phones that have another one get everything again. Change it after the
+-- database was restored from a backup, because revisions that phones have seen come again then.
+ALTER TABLE orgs ADD COLUMN sync_epoch uuid NOT NULL DEFAULT gen_random_uuid();
+
 -- Triggers keep it, so that no way of changing a record can forget to.
 -- +goose StatementBegin
 CREATE FUNCTION note_sync_change(org uuid, changed_kind text, changed_id uuid) RETURNS void

@@ -241,14 +241,29 @@ func TestSyncStartsOver(t *testing.T) {
 	p, other := y.phone(), olga.phone()
 	p.sync()
 	other.sync()
-	org := y.admin.OrgID.String()
-	for _, cursor := range []string{other.cursor, org + ".999999", org + ".-1", org, "nonsense", ".", p.cursor + "x"} {
+	epoch, _, _ := strings.Cut(p.cursor, ".")
+	for _, cursor := range []string{other.cursor, epoch + ".999999", epoch + ".-1", epoch, "nonsense", ".", p.cursor + "x"} {
 		p.records[newID()] = "left over"
 		p.cursor = cursor
 		if page := p.page(); !page.Reset || len(p.records) != 3 {
 			t.Errorf("with the cursor %q: reset is %v and the phone has %d records", cursor, page.Reset, len(p.records))
 		}
 	}
+}
+
+// After a restore, the server hands out revisions again that phones have already seen.
+func TestSyncAfterARestore(t *testing.T) {
+	t.Parallel()
+	s := newUserServer(t)
+	y := newYard(t, s, newFleet(t, s))
+	p := y.phone()
+	p.sync()
+	p.records[newID()] = "added after the backup"
+	if _, err := s.Pool.Exec(t.Context(), "UPDATE orgs SET sync_epoch = gen_random_uuid()"); err != nil {
+		t.Fatal(err)
+	}
+	truck := y.add("T-1", "")
+	p.want("a phone from before the restore", map[uuid.UUID]any{y.site.Id: y.site, y.kind.Id: y.kind, truck.Id: truck})
 }
 
 func TestSyncOfAnotherOrg(t *testing.T) {

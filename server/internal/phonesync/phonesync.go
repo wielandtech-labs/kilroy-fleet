@@ -49,20 +49,19 @@ type Store struct {
 }
 
 // Read returns the next changes of an org after a cursor. It starts from the beginning if
-// the cursor is empty, is from another org, or is ahead of the org. The last of these
-// happens after the database was restored from a backup.
+// the cursor is empty, has another epoch, or is ahead of the org.
 func (s Store) Read(ctx context.Context, orgID uuid.UUID, cursor string) (Page, error) {
 	var page Page
 	// One view of the database for all queries.
 	options := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
 	err := pgx.BeginTxFunc(ctx, s.Pool, options, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		last, err := q.LastSyncRevision(ctx, orgID)
+		now, err := q.GetSyncPosition(ctx, orgID)
 		if err != nil {
 			return err
 		}
-		after, ok := parseCursor(cursor, orgID)
-		if !ok || after > last {
+		after, ok := parseCursor(cursor, now.SyncEpoch)
+		if !ok || after > now.Revision {
 			page.Reset, after = true, 0
 		}
 		changes, err := q.ListSyncChanges(ctx, db.ListSyncChangesParams{OrgID: orgID, After: after, MaxRows: pageSize})
@@ -72,7 +71,7 @@ func (s Store) Read(ctx context.Context, orgID uuid.UUID, cursor string) (Page, 
 		if len(changes) > 0 {
 			after = changes[len(changes)-1].Revision
 		}
-		page.Cursor, page.More = formatCursor(orgID, after), after < last
+		page.Cursor, page.More = formatCursor(now.SyncEpoch, after), after < now.Revision
 		return page.fill(ctx, q, orgID, changes)
 	})
 	return page, err
@@ -159,14 +158,14 @@ func (p *Page) fill(ctx context.Context, q *db.Queries, orgID uuid.UUID, changes
 	return nil
 }
 
-// A cursor names its org, so that one from another org or an earlier installation of the
+// Each org has its own epoch, so a cursor from another org or an earlier installation of the
 // server is never mistaken for one of this org.
-func formatCursor(orgID uuid.UUID, revision int64) string {
-	return orgID.String() + "." + strconv.FormatInt(revision, 10)
+func formatCursor(epoch uuid.UUID, revision int64) string {
+	return epoch.String() + "." + strconv.FormatInt(revision, 10)
 }
 
-func parseCursor(cursor string, orgID uuid.UUID) (revision int64, ok bool) {
-	org, number, _ := strings.Cut(cursor, ".")
+func parseCursor(cursor string, epoch uuid.UUID) (revision int64, ok bool) {
+	name, number, _ := strings.Cut(cursor, ".")
 	revision, err := strconv.ParseInt(number, 10, 64)
-	return revision, err == nil && revision >= 0 && org == orgID.String()
+	return revision, err == nil && revision >= 0 && name == epoch.String()
 }
