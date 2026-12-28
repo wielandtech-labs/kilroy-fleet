@@ -4,33 +4,107 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/access"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/auth"
 )
 
-// publicRoutes are the operations that work before sign-in, which say `security: []` in
-// the API definition. A test compares the two.
-var publicRoutes = map[string]bool{"GET /api/v1/meta": true}
+// sessionCookie holds the dashboard's token. Browsers accept the __Host- prefix only on
+// a secure cookie that no other subdomain can set.
+const sessionCookie = "__Host-kilroy_session"
 
-// requireActor turns away anyone who is not signed in, before their request is read.
-func requireActor(next http.Handler) http.Handler {
+const maxBody = 1 << 20 // bytes
+
+var adminOnly = access.Role(api.RoleAdmin)
+
+// rules says who may use each operation. One without a rule is closed to everyone, and a
+// test fails until it has one.
+var rules = map[string]access.Rule{
+	"GET /api/v1/meta": access.Public,
+
+	"POST /api/v1/session":             access.Public,
+	"GET /api/v1/session":              access.SignedIn,
+	"DELETE /api/v1/session":           access.SignedIn,
+	"POST /api/v1/app-session":         access.Public,
+	"POST /api/v1/app-session/refresh": access.Public,
+
+	"PUT /api/v1/password":                        access.SignedIn,
+	"POST /api/v1/password/reset":                 access.Public,
+	"POST /api/v1/users/{user_id}/password-reset": adminOnly,
+
+	"GET /api/v1/devices":                access.SignedIn,
+	"DELETE /api/v1/devices/{device_id}": access.SignedIn,
+
+	"GET /api/v1/users":             adminOnly,
+	"POST /api/v1/users":            adminOnly,
+	"PATCH /api/v1/users/{user_id}": adminOnly,
+}
+
+type userAgentKey struct{}
+
+// authorize finds out who sent an API request and applies the operation's rule, before
+// the body is read.
+func (s *Server) authorize(next http.Handler) http.Handler {
+	var csrf http.CrossOriginProtection
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := access.ActorFrom(r.Context()); !ok && !publicRoutes[r.Method+" "+chi.RouteContext(r.Context()).RoutePattern()] {
-			writeProblem(w, http.StatusUnauthorized, "unauthenticated", "Sign in first", "")
+		w.Header().Set("Cache-Control", "no-store")
+		// Browsers say which site a request comes from, so this stops other sites from
+		// using the cookie of someone who visits them.
+		if err := csrf.Check(r); err != nil {
+			writeProblem(w, http.StatusForbidden, "cross_origin", "Request from another site", "")
 			return
 		}
-		next.ServeHTTP(w, r)
+		ctx := context.WithValue(r.Context(), userAgentKey{}, r.UserAgent())
+
+		rule := rules[r.Method+" "+chi.RouteContext(ctx).RoutePattern()]
+		if !rule.IsPublic() {
+			actor, ok := access.ActorFrom(ctx) // which tests can set
+			if !ok {
+				var err error
+				if actor, err = s.authenticate(r); err != nil {
+					s.failed(w, r, authProblem(err))
+					return
+				}
+				ctx = access.WithActor(ctx, actor)
+			}
+			if !rule.Allows(actor) {
+				s.failed(w, r, forbidden("Your account does not have access to this."))
+				return
+			}
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
-// admin returns the actor, or an error for the client if they are not an admin.
-func admin(ctx context.Context) (access.Actor, error) {
-	actor, _ := access.ActorFrom(ctx)
-	if !actor.IsAdmin() {
-		return access.Actor{}, &problemError{status: http.StatusForbidden, code: "forbidden", title: "Not allowed", detail: "Only an admin can do this."}
+// authenticate reads the app's access token or the dashboard's cookie.
+func (s *Server) authenticate(r *http.Request) (access.Actor, error) {
+	if header := r.Header.Get("Authorization"); header != "" {
+		scheme, token, _ := strings.Cut(header, " ")
+		if !strings.EqualFold(scheme, "Bearer") {
+			return access.Actor{}, auth.ErrUnauthenticated
+		}
+		return s.auth().Authenticate(r.Context(), api.DeviceKindApp, token)
 	}
-	return actor, nil
+	cookie, err := r.Cookie(sessionCookie)
+	if errors.Is(err, http.ErrNoCookie) {
+		return access.Actor{}, auth.ErrUnauthenticated
+	}
+	return s.auth().Authenticate(r.Context(), api.DeviceKindBrowser, cookie.Value)
+}
+
+// actorFrom returns who sent the request. Only operations that are not public have one.
+func actorFrom(ctx context.Context) access.Actor {
+	actor, _ := access.ActorFrom(ctx)
+	return actor
+}
+
+func forbidden(detail string) error {
+	return &problemError{status: http.StatusForbidden, code: "forbidden", title: "Not allowed", detail: detail}
 }

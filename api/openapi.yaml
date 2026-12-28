@@ -10,17 +10,38 @@ servers:
 paths:
   /api/v1/meta:
     $ref: paths/meta.yaml
+  /api/v1/session:
+    $ref: paths/session.yaml#/browser
+  /api/v1/app-session:
+    $ref: paths/session.yaml#/app
+  /api/v1/app-session/refresh:
+    $ref: paths/session.yaml#/refresh
+  /api/v1/password:
+    $ref: paths/password.yaml#/own
+  /api/v1/password/reset:
+    $ref: paths/password.yaml#/reset
+  /api/v1/devices:
+    $ref: paths/devices.yaml#/collection
+  /api/v1/devices/{device_id}:
+    $ref: paths/devices.yaml#/item
   /api/v1/users:
     $ref: paths/users.yaml#/collection
   /api/v1/users/{user_id}:
     $ref: paths/users.yaml#/item
+  /api/v1/users/{user_id}/password-reset:
+    $ref: paths/password.yaml#/issue
 
 components:
   securitySchemes:
     session:
+      description: The dashboard's cookie, which scripts cannot read.
       type: apiKey
       in: cookie
-      name: kilroy_session
+      name: __Host-kilroy_session
+    bearer:
+      description: The driver app's access token.
+      type: http
+      scheme: bearer
 
   parameters:
     Limit:

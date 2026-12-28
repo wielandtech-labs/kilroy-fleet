@@ -15,6 +15,7 @@ func TestRunRejectsInvalidCommands(t *testing.T) {
 		{"admin", "create", "--org", "Example Freight", "--name", "Dana"},
 		{"admin", "create", "--org", "Example Freight", "--name", "Dana", "--email", "dana@example.com", "extra"},
 		{"admin", "create", "--password", "x"},
+		{"admin", "reset-link"}, {"admin", "reset-link", "--email", "dana@example.com", "--org", "x"},
 	} {
 		if err := run(t.Context(), args, func(string) string { return "" }, io.Discard); !errors.Is(err, errUsage) {
 			t.Errorf("run(%q) = %v, want the usage error", args, err)

@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/auth"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/clock"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/config"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
@@ -34,8 +35,12 @@ const usage = `usage: kilroy COMMAND
 
   serve         run the server
   migrate       update the database, then exit
-  admin create  add the first organization and its first admin, then exit
+  admin create  add the first organization and its first admin, then print a link
+                for choosing the admin's password
                   --org NAME --name NAME --email ADDRESS
+  admin reset-link
+                print a new link for choosing a user's password
+                  --email ADDRESS
 `
 
 var errUsage = errors.New("invalid command")
@@ -55,7 +60,7 @@ func main() {
 	}
 }
 
-// run writes its logs to out.
+// run writes its logs, and any reset link it makes, to out.
 func run(ctx context.Context, args []string, getenv func(string) string, out io.Writer) error {
 	command, admin, err := parse(args)
 	if err != nil {
@@ -82,19 +87,29 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		}
 		logger.InfoContext(ctx, "database is up to date")
 		return nil
-	case "admin create":
+	case "admin create", "admin reset-link":
 		if pending, err := migrate.Pending(ctx, pool); pending || db.IsRoleMissing(err) {
 			return errors.New("the database is not up to date; run `kilroy migrate` first")
 		} else if err != nil {
 			return err
 		}
-		store := users.Store{Pool: pool, Clock: clock.System{}}
-		orgID, user, err := store.CreateFirst(ctx, admin.org, users.New{Name: admin.name, Email: admin.email})
+		if command == "admin create" {
+			store := users.Store{Pool: pool, Clock: clock.System{}}
+			orgID, user, err := store.CreateFirst(ctx, admin.org, users.New{Name: admin.name, Email: admin.email})
+			if err != nil {
+				return err
+			}
+			logger.InfoContext(ctx, "created the organization and its admin", "org_id", orgID, "user_id", user.ID)
+		}
+		store := auth.Store{Pool: pool, Clock: clock.System{}, Logger: logger}
+		link, err := store.IssueResetByEmail(ctx, admin.email, cfg.PublicURL)
 		if err != nil {
 			return err
 		}
-		logger.InfoContext(ctx, "created the organization and its admin", "org_id", orgID, "user_id", user.ID)
-		return nil
+		// Not through the logger, because the link is a secret for the person at the terminal.
+		_, err = fmt.Fprintf(out, "Open this link to choose a password. It works once, until %s:\n%s\n",
+			link.ExpiresAt.Format("2006-01-02 15:04 MST"), link.URL)
+		return err
 	default:
 		return serve(ctx, cfg, pool, logger)
 	}
@@ -109,31 +124,37 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *s
 	if err != nil {
 		return err
 	}
-	srv := &server.Server{Pool: pool, Jobs: client, Logger: logger, Clock: clock.System{}, Version: version}
+	srv := &server.Server{
+		Pool: pool, Jobs: client, Logger: logger, Clock: clock.System{}, Version: version,
+		PublicURL: cfg.PublicURL, TrustedProxies: cfg.TrustedProxies,
+	}
 	return srv.Run(ctx, listener)
 }
 
-// firstAdmin holds the flags of `kilroy admin create`.
-type firstAdmin struct{ org, name, email string }
+// adminFlags holds the flags of the `kilroy admin` commands.
+type adminFlags struct{ org, name, email string }
 
 // parse returns the command's full name. Its errors wrap errUsage.
-func parse(args []string) (command string, admin firstAdmin, err error) {
+func parse(args []string) (command string, admin adminFlags, err error) {
 	if len(args) == 1 && (args[0] == "serve" || args[0] == "migrate") {
 		return args[0], admin, nil
 	}
-	if len(args) < 2 || args[0] != "admin" || args[1] != "create" {
+	if len(args) < 2 || args[0] != "admin" || args[1] != "create" && args[1] != "reset-link" {
 		return "", admin, errUsage
 	}
-	flags := flag.NewFlagSet("admin create", flag.ContinueOnError)
+	command = "admin " + args[1]
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard) // main prints the usage
-	flags.StringVar(&admin.org, "org", "", "")
-	flags.StringVar(&admin.name, "name", "", "")
 	flags.StringVar(&admin.email, "email", "", "")
+	if command == "admin create" {
+		flags.StringVar(&admin.org, "org", "", "")
+		flags.StringVar(&admin.name, "name", "", "")
+	}
 	if err := flags.Parse(args[2:]); err != nil {
 		return "", admin, fmt.Errorf("%w: %w", errUsage, err)
 	}
-	if flags.NArg() > 0 || admin.org == "" || admin.name == "" || admin.email == "" {
-		return "", admin, fmt.Errorf("%w: admin create needs --org, --name and --email", errUsage)
+	if command == "admin create" && (admin.org == "" || admin.name == "") || admin.email == "" || flags.NArg() > 0 {
+		return "", admin, fmt.Errorf("%w: %s needs every option listed below", errUsage, command)
 	}
-	return "admin create", admin, nil
+	return command, admin, nil
 }

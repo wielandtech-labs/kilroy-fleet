@@ -22,9 +22,10 @@ import (
 
 func newTestServer(out io.Writer) *Server {
 	return &Server{
-		Logger:  logs.New(out, slog.LevelDebug),
-		Clock:   clock.NewFake(time.Date(2026, 12, 26, 8, 0, 0, 0, time.UTC)),
-		Version: "1.2.3",
+		Logger:    logs.New(out, slog.LevelDebug),
+		Clock:     clock.NewFake(time.Date(2026, 12, 26, 8, 0, 0, 0, time.UTC)),
+		Version:   "1.2.3",
+		PublicURL: "https://kilroy.example.com",
 	}
 }
 

@@ -88,6 +88,19 @@ func (s Store) List(ctx context.Context, orgID, after uuid.UUID, limit int32) ([
 	return found, nil
 }
 
+// Get returns one user of an org.
+func (s Store) Get(ctx context.Context, orgID, id uuid.UUID) (User, error) {
+	return get(ctx, db.New(s.Pool), orgID, id)
+}
+
+func get(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (User, error) {
+	row, err := q.GetUser(ctx, db.GetUserParams{OrgID: orgID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, ErrNotFound
+	}
+	return User(row), err
+}
+
 // Create adds a user to the actor's org.
 func (s Store) Create(ctx context.Context, actor access.Actor, n New) (User, error) {
 	user, err := newUser(n)
@@ -101,7 +114,7 @@ func (s Store) Create(ctx context.Context, actor access.Actor, n New) (User, err
 
 // CreateFirst adds the server's first org, with n as its admin.
 func (s Store) CreateFirst(ctx context.Context, orgName string, n New) (uuid.UUID, User, error) {
-	orgName, err := cleanName("organization name", orgName)
+	orgName, err := CleanName("organization name", orgName)
 	if err != nil {
 		return uuid.Nil, User{}, err
 	}
@@ -151,14 +164,10 @@ func (s Store) Update(ctx context.Context, actor access.Actor, id uuid.UUID, c C
 		if err := q.LockOrg(ctx, actor.OrgID); err != nil {
 			return err
 		}
-		row, err := q.GetUser(ctx, db.GetUserParams{OrgID: actor.OrgID, ID: id})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		}
+		before, err := get(ctx, q, actor.OrgID, id)
 		if err != nil {
 			return err
 		}
-		before := User(row)
 		if after, err = before.with(c); err != nil {
 			return err
 		}
@@ -176,6 +185,9 @@ func (s Store) Update(ctx context.Context, actor access.Actor, id uuid.UUID, c C
 		action := "user.updated"
 		if before.Active && !after.Active {
 			action = "user.deactivated"
+			if err := endAccess(ctx, q, actor.OrgID, id); err != nil {
+				return err
+			}
 		} else if !before.Active && after.Active {
 			action = "user.reactivated"
 		}
@@ -205,6 +217,15 @@ func (s Store) insert(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, actor aud
 		Target: audit.Target{Kind: "user", ID: u.ID}, At: now,
 		After: u.audited(),
 	})
+}
+
+// endAccess ends a user's sessions and reset link, so that reactivating the user does not
+// bring them back.
+func endAccess(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) error {
+	if err := q.DeleteSessions(ctx, db.DeleteSessionsParams{OrgID: orgID, UserID: id}); err != nil {
+		return err
+	}
+	return q.DeletePasswordReset(ctx, db.DeletePasswordResetParams{OrgID: orgID, UserID: id})
 }
 
 func save(ctx context.Context, q *db.Queries, orgID uuid.UUID, u User) error {
@@ -260,7 +281,7 @@ func newUser(n New) (User, error) {
 func (u User) with(c Changes) (User, error) {
 	var err error
 	if c.Name != nil {
-		if u.Name, err = cleanName("name", *c.Name); err != nil {
+		if u.Name, err = CleanName("name", *c.Name); err != nil {
 			return User{}, err
 		}
 	}
@@ -288,7 +309,8 @@ func (u User) with(c Changes) (User, error) {
 	return u, nil
 }
 
-func cleanName(field, name string) (string, error) {
+// CleanName returns a valid name without the spaces around it. The field is for the error.
+func CleanName(field, name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || utf8.RuneCountInString(name) > maxName || strings.ContainsFunc(name, unicode.IsControl) {
 		return "", InvalidError(fmt.Sprintf("the %s must have 1 to %d characters on one line", field, maxName))

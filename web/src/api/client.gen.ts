@@ -10,80 +10,27 @@ export const AnswerResult = {
   not_applicable: 'not_applicable',
 } as const;
 
-export type CertificationKind = typeof CertificationKind[keyof typeof CertificationKind];
-
-
-export const CertificationKind = {
-  repaired: 'repaired',
-  repair_unnecessary: 'repair_unnecessary',
-} as const;
-
-export type DefectSeverity = typeof DefectSeverity[keyof typeof DefectSeverity];
-
-
-export const DefectSeverity = {
-  safety: 'safety',
-  minor: 'minor',
-} as const;
-
-export type DefectStatus = typeof DefectStatus[keyof typeof DefectStatus];
-
-
-export const DefectStatus = {
-  open: 'open',
-  in_progress: 'in_progress',
-  waiting_parts: 'waiting_parts',
-  resolved: 'resolved',
-  closed: 'closed',
-} as const;
-
-export type ExpectedStatus = typeof ExpectedStatus[keyof typeof ExpectedStatus];
-
-
-export const ExpectedStatus = {
-  due: 'due',
-  done: 'done',
-  late: 'late',
-  missed: 'missed',
-  excused: 'excused',
-} as const;
-
-/**
- * A UUIDv7.
- */
-export type Id = string;
-
-export type InspectionType = typeof InspectionType[keyof typeof InspectionType];
-
-
-export const InspectionType = {
-  pre_trip: 'pre_trip',
-  post_trip: 'post_trip',
-  pre_shift: 'pre_shift',
-} as const;
-
-export interface Meta {
-  /** The oldest driver app version that this server accepts. */
-  minimum_app_version: string;
-  /** Empty until the server has an organization. */
-  organization_name: string;
-  server_version: string;
+export interface AppCredentials {
+  /**
+     * Helps people recognize the phone in a list of devices.
+     * @minLength 1
+     * @maxLength 200
+     */
+  device_name: string;
+  email: string;
+  password: string;
 }
-
-export type MeterUnit = typeof MeterUnit[keyof typeof MeterUnit];
-
-
-export const MeterUnit = {
-  mi: 'mi',
-  km: 'km',
-  h: 'h',
-} as const;
 
 /**
  * Used to sign in, so no two accounts on a server share one. Stored in lower case.
  * @maxLength 254
  */
 export type UserEmail = string;
+
+/**
+ * A UUIDv7.
+ */
+export type Id = string;
 
 /**
  * @minLength 1
@@ -119,11 +66,78 @@ export const Role = {
  */
 export type UserRoles = Role[];
 
-export interface NewUser {
+export interface User {
+  /** False once the user is deactivated. Users are never deleted, because records name them. */
+  active: boolean;
   email: UserEmail;
+  id: Id;
   name: UserName;
-  permissions?: UserPermissions;
+  permissions: UserPermissions;
   roles: UserRoles;
+}
+
+export interface AppSession {
+  /** Send this as `Authorization: Bearer ...`. It works for one hour. */
+  access_token: string;
+  access_token_expires_at: string;
+  /** Trade this for new tokens. It works once, within 90 days. */
+  refresh_token: string;
+  user: User;
+}
+
+export type CertificationKind = typeof CertificationKind[keyof typeof CertificationKind];
+
+
+export const CertificationKind = {
+  repaired: 'repaired',
+  repair_unnecessary: 'repair_unnecessary',
+} as const;
+
+export interface Credentials {
+  email: string;
+  password: string;
+}
+
+export type DefectSeverity = typeof DefectSeverity[keyof typeof DefectSeverity];
+
+
+export const DefectSeverity = {
+  safety: 'safety',
+  minor: 'minor',
+} as const;
+
+export type DefectStatus = typeof DefectStatus[keyof typeof DefectStatus];
+
+
+export const DefectStatus = {
+  open: 'open',
+  in_progress: 'in_progress',
+  waiting_parts: 'waiting_parts',
+  resolved: 'resolved',
+  closed: 'closed',
+} as const;
+
+export type DeviceKind = typeof DeviceKind[keyof typeof DeviceKind];
+
+
+export const DeviceKind = {
+  browser: 'browser',
+  app: 'app',
+} as const;
+
+/**
+ * One sign-in, in a browser or the driver app. Signing in again adds another.
+ */
+export interface Device {
+  /** Whether this request came from the device. */
+  current: boolean;
+  id: Id;
+  kind: DeviceKind;
+  /** When the device last sent a request, to within a minute. */
+  last_seen_at: string;
+  /** The name the app sent, or the browser's `User-Agent` header, which can be empty. */
+  name: string;
+  signed_in_at: string;
 }
 
 /**
@@ -131,6 +145,77 @@ export interface NewUser {
  * @nullable
  */
 export type NextCursor = string | null;
+
+export interface DeviceList {
+  items: Device[];
+  next_cursor: NextCursor | null;
+}
+
+export type ExpectedStatus = typeof ExpectedStatus[keyof typeof ExpectedStatus];
+
+
+export const ExpectedStatus = {
+  due: 'due',
+  done: 'done',
+  late: 'late',
+  missed: 'missed',
+  excused: 'excused',
+} as const;
+
+export type InspectionType = typeof InspectionType[keyof typeof InspectionType];
+
+
+export const InspectionType = {
+  pre_trip: 'pre_trip',
+  post_trip: 'post_trip',
+  pre_shift: 'pre_shift',
+} as const;
+
+export interface Meta {
+  /** The oldest driver app version that this server accepts. */
+  minimum_app_version: string;
+  /** Empty until the server has an organization. */
+  organization_name: string;
+  server_version: string;
+}
+
+export type MeterUnit = typeof MeterUnit[keyof typeof MeterUnit];
+
+
+export const MeterUnit = {
+  mi: 'mi',
+  km: 'km',
+  h: 'h',
+} as const;
+
+/**
+ * @minLength 12
+ * @maxLength 128
+ */
+export type NewPassword = string;
+
+export interface NewUser {
+  email: UserEmail;
+  name: UserName;
+  permissions?: UserPermissions;
+  roles: UserRoles;
+}
+
+export interface PasswordChange {
+  current_password: string;
+  new_password: NewPassword;
+}
+
+export interface PasswordReset {
+  new_password: NewPassword;
+  /** The part of the reset link after `#token=`. */
+  token: string;
+}
+
+export interface PasswordResetLink {
+  expires_at: string;
+  url: string;
+}
 
 /**
  * An error, as RFC 9457 problem details.
@@ -148,6 +233,10 @@ export interface Problem {
   /** A short summary, the same for every error with this `code`. */
   title: string;
   type?: string;
+}
+
+export interface RefreshRequest {
+  refresh_token: string;
 }
 
 export type RuleSet = typeof RuleSet[keyof typeof RuleSet];
@@ -179,6 +268,10 @@ export const ScanVerdict = {
   rejected: 'rejected',
 } as const;
 
+export interface Session {
+  user: User;
+}
+
 export type TagStatus = typeof TagStatus[keyof typeof TagStatus];
 
 
@@ -188,16 +281,6 @@ export const TagStatus = {
   damaged: 'damaged',
   retired: 'retired',
 } as const;
-
-export interface User {
-  /** False once the user is deactivated. Users are never deleted, because records name them. */
-  active: boolean;
-  email: UserEmail;
-  id: Id;
-  name: UserName;
-  permissions: UserPermissions;
-  roles: UserRoles;
-}
 
 export interface UserChanges {
   active?: boolean;
@@ -235,6 +318,19 @@ export type CursorParameter = string;
  * The most items to return.
  */
 export type LimitParameter = number;
+
+export type ListDevicesParams = {
+  /** Whose devices to list. Leave it out for your own. */
+  user_id?: Id;
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
 
 export type ListUsersParams = {
   /**
@@ -279,6 +375,213 @@ const jsonRequestOptions = <Method extends string>(method: Method, body: unknown
   headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
   body: JSON.stringify(body),
 });
+
+export type signInAppResponse200 = {
+  data: AppSession
+  status: 200
+}
+
+export type signInAppResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type signInAppResponseSuccess = (signInAppResponse200) & {
+  headers: Headers;
+};
+export type signInAppResponseError = (signInAppResponseDefault) & {
+  headers: Headers;
+};
+
+export type signInAppResponse = (signInAppResponseSuccess | signInAppResponseError)
+
+export const getSignInAppUrl = () => {
+
+
+
+
+  return `/api/v1/app-session`
+}
+
+/**
+ * Adds a device to the user's account. Fails in the same ways as signing in to the dashboard.
+ * @summary Sign in to the driver app
+ */
+export const signInApp = async (appCredentials: AppCredentials, options?: RequestInit): Promise<signInAppResponse> => {
+
+  const res = await fetch(getSignInAppUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', appCredentials, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: signInAppResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as signInAppResponse
+}
+
+
+
+export type refreshAppSessionResponse200 = {
+  data: AppSession
+  status: 200
+}
+
+export type refreshAppSessionResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type refreshAppSessionResponseSuccess = (refreshAppSessionResponse200) & {
+  headers: Headers;
+};
+export type refreshAppSessionResponseError = (refreshAppSessionResponseDefault) & {
+  headers: Headers;
+};
+
+export type refreshAppSessionResponse = (refreshAppSessionResponseSuccess | refreshAppSessionResponseError)
+
+export const getRefreshAppSessionUrl = () => {
+
+
+
+
+  return `/api/v1/app-session/refresh`
+}
+
+/**
+ * Replaces both tokens; the old ones stop working at once. Sending a refresh token that was already replaced signs the device out, because someone may have copied it. The app must therefore refresh one request at a time, and store the new token before using it. Fails with `unauthenticated` when the user must sign in again.
+ * @summary Get new tokens for the driver app
+ */
+export const refreshAppSession = async (refreshRequest: RefreshRequest, options?: RequestInit): Promise<refreshAppSessionResponse> => {
+
+  const res = await fetch(getRefreshAppSessionUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', refreshRequest, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: refreshAppSessionResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as refreshAppSessionResponse
+}
+
+
+
+export type listDevicesResponse200 = {
+  data: DeviceList
+  status: 200
+}
+
+export type listDevicesResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listDevicesResponseSuccess = (listDevicesResponse200) & {
+  headers: Headers;
+};
+export type listDevicesResponseError = (listDevicesResponseDefault) & {
+  headers: Headers;
+};
+
+export type listDevicesResponse = (listDevicesResponseSuccess | listDevicesResponseError)
+
+export const getListDevicesUrl = (params?: ListDevicesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/devices?${stringifiedParams}` : `/api/v1/devices`
+}
+
+/**
+ * Lists the caller's own devices. Admins can name any user in the organization.
+ * @summary List the devices a user is signed in on
+ */
+export const listDevices = async (params?: ListDevicesParams, options?: RequestInit): Promise<listDevicesResponse> => {
+
+  const res = await fetch(getListDevicesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listDevicesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listDevicesResponse
+}
+
+
+
+export type revokeDeviceResponse204 = {
+  data: void
+  status: 204
+}
+
+export type revokeDeviceResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type revokeDeviceResponseSuccess = (revokeDeviceResponse204) & {
+  headers: Headers;
+};
+export type revokeDeviceResponseError = (revokeDeviceResponseDefault) & {
+  headers: Headers;
+};
+
+export type revokeDeviceResponse = (revokeDeviceResponseSuccess | revokeDeviceResponseError)
+
+export const getRevokeDeviceUrl = (deviceId: Id,) => {
+
+
+
+
+  return `/api/v1/devices/${deviceId}`
+}
+
+/**
+ * Works on the caller's own devices. Admins can revoke any device in the organization.
+ * @summary Sign a device out
+ */
+export const revokeDevice = async (deviceId: Id, options?: RequestInit): Promise<revokeDeviceResponse> => {
+
+  const res = await fetch(getRevokeDeviceUrl(deviceId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: revokeDeviceResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as revokeDeviceResponse
+}
+
+
 
 export type getMetaResponse200 = {
   data: Meta
@@ -327,6 +630,254 @@ export const getMeta = async ( options?: RequestInit): Promise<getMetaResponse> 
 
   const data: getMetaResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as getMetaResponse
+}
+
+
+
+export type changePasswordResponse204 = {
+  data: void
+  status: 204
+}
+
+export type changePasswordResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type changePasswordResponseSuccess = (changePasswordResponse204) & {
+  headers: Headers;
+};
+export type changePasswordResponseError = (changePasswordResponseDefault) & {
+  headers: Headers;
+};
+
+export type changePasswordResponse = (changePasswordResponseSuccess | changePasswordResponseError)
+
+export const getChangePasswordUrl = () => {
+
+
+
+
+  return `/api/v1/password`
+}
+
+/**
+ * Signs the user out everywhere else. Fails with `invalid_credentials` if the current password is wrong, and with `too_many_attempts` after repeated failures.
+ * @summary Change your own password
+ */
+export const changePassword = async (passwordChange: PasswordChange, options?: RequestInit): Promise<changePasswordResponse> => {
+
+  const res = await fetch(getChangePasswordUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', passwordChange, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: changePasswordResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as changePasswordResponse
+}
+
+
+
+export type resetPasswordResponse204 = {
+  data: void
+  status: 204
+}
+
+export type resetPasswordResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type resetPasswordResponseSuccess = (resetPasswordResponse204) & {
+  headers: Headers;
+};
+export type resetPasswordResponseError = (resetPasswordResponseDefault) & {
+  headers: Headers;
+};
+
+export type resetPasswordResponse = (resetPasswordResponseSuccess | resetPasswordResponseError)
+
+export const getResetPasswordUrl = () => {
+
+
+
+
+  return `/api/v1/password/reset`
+}
+
+/**
+ * Public, because the token in the link is the proof. Signs the user out everywhere. Fails with `invalid_reset_link` if the link was used, replaced by a newer one, or has expired.
+ * @summary Choose a password with a reset link
+ */
+export const resetPassword = async (passwordReset: PasswordReset, options?: RequestInit): Promise<resetPasswordResponse> => {
+
+  const res = await fetch(getResetPasswordUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', passwordReset, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: resetPasswordResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as resetPasswordResponse
+}
+
+
+
+export type signOutResponse204 = {
+  data: void
+  status: 204
+}
+
+export type signOutResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type signOutResponseSuccess = (signOutResponse204) & {
+  headers: Headers;
+};
+export type signOutResponseError = (signOutResponseDefault) & {
+  headers: Headers;
+};
+
+export type signOutResponse = (signOutResponseSuccess | signOutResponseError)
+
+export const getSignOutUrl = () => {
+
+
+
+
+  return `/api/v1/session`
+}
+
+/**
+ * Ends the current session, in the dashboard or the driver app.
+ * @summary Sign out
+ */
+export const signOut = async ( options?: RequestInit): Promise<signOutResponse> => {
+
+  const res = await fetch(getSignOutUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: signOutResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as signOutResponse
+}
+
+
+
+export type getSessionResponse200 = {
+  data: Session
+  status: 200
+}
+
+export type getSessionResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getSessionResponseSuccess = (getSessionResponse200) & {
+  headers: Headers;
+};
+export type getSessionResponseError = (getSessionResponseDefault) & {
+  headers: Headers;
+};
+
+export type getSessionResponse = (getSessionResponseSuccess | getSessionResponseError)
+
+export const getGetSessionUrl = () => {
+
+
+
+
+  return `/api/v1/session`
+}
+
+/**
+ * @summary Get the signed-in user
+ */
+export const getSession = async ( options?: RequestInit): Promise<getSessionResponse> => {
+
+  const res = await fetch(getGetSessionUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getSessionResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getSessionResponse
+}
+
+
+
+export type signInResponse200 = {
+  data: Session
+  status: 200
+}
+
+export type signInResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type signInResponseSuccess = (signInResponse200) & {
+  headers: Headers;
+};
+export type signInResponseError = (signInResponseDefault) & {
+  headers: Headers;
+};
+
+export type signInResponse = (signInResponseSuccess | signInResponseError)
+
+export const getSignInUrl = () => {
+
+
+
+
+  return `/api/v1/session`
+}
+
+/**
+ * Sets the session cookie. Fails with `invalid_credentials`, whether the account or the password is wrong, and with `too_many_attempts` after repeated failures; the `Retry-After` header then gives the seconds to wait. The session ends after 24 hours without use, or 30 days after signing in.
+ * @summary Sign in to the dashboard
+ */
+export const signIn = async (credentials: Credentials, options?: RequestInit): Promise<signInResponse> => {
+
+  const res = await fetch(getSignInUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', credentials, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: signInResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as signInResponse
 }
 
 
@@ -466,7 +1017,7 @@ export const getUpdateUserUrl = (userId: Id,) => {
 }
 
 /**
- * Admins only. Changes only the fields that are sent. Fails with `last_admin` if the organization would have no active admin left, and with `email_taken` if another account uses the address.
+ * Admins only. Changes only the fields that are sent. Deactivating a user ends all their sessions. Fails with `last_admin` if the organization would have no active admin left, and with `email_taken` if another account uses the address.
  * @summary Edit, deactivate or reactivate a user
  */
 export const updateUser = async (userId: Id,
@@ -484,4 +1035,55 @@ export const updateUser = async (userId: Id,
 
   const data: updateUserResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as updateUserResponse
+}
+
+
+
+export type createPasswordResetResponse201 = {
+  data: PasswordResetLink
+  status: 201
+}
+
+export type createPasswordResetResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 201>
+}
+
+export type createPasswordResetResponseSuccess = (createPasswordResetResponse201) & {
+  headers: Headers;
+};
+export type createPasswordResetResponseError = (createPasswordResetResponseDefault) & {
+  headers: Headers;
+};
+
+export type createPasswordResetResponse = (createPasswordResetResponseSuccess | createPasswordResetResponseError)
+
+export const getCreatePasswordResetUrl = (userId: Id,) => {
+
+
+
+
+  return `/api/v1/users/${userId}/password-reset`
+}
+
+/**
+ * Admins only. The link works once, for 24 hours, and replaces any earlier link for the user. The current password keeps working until then. The admin passes the link on, because the server does not send it. Fails with `user_inactive` if the user is deactivated.
+ * @summary Make a password reset link for a user
+ */
+export const createPasswordReset = async (userId: Id, options?: RequestInit): Promise<createPasswordResetResponse> => {
+
+  const res = await fetch(getCreatePasswordResetUrl(userId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createPasswordResetResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createPasswordResetResponse
 }

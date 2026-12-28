@@ -6,6 +6,7 @@ collection:
     description: Admins only. Includes deactivated users. The oldest accounts come first.
     security:
       - session: []
+      - bearer: []
     parameters:
       - $ref: ../openapi.yaml#/components/parameters/Limit
       - $ref: ../openapi.yaml#/components/parameters/Cursor
@@ -25,6 +26,7 @@ collection:
       Admins only. Fails with `email_taken` if another account uses the address.
     security:
       - session: []
+      - bearer: []
     requestBody:
       required: true
       content:
@@ -52,11 +54,13 @@ item:
     operationId: updateUser
     summary: Edit, deactivate or reactivate a user
     description: >-
-      Admins only. Changes only the fields that are sent. Fails with `last_admin` if
+      Admins only. Changes only the fields that are sent. Deactivating a user ends
+      all their sessions. Fails with `last_admin` if
       the organization would have no active admin left, and with `email_taken` if
       another account uses the address.
     security:
       - session: []
+      - bearer: []
     requestBody:
       required: true
       content:

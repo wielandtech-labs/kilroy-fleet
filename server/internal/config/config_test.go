@@ -4,8 +4,10 @@ package config_test
 
 import (
 	"log/slog"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,6 +20,9 @@ import (
 const databaseURL = "postgres://kilroy:hunter2@db.example:5432/kilroy"
 
 func load(env map[string]string) (config.Config, error) {
+	if _, ok := env["KILROY_PUBLIC_URL"]; !ok {
+		env["KILROY_PUBLIC_URL"] = "https://kilroy.example.com"
+	}
 	return config.Load(func(name string) string { return env[name] })
 }
 
@@ -37,9 +42,13 @@ func TestLoadDefaults(t *testing.T) {
 func TestLoadOverrides(t *testing.T) {
 	cfg, err := load(map[string]string{
 		"KILROY_DATABASE_URL": databaseURL, "KILROY_LISTEN_ADDR": ":9000", "KILROY_LOG_LEVEL": "debug",
+		"KILROY_TRUSTED_PROXIES": "127.0.0.1/32, fd00::/8",
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if want := []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32"), netip.MustParsePrefix("fd00::/8")}; !slices.Equal(cfg.TrustedProxies, want) {
+		t.Errorf("trusted proxies = %v, want %v", cfg.TrustedProxies, want)
 	}
 	if cfg.ListenAddr != ":9000" || cfg.LogLevel != slog.LevelDebug {
 		t.Errorf("settings = %q, %v", cfg.ListenAddr, cfg.LogLevel)
@@ -48,14 +57,16 @@ func TestLoadOverrides(t *testing.T) {
 
 func TestLoadNamesEveryInvalidVariable(t *testing.T) {
 	_, err := load(map[string]string{
-		"KILROY_DATABASE_URL": "postgres://kilroy:hunter2@db.example:port/kilroy",
-		"KILROY_LISTEN_ADDR":  "8080",
-		"KILROY_LOG_LEVEL":    "loud",
+		"KILROY_DATABASE_URL":    "postgres://kilroy:hunter2@db.example:port/kilroy",
+		"KILROY_LISTEN_ADDR":     "8080",
+		"KILROY_LOG_LEVEL":       "loud",
+		"KILROY_PUBLIC_URL":      "kilroy.example.com",
+		"KILROY_TRUSTED_PROXIES": "10.0.0.1",
 	})
 	if err == nil {
 		t.Fatal("no error")
 	}
-	for _, name := range []string{"KILROY_DATABASE_URL", "KILROY_LISTEN_ADDR", "KILROY_LOG_LEVEL"} {
+	for _, name := range []string{"KILROY_DATABASE_URL", "KILROY_LISTEN_ADDR", "KILROY_LOG_LEVEL", "KILROY_PUBLIC_URL", "KILROY_TRUSTED_PROXIES"} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("error does not name %s: %v", name, err)
 		}
@@ -65,9 +76,30 @@ func TestLoadNamesEveryInvalidVariable(t *testing.T) {
 	}
 }
 
-func TestLoadNeedsDatabase(t *testing.T) {
-	if _, err := load(nil); err == nil || !strings.Contains(err.Error(), "KILROY_DATABASE_URL is not set") {
+func TestLoadNeedsDatabaseAndPublicURL(t *testing.T) {
+	if _, err := load(map[string]string{"KILROY_PUBLIC_URL": ""}); err == nil || !strings.Contains(err.Error(), "KILROY_DATABASE_URL is not set") || !strings.Contains(err.Error(), "KILROY_PUBLIC_URL is not set") {
 		t.Errorf("error = %v", err)
+	}
+}
+
+func TestPublicURL(t *testing.T) {
+	for address, want := range map[string]string{
+		"https://kilroy.example.com":       "https://kilroy.example.com",
+		"https://kilroy.example.com:8443/": "https://kilroy.example.com:8443",
+		"http://localhost:5173":            "http://localhost:5173",
+		"http://127.0.0.1:8080":            "http://127.0.0.1:8080",
+		// Refused.
+		"http://kilroy.example.com":          "",
+		"https://kilroy.example.com/fleet":   "",
+		"https://kilroy.example.com?a=b":     "",
+		"https://dana:pw@kilroy.example.com": "",
+		"https://":                           "",
+		"ftp://kilroy.example.com":           "",
+	} {
+		cfg, err := load(map[string]string{"KILROY_DATABASE_URL": databaseURL, "KILROY_PUBLIC_URL": address})
+		if cfg.PublicURL != want || (err == nil) != (want != "") {
+			t.Errorf("%s: got %q and error %v, want %q", address, cfg.PublicURL, err, want)
+		}
 	}
 }
 
@@ -85,7 +117,7 @@ func TestLoadTagKeys(t *testing.T) {
 		"variable": {"KILROY_TAG_KEYS": "7:" + key},
 		"file":     {"KILROY_TAG_KEYS_FILE": write("7:" + key + "\n")},
 	} {
-		env["KILROY_DATABASE_URL"] = databaseURL
+		env["KILROY_DATABASE_URL"], env["KILROY_PUBLIC_URL"] = databaseURL, "https://kilroy.example.com"
 		cfg, err := load(env)
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
@@ -104,7 +136,7 @@ func TestLoadTagKeys(t *testing.T) {
 		"empty file":          {"KILROY_TAG_KEYS_FILE": write("")},
 		"key as file name":    {"KILROY_TAG_KEYS_FILE": "7:" + key},
 	} {
-		env["KILROY_DATABASE_URL"] = databaseURL
+		env["KILROY_DATABASE_URL"], env["KILROY_PUBLIC_URL"] = databaseURL, "https://kilroy.example.com"
 		_, err := load(env)
 		if err == nil || !strings.Contains(err.Error(), "KILROY_TAG_KEYS") {
 			t.Errorf("%s: error = %v", name, err)

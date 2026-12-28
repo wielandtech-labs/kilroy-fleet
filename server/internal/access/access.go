@@ -15,7 +15,9 @@ import (
 // Actor is the signed-in user behind a request.
 type Actor struct {
 	OrgID, UserID uuid.UUID
+	SessionID     uuid.UUID // the browser or phone they use
 	Roles         []api.Role
+	Permissions   []api.Permission
 }
 
 // IsAdmin reports whether the actor holds the admin role.
@@ -33,3 +35,36 @@ func ActorFrom(ctx context.Context) (Actor, bool) {
 	a, ok := ctx.Value(contextKey{}).(Actor)
 	return a, ok
 }
+
+// Rule says who may use an operation. The zero value lets nobody in.
+type Rule struct {
+	public bool
+	allows func(Actor) bool
+}
+
+var (
+	// Public lets everyone in, signed in or not.
+	Public = Rule{public: true}
+	// SignedIn lets every user in. The operation itself checks whose records it may touch.
+	SignedIn = Rule{allows: func(Actor) bool { return true }}
+)
+
+// Role lets in users who hold one of the roles. Admins can do everything that other roles
+// can, so they need no mention.
+func Role(roles ...api.Role) Rule {
+	return Rule{allows: func(a Actor) bool {
+		return a.IsAdmin() || slices.ContainsFunc(roles, func(r api.Role) bool { return slices.Contains(a.Roles, r) })
+	}}
+}
+
+// Permission lets in users who were given the permission. No role includes one, not even
+// admin.
+func Permission(p api.Permission) Rule {
+	return Rule{allows: func(a Actor) bool { return slices.Contains(a.Permissions, p) }}
+}
+
+// IsPublic reports whether the operation works without signing in.
+func (r Rule) IsPublic() bool { return r.public }
+
+// Allows reports whether the actor may use the operation.
+func (r Rule) Allows(a Actor) bool { return r.public || r.allows != nil && r.allows(a) }

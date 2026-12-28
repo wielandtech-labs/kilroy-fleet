@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+Device:
+  description: One sign-in, in a browser or the driver app. Signing in again adds another.
+  type: object
+  required: [id, kind, name, signed_in_at, last_seen_at, current]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    kind:
+      $ref: "#/DeviceKind"
+    name:
+      type: string
+      description: The name the app sent, or the browser's `User-Agent` header, which can be empty.
+      example: Dana's Pixel 9
+    signed_in_at:
+      type: string
+      format: date-time
+    last_seen_at:
+      type: string
+      format: date-time
+      description: When the device last sent a request, to within a minute.
+    current:
+      type: boolean
+      description: Whether this request came from the device.
+
+DeviceKind:
+  type: string
+  enum: [browser, app]
+
+DeviceList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/Device"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
