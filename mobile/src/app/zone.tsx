@@ -3,12 +3,14 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
 import type { NoScanReason, TemplateZone } from '../../api/client.gen'
 import { Checklist, Photos } from '../components/Checklist'
-import { Button, Heading, Loading, Notice, Paragraph, Problem, Screen } from '../components/ui'
+import { signal } from '../components/signal'
+import { Button, Heading, Loading, Notice, Paragraph, Problem, Screen, Success } from '../components/ui'
 import { useIsOpen } from '../components/useIsOpen'
 import { useTask } from '../components/useTask'
 import { useFleet } from '../fleet/context'
 import { text } from '../text'
 import { useInspection } from '../walkaround/context'
+import { useNfcSetting } from '../walkaround/nfc'
 import { Scanner } from '../walkaround/scanner'
 import { findTag, type TagPlace } from '../walkaround/tags'
 import { isOpen, saveFailedScan, saveScan, type Inspection, type TagReading } from '../walkaround/walkaround'
@@ -59,25 +61,32 @@ function Scan({ inspection, zone, goTo }: StepProps) {
   const { fleet } = useFleet()
   const [problem, setProblem] = useState<string | null>(null)
 
+  const refuse = (message: string) => {
+    signal('bad')
+    setProblem(message)
+  }
   const onRead = async (reading: TagReading) => {
     try {
       const tag = (await fleet.read((database) => findTag(database, reading.raw))) as TagPlace
       const here = tag.kind === 'known' && tag.vehicleId === inspection.vehicle.id && tag.zoneId === zone.id
-      if (!here && tag.kind !== 'unknown') return setProblem(describeOther(tag, zone.name))
+      if (!here && tag.kind !== 'unknown') return refuse(describeOther(tag, zone.name))
       await fleet.write((database) => saveScan(database, inspection.id, zone.id, reading, here))
+      signal('good')
       goTo(undefined)
     } catch {
-      setProblem(text('answer.not_saved'))
+      refuse(text('answer.not_saved'))
     }
   }
 
   return (
     <>
       {problem === null ? (
-        <>
-          <Paragraph>{text('zone.scan', { zone: zone.name })}</Paragraph>
-          <Scanner why={text('tag.need_camera_zone')} onRead={(reading) => void onRead(reading)} />
-        </>
+        <Scanner
+          hold={text('zone.hold', { zone: zone.name })}
+          aim={text('zone.scan', { zone: zone.name })}
+          why={text('tag.need_camera_zone')}
+          onRead={(reading) => void onRead(reading)}
+        />
       ) : (
         <>
           <Problem>{problem}</Problem>
@@ -89,14 +98,14 @@ function Scan({ inspection, zone, goTo }: StepProps) {
   )
 }
 
-/** `phone_no_nfc` is missing, because every phone can read the QR code of a tag. */
-const reasons: NoScanReason[] = ['tag_missing', 'tag_unreadable', 'other']
+const reasons: NoScanReason[] = ['tag_missing', 'tag_unreadable', 'phone_no_nfc', 'other']
 
 function Reasons({ inspection, zone, goTo }: StepProps) {
   const router = useRouter()
   const isCurrent = useIsOpen()
   const { fleet } = useFleet()
   const { busy, problem, run } = useTask(() => text('answer.not_saved'))
+  const hasNoNfc = useNfcSetting() === 'none'
   // The reason opens the checklist at once, so that nothing that happens to the photo can block it.
   const choose = (reason: NoScanReason) =>
     run(async () => {
@@ -112,7 +121,7 @@ function Reasons({ inspection, zone, goTo }: StepProps) {
       <Paragraph>{text('zone.why')}</Paragraph>
       <Paragraph quiet>{text('zone.why_hint')}</Paragraph>
       {problem !== null && <Problem>{problem}</Problem>}
-      {reasons.map((reason) => (
+      {reasons.filter((reason) => reason !== 'phone_no_nfc' || hasNoNfc).map((reason) => (
         <Button key={reason} label={text(`reason.${reason}`)} disabled={busy} onPress={() => void choose(reason)} />
       ))}
       <Button label={text('zone.back_to_scan')} onPress={() => goTo('scan')} secondary />
@@ -127,6 +136,7 @@ function Open({ inspection, zone, goTo }: StepProps) {
   const failed = read.length === 0 ? scans.at(-1) : undefined
   return (
     <>
+      {read.some(({ tagKnown }) => tagKnown) && <Success>{text('zone.scanned', { zone: zone.name })}</Success>}
       {read.length > 0 && !read.some(({ tagKnown }) => tagKnown) && <Notice>{text('zone.unknown_tag')}</Notice>}
       {failed !== undefined && (
         <>

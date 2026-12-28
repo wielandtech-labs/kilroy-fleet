@@ -114,6 +114,16 @@ export function Notice({ children }: { children: ReactNode }) {
   return <Text style={[styles.box, styles.notice]}>{children}</Text>
 }
 
+/** Something that worked, large enough to see at arm's length. */
+export function Success({ children }: { children: ReactNode }) {
+  const styles = useStyles()
+  return (
+    <Text accessibilityLiveRegion="polite" style={[styles.box, styles.success]}>
+      {children}
+    </Text>
+  )
+}
+
 interface ButtonProps {
   label: string
   onPress: () => void
@@ -172,6 +182,7 @@ const useStyles = themed((colors) =>
     box: { fontSize: 18, lineHeight: 26, padding: 16, borderRadius: 8, overflow: 'hidden' },
     problem: { color: colors.problem, backgroundColor: colors.problemBackground },
     notice: { color: colors.text, backgroundColor: colors.noticeBackground },
+    success: { fontSize: 24, lineHeight: 32, fontWeight: '700', color: colors.success, backgroundColor: colors.successBackground },
     button: {
       minHeight: touchHeight,
       flexDirection: 'row',

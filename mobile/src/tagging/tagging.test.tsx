@@ -4,6 +4,7 @@ import { router } from 'expo-router'
 import { renderRouter } from 'expo-router/testing-library'
 import { AppState } from 'react-native'
 import type { Tag, TagPlace, TagReplacement, VehicleZone } from '../../api/client.gen'
+import { address, nfc } from '../test/nfc'
 import { FakeServer, json, refuse, tagText, walkaroundFleet } from '../test/server'
 import { text } from '../text'
 
@@ -171,7 +172,7 @@ test('tags a vehicle with five zones without leaving the flow', async () => {
   await press('Cab: no tag')
   for (const [at, letter] of [...'abcde'].entries()) {
     await scan(letter)
-    expect(await screen.findByText(`You scanned tag ${code(letter)}.`)).toBeTruthy()
+    expect(await screen.findByText(`✓ You scanned tag ${code(letter)}.`)).toBeTruthy()
     expect(server.changes).toBe(at)
     await press(`Assign to T-1, ${names[at]}`)
     expect(await screen.findByText(`${at + 1} of 5 zones have a tag.`)).toBeTruthy()
@@ -182,6 +183,25 @@ test('tags a vehicle with five zones without leaving the flow', async () => {
   await press('Show all zones of T-1')
   expect(await button(`Rear: tag ${code('d')}`)).toBeTruthy()
 }, 20_000) // five times as many steps as the others
+
+test('takes a tag by NFC, with its whole text', async () => {
+  nfc.setting = 'on'
+  const raw = `${tagText('a')}?u=04C767F2066180&n=000012&c=94EED9EE65337086`
+  const looked: string[] = []
+  const lookUp = server.routes['POST /api/v1/tags/lookup']
+  server.routes['POST /api/v1/tags/lookup'] = (body, ...rest) => {
+    looked.push(body.address)
+    return lookUp(body, ...rest)
+  }
+  await openZone(/^Front/)
+  expect(await screen.findByText(text('tagging.hold', { unit: 'T-1', zone: 'Front' }))).toBeTruthy()
+  await waitFor(() => expect(nfc.isScanning).toBe(true))
+  await act(async () => nfc.tap(address(raw)))
+  await press('Assign to T-1, Front')
+  expect(await screen.findByText(text('tagging.saved', { code: code('a'), unit: 'T-1', zone: 'Front' }))).toBeTruthy()
+  expect(server.zone('vehicle-1', 'front').tag).toBe('a')
+  expect(new Set(looked)).toEqual(new Set([raw]))
+})
 
 test('after a zone comes the next one without a tag, also from the start', async () => {
   server.addZones('vehicle-1', 'Roof', 'Side')

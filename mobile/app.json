@@ -13,6 +13,7 @@
     "android": {
       "package": "com.wielandtech.kilroy",
       "allowBackup": false,
+      "permissions": ["android.permission.VIBRATE"],
       "blockedPermissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
@@ -21,7 +22,6 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.RECORD_AUDIO",
         "android.permission.SYSTEM_ALERT_WINDOW",
-        "android.permission.VIBRATE",
         "android.permission.WRITE_EXTERNAL_STORAGE"
       ]
     },
@@ -34,6 +34,22 @@
           "cameraPermission": "Kilroy Fleet uses the camera to scan QR codes and to take photos for inspections.",
           "microphonePermission": false,
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "react-native-nfc-manager",
+        {
+          "nfcPermission": "Kilroy Fleet reads the tags on vehicles, to record which zones you inspect.",
+          "includeNdefEntitlement": false,
+          "selectIdentifiers": ["D2760000850101"]
         }
       ]
     ]

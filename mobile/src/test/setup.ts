@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
+import { FakeNfc, nfc } from './nfc'
 
 // The phone's own code does not run in Jest. Values in the secure store last for one test,
 // so rendering the app again within a test acts like a restart.
@@ -70,6 +71,13 @@ jest.mock('expo-sqlite', () => ({
   }),
 }))
 
+jest.mock('expo-audio', () => ({
+  setAudioModeAsync: jest.fn(async () => {}),
+  createAudioPlayer: jest.fn(() => ({ seekTo: jest.fn(async () => {}), play: jest.fn() })),
+}))
+
+nfc.install()
+
 /** Deletes the app's files but, like an iPhone, keeps the secure store. */
 export function deleteApp() {
   mockFiles.clear()
@@ -87,6 +95,7 @@ afterEach(() => {
   mockValues.clear()
   mockFiles.clear()
   mockFull = false
+  Object.assign(nfc, new FakeNfc())
   for (const db of mockOpen) db.close()
   mockOpen.clear()
   for (const file of readdirSync(mockFolder)) rmSync(join(mockFolder, file))

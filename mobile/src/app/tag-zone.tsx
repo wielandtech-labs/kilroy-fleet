@@ -2,7 +2,8 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
 import type { Tag, VehicleZone } from '../../api/client.gen'
-import { Button, Field, Heading, Loading, Notice, Paragraph, Problem, Screen } from '../components/ui'
+import { signal } from '../components/signal'
+import { Button, Field, Heading, Loading, Notice, Paragraph, Problem, Screen, Success } from '../components/ui'
 import { useTask } from '../components/useTask'
 import { useFleet } from '../fleet/context'
 import { useSession } from '../session/context'
@@ -71,9 +72,15 @@ function Assign({ vehicle, zone, onSaved, onChanged }: AssignProps) {
   const find = (raw: string) => {
     setScanning(false)
     void run(async () => {
-      const result = await lookUp(session, vehicle.id, zone.zone_id, raw)
-      if (typeof result === 'string') return result
-      setFound(result)
+      try {
+        const result = await lookUp(session, vehicle.id, zone.zone_id, raw)
+        signal(typeof result === 'string' ? 'bad' : 'good')
+        if (typeof result === 'string') return result
+        setFound(result)
+      } catch (error) {
+        signal('bad')
+        throw error
+      }
     })
   }
   const scanAgain = () => {
@@ -94,8 +101,12 @@ function Assign({ vehicle, zone, onSaved, onChanged }: AssignProps) {
     return (
       <>
         {zone.tag && <Notice>{text('tagging.replaces', { code: tagCode(zone.tag) })}</Notice>}
-        <Paragraph>{text('tagging.scan', place)}</Paragraph>
-        <Scanner why={text('tagging.need_camera')} onRead={(reading) => find(reading.raw)} />
+        <Scanner
+          hold={text('tagging.hold', place)}
+          aim={text('tagging.scan', place)}
+          why={text('tagging.need_camera')}
+          onRead={(reading) => find(reading.raw)}
+        />
       </>
     )
   }
@@ -103,7 +114,7 @@ function Assign({ vehicle, zone, onSaved, onChanged }: AssignProps) {
     <>
       {found !== null && (
         <>
-          <Paragraph>{text('tagging.found', { code: tagCode(found.tag) })}</Paragraph>
+          <Success>{text('tagging.found', { code: tagCode(found.tag) })}</Success>
           {found.from !== null && <Notice>{text('tagging.in_use', { unit: found.from.unitNumber, zone: found.from.zoneName })}</Notice>}
           {zone.tag && (
             <>

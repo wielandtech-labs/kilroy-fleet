@@ -132,6 +132,7 @@
   "tag": {
     "title": "Scan a tag",
     "start": "Point the camera at the QR code on any tag of the vehicle.",
+    "hold": "Hold the phone against any tag on the vehicle.",
     "need_camera": "To scan a tag, allow Kilroy Fleet to use the camera. You can also go back and search for the unit number.",
     "need_camera_zone": "To scan the tag, allow Kilroy Fleet to use the camera. You can also continue without a scan.",
     "again": "Scan again",
@@ -141,6 +142,20 @@
     "wrong": "That tag belongs to {{unit}}, {{zone}}. Nothing was recorded for {{current}}.",
     "wrong_zone_unknown": "That tag belongs to another zone of {{unit}}. Nothing was recorded for {{current}}.",
     "wrong_vehicle_gone": "That tag belongs to a vehicle that is not on this phone any more. Nothing was recorded for {{current}}."
+  },
+  "nfc": {
+    "prompt": "Hold the top of the phone against the tag.",
+    "where_iphone": "The top edge of the phone reads the tag. Keep it still until the phone vibrates.",
+    "where_android": "The back of the phone reads the tag. Keep it still until the phone vibrates.",
+    "start": "Scan the tag",
+    "read": "Tag read",
+    "empty": "This tag is empty. Try once more, or tell an admin that it needs to be replaced.",
+    "lost": "The tag was not read. Hold the phone still against it until the phone vibrates.",
+    "broken": "This phone did not start to scan. Try again, or use the QR code on the tag.",
+    "off": "NFC is off on this phone, so it cannot read the chip in the tag.",
+    "turn_on": "Turn on NFC",
+    "use_qr": "Scan the QR code instead",
+    "use_nfc": "Hold the phone against the tag instead"
   },
   "tagging": {
     "title": "Assign tags",
@@ -159,9 +174,10 @@
     "not_in_use": "{{zone}} is not in a current template, but still has a tag. You can retire it on the dashboard.",
     "zone_gone": "This zone is not in a current template of the vehicle any more.",
     "scan": "Point the camera at the QR code on the tag for {{unit}}, {{zone}}.",
+    "hold": "Hold the phone against the tag for {{unit}}, {{zone}}.",
     "need_camera": "To scan a tag, allow Kilroy Fleet to use the camera. You can also assign tags on the dashboard.",
     "looking": "Looking up the tag…",
-    "found": "You scanned tag {{code}}.",
+    "found": "✓ You scanned tag {{code}}.",
     "unknown": "The server does not know this tag. It may belong to another fleet.",
     "retired": "Tag {{code}} is retired and cannot be used again. Use another one.",
     "damaged": "Tag {{code}} is marked as damaged and cannot be used again. Use another one.",
@@ -183,6 +199,7 @@
   "begin": {
     "title": "Start",
     "what": "What do you want to inspect?",
+    "scanned": "✓ Tag read: {{unit}}",
     "start": "Start {{type}}",
     "not_ready": "There is no checklist for {{type}} on this phone. An admin has to publish one first.",
     "no_types": "The type of this vehicle is not on this phone yet. Update the fleet data on the first screen.",
@@ -214,6 +231,8 @@
   },
   "zone": {
     "scan": "Point the camera at the QR code on the tag in this zone: {{zone}}.",
+    "hold": "Hold the phone against the tag in this zone: {{zone}}.",
+    "scanned": "✓ Tag read: {{zone}}",
     "cannot_scan": "Can't scan",
     "why": "Why can't you scan the tag?",
     "why_hint": "You can go on with the checklist either way. The zone is marked as unverified.",

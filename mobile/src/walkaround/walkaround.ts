@@ -165,6 +165,11 @@ export async function saveStartingScan(
   return id
 }
 
+/** Whether the driver really scanned: the ID can also come from a link. */
+export async function hasStartingScan({ db }: FleetDatabase, user: string, id: string): Promise<boolean> {
+  return (await db.getFirstAsync('SELECT id FROM starting_scans WHERE id = ? AND user_id = ?', id, user)) !== null
+}
+
 interface NewInspection {
   user: string
   vehicleId: string
