@@ -7,6 +7,8 @@ import Sites from './pages/fleet/Sites.tsx'
 import Vehicles from './pages/fleet/Vehicles.tsx'
 import VehicleTypes from './pages/fleet/VehicleTypes.tsx'
 import Home from './pages/Home.tsx'
+import SpareTags from './pages/tags/SpareTags.tsx'
+import Tags from './pages/tags/Tags.tsx'
 import UserPage from './pages/users/UserPage.tsx'
 import Users from './pages/users/Users.tsx'
 import { t } from './text/index.ts'
@@ -26,6 +28,8 @@ export const screens: Screen[] = [
   { path: '/', roles: ['manager', 'mechanic'], menu: t('nav.home'), element: <Home /> },
   { path: '/vehicles', roles: ['manager', 'mechanic'], menu: t('nav.vehicles'), element: <Vehicles /> },
   { path: '/vehicles/import', roles: [], element: <ImportVehicles /> },
+  { path: '/tags', roles: ['manager'], menu: t('nav.tags'), element: <Tags /> },
+  { path: '/tags/spare', roles: [], element: <SpareTags /> },
   { path: '/vehicle-types', roles: ['manager'], menu: t('nav.vehicle_types'), element: <VehicleTypes /> },
   { path: '/sites', roles: ['manager'], menu: t('nav.sites'), element: <Sites /> },
   { path: '/users', roles: [], menu: t('nav.users'), element: <Users /> },

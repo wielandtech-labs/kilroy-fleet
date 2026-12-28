@@ -1,0 +1,8 @@
+{
+  "title": "This is a vehicle inspection tag",
+  "intro": "Drivers scan it with the Kilroy Fleet app during an inspection.",
+  "step_open": "Open the Kilroy Fleet app and start an inspection.",
+  "step_scan": "Scan this tag from inside the app.",
+  "nothing_recorded": "Opening this page did not record a scan.",
+  "no_app": "If you do not have the app, ask your fleet manager."
+}

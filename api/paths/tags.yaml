@@ -1,0 +1,278 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+collection:
+  get:
+    operationId: listTags
+    summary: List the organization's tags
+    description: >-
+      Managers and admins. Includes retired tags. The oldest records come first.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - name: status
+        in: query
+        description: Leave out tags with another status.
+        schema:
+          $ref: ../schemas/enums.yaml#/TagStatus
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of tags.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/tags.yaml#/TagList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  post:
+    operationId: createTags
+    summary: Create a batch of tags
+    description: >-
+      Admins only. The tags are unassigned until each one gets a zone.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/tags.yaml#/NewTags
+    responses:
+      "201":
+        description: The new tags.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/tags.yaml#/TagBatch
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+lookup:
+  post:
+    operationId: lookUpTag
+    summary: Find the tag with an address
+    description: >-
+      Managers and admins. Finds the tag that a phone scanned, and where it is now. This
+      records nothing. Fails with `not_found` if the organization has no such tag.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/tags.yaml#/TagLookup
+    responses:
+      "200":
+        description: The tag.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/tags.yaml#/Tag
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+assign:
+  parameters:
+    - name: tag_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  post:
+    operationId: assignTag
+    summary: Put a tag in a zone of a vehicle
+    description: >-
+      Admins only. The zone must be in a current template of the vehicle's type. Fails with
+      `zone_has_tag` if another tag is there, with `tag_in_use` if this tag is somewhere else
+      and `move` is not true, with `tag_unusable` if it is damaged or retired, and with
+      `vehicle_retired` if the vehicle is retired. Nothing changes if the tag is already
+      there.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/tags.yaml#/TagPlace
+    responses:
+      "200":
+        description: The tag after the change.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/tags.yaml#/Tag
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+replace:
+  parameters:
+    - name: tag_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  post:
+    operationId: replaceTag
+    summary: Replace a tag with another one
+    description: >-
+      Admins only. Retires the tag and puts the new one in its zone at the same moment. Fails
+      with `tag_unassigned` if the tag is in no zone. The new tag fails as it does when it is
+      assigned.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/tags.yaml#/TagReplacement
+    responses:
+      "200":
+        description: The new tag after the change.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/tags.yaml#/Tag
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+retire:
+  parameters:
+    - name: tag_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  post:
+    operationId: retireTag
+    summary: Retire a tag
+    description: >-
+      Admins only. This also ends its assignment, and cannot be undone. Nothing changes if the
+      tag is already retired.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/tags.yaml#/TagRetirement
+    responses:
+      "200":
+        description: The tag after the change.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/tags.yaml#/Tag
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+assignments:
+  get:
+    operationId: listTagAssignments
+    summary: List where tags were and when
+    description: >-
+      Managers and admins. With `vehicle_id`, `zone_id` and `at`, this gives the tag that a
+      zone had at that time, or nothing. The oldest records come first.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - name: tag_id
+        in: query
+        description: Leave out other tags.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - name: vehicle_id
+        in: query
+        description: Leave out other vehicles.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - name: zone_id
+        in: query
+        description: Leave out other zones.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - name: at
+        in: query
+        description: Leave out assignments that did not hold at this time.
+        schema:
+          type: string
+          format: date-time
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of assignments.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/tags.yaml#/TagAssignmentList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+zones:
+  get:
+    operationId: listVehicleZones
+    summary: List the zones of each vehicle with their tags
+    description: >-
+      Managers and admins. Lists every active vehicle, with the zones of the current
+      templates of its type in template order. A vehicle whose type has no published template
+      has no zones. Also lists retired vehicles that still hold tags, with only the zones that
+      do.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - name: vehicle_id
+        in: query
+        description: Leave out other vehicles.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of vehicles.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/tags.yaml#/VehicleZonesList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+labels:
+  post:
+    operationId: printTagLabels
+    summary: Make a PDF of labels
+    description: >-
+      Admins only. Each label has the tag's QR code and the start of its public ID, and the
+      unit number and zone name if the tag is in a zone. Changes nothing. Fails with
+      `tag_unusable` if a tag is damaged or retired.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/tags.yaml#/TagLabels
+    responses:
+      "200":
+        description: The label sheets, to print at actual size.
+        content:
+          application/pdf:
+            schema:
+              type: string
+              format: binary
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
