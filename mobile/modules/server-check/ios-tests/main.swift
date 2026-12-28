@@ -11,10 +11,17 @@ func certificate(_ base64: String) -> SecCertificate {
   SecCertificateCreateWithData(nil, Data(base64Encoded: base64)! as CFData)!
 }
 
-func trust(host: String, anchored: Bool) -> SecTrust {
+func trust() -> SecTrust {
   var trust: SecTrust?
-  SecTrustCreateWithCertificates(certificate(expired), SecPolicyCreateSSL(true, host as CFString), &trust)
-  if anchored { SecTrustSetAnchorCertificates(trust!, [certificate(authority)] as CFArray) }
+  SecTrustCreateWithCertificates(certificate(expired), SecPolicyCreateSSL(true, "kilroy.example.com" as CFString), &trust)
+  SecTrustSetAnchorCertificates(trust!, [certificate(authority)] as CFArray)
+  return trust!
+}
+
+/// The authority's own certificate, which no phone trusts.
+func untrusted() -> SecTrust {
+  var trust: SecTrust?
+  SecTrustCreateWithCertificates(certificate(authority), SecPolicyCreateBasicX509(), &trust)
   return trust!
 }
 
@@ -23,9 +30,10 @@ func failure(_ code: Int, _ trust: SecTrust? = nil) -> String {
   return describe(NSError(domain: NSURLErrorDomain, code: code, userInfo: userInfo))
 }
 
-let host = "kilroy.example.com"
 let cases: [(String, String, String)] = [
-  ("expired, any code", failure(NSURLErrorServerCertificateUntrusted, trust(host: host, anchored: true)), "certificate_expired"),
+  ("expired, any code", failure(NSURLErrorServerCertificateUntrusted, trust()), "certificate_expired"),
+  ("expired, code for TLS", failure(NSURLErrorSecureConnectionFailed, trust()), "certificate_expired"),
+  ("untrusted, code for TLS", failure(NSURLErrorSecureConnectionFailed, untrusted()), "certificate_invalid"),
   ("expired, own code", failure(NSURLErrorServerCertificateHasBadDate), "certificate_expired"),
   ("unknown authority", failure(NSURLErrorServerCertificateHasUnknownRoot), "certificate_invalid"),
   ("not valid yet", failure(NSURLErrorServerCertificateNotYetValid), "certificate_invalid"),

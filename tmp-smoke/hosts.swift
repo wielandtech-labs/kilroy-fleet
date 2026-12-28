@@ -4,3 +4,9 @@ for host in ["expired.badssl.com", "self-signed.badssl.com", "wrong.host.badssl.
   let failure = await connectionFailure(URL(string: "https://\(host)")!)
   print("RESULT \(host): \(failure ?? "nil")")
 }
+for host in ["self-signed.badssl.com", "wrong.host.badssl.com"] {
+  do { _ = try await URLSession.shared.data(from: URL(string: "https://\(host)")!) } catch {
+    let e = error as NSError
+    print("RESULT raw \(host) \(e.code) \(e.userInfo.mapValues { String(describing: $0).prefix(160) })")
+  }
+}

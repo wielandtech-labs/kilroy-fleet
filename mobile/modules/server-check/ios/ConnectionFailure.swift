@@ -18,12 +18,14 @@ func connectionFailure(_ url: URL) async -> String? {
 
 func describe(_ error: NSError) -> String {
   guard error.domain == NSURLErrorDomain else { return "unreachable" }
+  // The code does not tell certificate problems apart, and can be the one for any failure of TLS.
+  if let problem = certificateProblem(error) { return problem }
   switch error.code {
-  case NSURLErrorServerCertificateHasBadDate, NSURLErrorServerCertificateUntrusted,
-    NSURLErrorServerCertificateHasUnknownRoot, NSURLErrorServerCertificateNotYetValid,
-    NSURLErrorSecureConnectionFailed:
-    if isExpired(error) { return "certificate_expired" }
-    return error.code == NSURLErrorSecureConnectionFailed ? "unreachable" : "certificate_invalid"
+  case NSURLErrorServerCertificateHasBadDate:
+    return "certificate_expired"
+  case NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasUnknownRoot,
+    NSURLErrorServerCertificateNotYetValid:
+    return "certificate_invalid"
   case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed:
     return "not_found"
   default:
@@ -31,19 +33,19 @@ func describe(_ error: NSError) -> String {
   }
 }
 
-/// iOS reports most certificate problems with the same code, so this evaluates the certificate again.
-private func isExpired(_ error: NSError) -> Bool {
+/// Evaluates the certificate that the server sent once more, if there is one.
+private func certificateProblem(_ error: NSError) -> String? {
   guard let value = error.userInfo[NSURLErrorFailingURLPeerTrustErrorKey],
     CFGetTypeID(value as CFTypeRef) == SecTrustGetTypeID()
-  else {
-    return error.code == NSURLErrorServerCertificateHasBadDate
-  }
+  else { return nil }
   var failure: CFError?
-  if SecTrustEvaluateWithError(value as! SecTrust, &failure) { return false }
+  if SecTrustEvaluateWithError(value as! SecTrust, &failure) { return nil }
   var next = failure.map { $0 as Error as NSError }
   while let current = next {
-    if current.domain == NSOSStatusErrorDomain && current.code == Int(errSecCertificateExpired) { return true }
+    if current.domain == NSOSStatusErrorDomain && current.code == Int(errSecCertificateExpired) {
+      return "certificate_expired"
+    }
     next = current.userInfo[NSUnderlyingErrorKey] as? NSError
   }
-  return false
+  return "certificate_invalid"
 }
