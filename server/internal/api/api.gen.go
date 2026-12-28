@@ -1365,7 +1365,7 @@ type VehicleWarning string
 
 // VehicleZone defines model for VehicleZone.
 type VehicleZone struct {
-	// InUse Whether a current template has the zone. A zone that none has is listed only while it still holds a tag.
+	// InUse Whether the vehicle is active and a current template has the zone. Any other zone is listed only while it still holds a tag.
 	InUse bool `json:"in_use"`
 
 	// Name Example: Front

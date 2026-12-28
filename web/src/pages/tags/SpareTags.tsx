@@ -6,6 +6,7 @@ import { createTags, type Tag } from '../../api/client.gen.ts'
 import { call } from '../../api/errors.ts'
 import Dialog from '../../components/Dialog.tsx'
 import EmptyState from '../../components/EmptyState.tsx'
+import { Filters, useFilters } from '../../components/Filters.tsx'
 import { Form, TextField } from '../../components/Form.tsx'
 import { useNotify } from '../../components/Notifications.tsx'
 import { Table, useLocalList } from '../../components/Table.tsx'
@@ -20,7 +21,11 @@ import { PrintDialog, RetireDialog, tagCode } from './dialogs.tsx'
 export default function SpareTags() {
   const [open, setOpen] = useState<'create' | 'print' | Tag | null>(null)
   const tags = useSpareTags()
-  const list = useLocalList(tags, {}, () => true)
+  const [filters, setFilters] = useFilters(['batch'])
+  const isWanted = (tag: Tag) => !filters.batch || tag.created_at === filters.batch
+  const list = useLocalList(tags, filters, isWanted)
+  const batches = new Map<string, number>() // the tags of a batch have the same time
+  for (const { created_at } of tags.data ?? []) batches.set(created_at, (batches.get(created_at) ?? 0) + 1)
   return (
     <Page
       title={t('spare.title')}
@@ -33,9 +38,16 @@ export default function SpareTags() {
       }
     >
       <p className="note">{t('spare.intro')}</p>
+      <Filters
+        filters={[{
+          name: 'batch', label: t('spare.batch'), type: 'select',
+          options: [...batches].reverse().map(([time, count]) => ({ value: time, label: t('spare.batch_option', { time: dateTime(time), count }) })),
+        }]}
+        values={filters} onChange={setFilters}
+      />
       <Table
         caption={t('spare.title')} list={list}
-        empty={<EmptyState title={t('spare.empty')}>{t('spare.empty_text')}</EmptyState>}
+        empty={tags.data?.length === 0 && <EmptyState title={t('spare.empty')}>{t('spare.empty_text')}</EmptyState>}
         columns={[
           { header: t('tags.code'), cell: tagCode },
           { header: t('tags.created'), cell: (tag) => dateTime(tag.created_at) },
@@ -48,7 +60,7 @@ export default function SpareTags() {
         ]}
       />
       {open === 'create' && <CreateDialog onClose={() => setOpen(null)} />}
-      {open === 'print' && <PrintDialog tags={tags.data ?? []} onClose={() => setOpen(null)} />}
+      {open === 'print' && <PrintDialog tags={(tags.data ?? []).filter(isWanted)} onClose={() => setOpen(null)} />}
       {open && typeof open === 'object' && (
         <RetireDialog tag={open} title={t('tags.retire_code', { code: tagCode(open) })} onClose={() => setOpen(null)} />
       )}

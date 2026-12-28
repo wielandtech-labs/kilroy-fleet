@@ -10,7 +10,7 @@ import { contains, useSites, useVehicles, useVehicleTypes, useVehicleZones } fro
 import { useIsAdmin } from '../../session.ts'
 import Page from '../../shell/Page.tsx'
 import { t } from '../../text/index.ts'
-import { AssignDialog, PrintDialog, RetireDialog, tagCode } from './dialogs.tsx'
+import { AssignDialog, PrintDialog, RetireDialog, hasCode, tagCode } from './dialogs.tsx'
 
 interface Row {
   id: string
@@ -39,7 +39,7 @@ export default function Tags() {
     refetch: () => Promise.all(Object.values(queries).filter((query) => query.isError).map((query) => query.refetch())),
   }
   const isWanted = ({ vehicle, zone }: Row) =>
-    contains(filters.q, vehicle.unit_number, zone.name, zone.tag ? tagCode(zone.tag) : null)
+    (contains(filters.q, vehicle.unit_number, zone.name) || (!!zone.tag && hasCode(zone.tag, filters.q)))
     && (!filters.site || vehicle.site_id === filters.site)
     && (!filters.type || vehicle.type_id === filters.type)
   const isShown = ({ zone }: Row) => {
@@ -53,10 +53,10 @@ export default function Tags() {
     { header: t('vehicles.unit_number'), cell: ({ vehicle }) => vehicle.unit_number },
     {
       header: t('tags.zone'),
-      cell: ({ zone }) => (
+      cell: ({ vehicle, zone }) => (
         <>
           {zone.name}
-          {!zone.in_use ? <p className="hint">{t('tags.not_in_use')}</p> : !zone.requires_scan && <p className="hint">{t('tags.no_scan')}</p>}
+          {!zone.in_use ? <p className="hint">{t(vehicle.status === 'retired' ? 'tags.vehicle_retired' : 'tags.not_in_use')}</p> : !zone.requires_scan && <p className="hint">{t('tags.no_scan')}</p>}
         </>
       ),
     },
@@ -131,7 +131,7 @@ export default function Tags() {
       )}
       {open?.dialog === 'print' && (
         <PrintDialog
-          tags={(rows ?? []).filter(isWanted).flatMap(({ zone }) => (zone.tag?.status === 'active' ? [zone.tag] : []))}
+          tags={(rows ?? []).filter(isWanted).flatMap(({ vehicle, zone }) => (vehicle.status === 'active' && zone.tag?.status === 'active' ? [zone.tag] : []))}
           note={t('tags.print_filters')} onClose={() => setOpen(null)}
         />
       )}

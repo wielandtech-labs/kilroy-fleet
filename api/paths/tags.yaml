@@ -224,9 +224,10 @@ zones:
     operationId: listVehicleZones
     summary: List the zones of each vehicle with their tags
     description: >-
-      Managers and admins. Lists every active vehicle, with the zones of the current templates
-      of its type in template order. A vehicle whose type has no published template has no
-      zones.
+      Managers and admins. Lists every active vehicle, with the zones of the current
+      templates of its type in template order. A vehicle whose type has no published template
+      has no zones. Also lists retired vehicles that still hold tags, with only the zones that
+      do.
     security:
       - session: []
       - bearer: []

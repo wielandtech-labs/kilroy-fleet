@@ -61,8 +61,15 @@ test('the screen starts with the zones that need a tag that works', async () => 
   expect(rows()).toEqual(['T-9 Front', 'T-9 OldNot in a current template', 'T-10 Front'])
   await userEvent.selectOptions(screen.getByLabelText('Show'), 'All zones')
   expect(rows()).toHaveLength(5)
-  await userEvent.type(screen.getByLabelText(/^Search by unit number/), 'fron ttag')
-  await vi.waitFor(() => expect(rows()).toEqual(['T-10 Front']))
+  const search = screen.getByLabelText(/^Search by unit number/)
+  for (const code of ['fron ttag', 'fronttag', 'FRON T']) {
+    await userEvent.clear(search)
+    await userEvent.type(search, code)
+    await vi.waitFor(() => expect(rows()).toEqual(['T-10 Front']))
+  }
+  await userEvent.clear(search)
+  await userEvent.type(search, 'zzz')
+  await screen.findByText('Nothing matches these filters.')
 })
 
 test('says so when nothing is missing, and when there are no zones at all', async () => {
@@ -116,6 +123,25 @@ test('a refused PDF says why', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Print labels' }))
   await userEvent.click(screen.getByRole('button', { name: 'Download PDF' }))
   expect((await screen.findByRole('alert')).textContent).toContain('This tag is damaged or retired.')
+})
+
+test('the tags of a retired vehicle can be retired, but not printed or replaced', async () => {
+  open('/tags?show=tagged', 'admin', {
+    'GET /api/v1/vehicles': list([{ ...vehicle('T-1'), status: 'retired' }]),
+    'GET /api/v1/vehicle-zones': list([{ vehicle_id: 'T-1', zones: [zone('Front', { in_use: false, requires_scan: false, tag: tag('fronttag') })] }]),
+  })
+  await screen.findByText('The vehicle is retired')
+  expect(screen.getByRole('button', { name: 'Retire the tag of T-1, Front' })).toBeDefined()
+  expect(screen.queryByRole('button', { name: /^Replace/ })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Print labels' }))
+  await screen.findByText('There are no tags to print.')
+})
+
+test('one batch of spare tags can be printed', async () => {
+  open('/tags/spare', 'admin', { 'GET /api/v1/tags': list([spare, tag('later1', { created_at: '2026-12-29T08:00:00Z' }), tag('later2', { created_at: '2026-12-29T08:00:00Z' })]) })
+  await userEvent.selectOptions(await screen.findByLabelText('Created'), await screen.findByRole('option', { name: /, 2 tags$/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'Print labels' }))
+  await screen.findByText(/^This makes a PDF with 2 labels\./)
 })
 
 test('spare tags are created in batches and can be retired', async () => {

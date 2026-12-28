@@ -221,51 +221,6 @@ func (q *Queries) LastTagChange(ctx context.Context, arg LastTagChangeParams) (t
 	return at, err
 }
 
-const listActiveVehicles = `-- name: ListActiveVehicles :many
-SELECT id, type_id FROM vehicles
-WHERE org_id = $1 AND id > $2 AND status = 'active'
-  AND ($3::uuid IS NULL OR id = $3)
-ORDER BY id
-LIMIT $4
-`
-
-type ListActiveVehiclesParams struct {
-	OrgID     uuid.UUID
-	AfterID   uuid.UUID
-	VehicleID *uuid.UUID
-	MaxRows   int32
-}
-
-type ListActiveVehiclesRow struct {
-	ID     uuid.UUID
-	TypeID uuid.UUID
-}
-
-func (q *Queries) ListActiveVehicles(ctx context.Context, arg ListActiveVehiclesParams) ([]ListActiveVehiclesRow, error) {
-	rows, err := q.db.Query(ctx, listActiveVehicles,
-		arg.OrgID,
-		arg.AfterID,
-		arg.VehicleID,
-		arg.MaxRows,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListActiveVehiclesRow
-	for rows.Next() {
-		var i ListActiveVehiclesRow
-		if err := rows.Scan(&i.ID, &i.TypeID); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listTagAssignments = `-- name: ListTagAssignments :many
 SELECT id, tag_id, vehicle_id, zone_id, started_at, ended_at FROM tag_assignments
 WHERE org_id = $1 AND id > $2
@@ -379,6 +334,55 @@ func (q *Queries) ListTags(ctx context.Context, arg ListTagsParams) ([]ListTagsR
 			&i.RetiredAt,
 			&i.RetiredReason,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVehiclesForTags = `-- name: ListVehiclesForTags :many
+SELECT v.id, v.type_id, v.status FROM vehicles v
+WHERE v.org_id = $1 AND v.id > $2
+  AND (v.status = 'active' OR EXISTS (
+    SELECT 1 FROM tag_assignments a WHERE a.org_id = v.org_id AND a.vehicle_id = v.id AND a.ended_at IS NULL))
+  AND ($3::uuid IS NULL OR v.id = $3)
+ORDER BY v.id
+LIMIT $4
+`
+
+type ListVehiclesForTagsParams struct {
+	OrgID     uuid.UUID
+	AfterID   uuid.UUID
+	VehicleID *uuid.UUID
+	MaxRows   int32
+}
+
+type ListVehiclesForTagsRow struct {
+	ID     uuid.UUID
+	TypeID uuid.UUID
+	Status string
+}
+
+// Active vehicles, and retired ones that still hold a tag.
+func (q *Queries) ListVehiclesForTags(ctx context.Context, arg ListVehiclesForTagsParams) ([]ListVehiclesForTagsRow, error) {
+	rows, err := q.db.Query(ctx, listVehiclesForTags,
+		arg.OrgID,
+		arg.AfterID,
+		arg.VehicleID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListVehiclesForTagsRow
+	for rows.Next() {
+		var i ListVehiclesForTagsRow
+		if err := rows.Scan(&i.ID, &i.TypeID, &i.Status); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

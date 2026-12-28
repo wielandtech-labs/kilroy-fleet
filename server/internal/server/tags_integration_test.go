@@ -351,6 +351,19 @@ func TestVehicleZones(t *testing.T) {
 		t.Errorf("second page = %+v", second)
 	}
 
+	// A retired vehicle is listed for as long as it holds tags, so that they are not forgotten.
+	old := y.add("T-9", "")
+	left := y.do(y.create(1)[0], "assign", place(old, y.front, ""))
+	y.change(old, `{"status":"retired"}`)
+	if got := y.zonesOf(old); !reflect.DeepEqual(got, []api.VehicleZone{{ZoneId: y.front, Name: "Front", Tag: &left}}) {
+		t.Errorf("zones of a retired vehicle = %+v, want only the one with a tag", got)
+	}
+	y.do(left, "retire", `{"reason":"Sold"}`)
+	got = decode[api.VehicleZonesList](t, send(t, s, y.admin, http.MethodGet, vehicleZonesPath, ""), http.StatusOK)
+	if !reflect.DeepEqual(got.Items, want) {
+		t.Errorf("after retiring its tag, zones = %+v, want %+v", got.Items, want)
+	}
+
 	// The post-trip shares the front, does not need a scan there, and adds the cab. The new
 	// pre-trip drops the rear and renames the front, but only once it is published.
 	front, cab := newZone("Front", newComponent("Lights")), newZone("Cab", newComponent("Horn"))

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import {
@@ -18,18 +18,30 @@ export function tagCode({ public_id }: Tag): string {
   return `${public_id.slice(0, 4)} ${public_id.slice(4, 8)}`
 }
 
+/** Whether a search text is part of the public ID. The spaces on the label do not count. */
+export function hasCode({ public_id }: Tag, search: string): boolean {
+  const code = search.replace(/\s/g, '').toLowerCase()
+  return code !== '' && public_id.includes(code)
+}
+
 const newTag = 'new'
 
 /** Puts a tag in a zone, in place of the one that is there, if any. */
 export function AssignDialog({ vehicle, zone, onClose }: { vehicle: Vehicle; zone: VehicleZone; onClose: () => void }) {
   const notify = useNotify()
+  const client = useQueryClient()
   const spare = useSpareTags()
   const created = useRef<string>(undefined) // kept for another try if the server refuses the rest
   const { register, handleSubmit, formState: { errors } } = useForm({ defaultValues: { tag: newTag, reason: '' } })
   const names = { unit: vehicle.unit_number, zone: zone.name }
   const save = useSave({
     save: async ({ tag, reason }: { tag: string; reason: string }) => {
-      if (tag === newTag) tag = created.current ??= (await call(createTags({ count: 1 }))).items[0].id
+      if (tag === newTag) {
+        created.current ??= (await call(createTags({ count: 1 }))).items[0].id
+        tag = created.current
+        // If the server refuses the rest, this is one more spare tag.
+        void client.invalidateQueries({ queryKey: tagsKey })
+      }
       return zone.tag
         ? call(replaceTag(zone.tag.id, { new_tag_id: tag, reason }))
         : call(assignTag(tag, { vehicle_id: vehicle.id, zone_id: zone.zone_id }))

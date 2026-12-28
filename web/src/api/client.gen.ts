@@ -789,7 +789,7 @@ export interface VehicleTypeList {
 }
 
 export interface VehicleZone {
-  /** Whether a current template has the zone. A zone that none has is listed only while it still holds a tag. */
+  /** Whether the vehicle is active and a current template has the zone. Any other zone is listed only while it still holds a tag. */
   in_use: boolean;
   name: string;
   /** Whether a current template asks for a scan here. */
@@ -2891,7 +2891,7 @@ export const getListVehicleZonesUrl = (params?: ListVehicleZonesParams,) => {
 }
 
 /**
- * Managers and admins. Lists every active vehicle, with the zones of the current templates of its type in template order. A vehicle whose type has no published template has no zones.
+ * Managers and admins. Lists every active vehicle, with the zones of the current templates of its type in template order. A vehicle whose type has no published template has no zones. Also lists retired vehicles that still hold tags, with only the zones that do.
  * @summary List the zones of each vehicle with their tags
  */
 export const listVehicleZones = async (params?: ListVehicleZonesParams, options?: RequestInit): Promise<listVehicleZonesResponse> => {

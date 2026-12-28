@@ -54,11 +54,14 @@ SELECT coalesce(max(greatest(started_at, ended_at)), 'epoch')::timestamptz AS at
 WHERE org_id = @org_id
   AND (tag_id = ANY(@tag_ids::uuid[]) OR vehicle_id = @vehicle_id AND zone_id = @zone_id);
 
--- name: ListActiveVehicles :many
-SELECT id, type_id FROM vehicles
-WHERE org_id = @org_id AND id > @after_id AND status = 'active'
-  AND (sqlc.narg('vehicle_id')::uuid IS NULL OR id = sqlc.narg('vehicle_id'))
-ORDER BY id
+-- name: ListVehiclesForTags :many
+-- Active vehicles, and retired ones that still hold a tag.
+SELECT v.id, v.type_id, v.status FROM vehicles v
+WHERE v.org_id = @org_id AND v.id > @after_id
+  AND (v.status = 'active' OR EXISTS (
+    SELECT 1 FROM tag_assignments a WHERE a.org_id = v.org_id AND a.vehicle_id = v.id AND a.ended_at IS NULL))
+  AND (sqlc.narg('vehicle_id')::uuid IS NULL OR v.id = sqlc.narg('vehicle_id'))
+ORDER BY v.id
 LIMIT @max_rows;
 
 -- name: CurrentTemplateVersions :many

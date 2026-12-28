@@ -162,8 +162,8 @@ VehicleZone:
     in_use:
       type: boolean
       description: >-
-        Whether a current template has the zone. A zone that none has is listed only while it
-        still holds a tag.
+        Whether the vehicle is active and a current template has the zone. Any other zone is
+        listed only while it still holds a tag.
     requires_scan:
       type: boolean
       description: Whether a current template asks for a scan here.

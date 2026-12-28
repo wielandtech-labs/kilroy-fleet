@@ -15,7 +15,8 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/templates"
 )
 
-// VehicleZones is an active vehicle with its zones, in template order.
+// VehicleZones is a vehicle with its zones, in template order. A retired vehicle has only the
+// zones that still hold a tag.
 type VehicleZones struct {
 	VehicleID uuid.UUID
 	Zones     []Zone
@@ -33,12 +34,12 @@ type Zone struct {
 // The order of a day's work, which decides the order of zones that not every template has.
 var inspectionOrder = []api.InspectionType{api.InspectionTypePreTrip, api.InspectionTypePostTrip, api.InspectionTypePreShift}
 
-// ListVehicleZones returns up to limit active vehicles of an org whose ID comes after the
-// given one. A vehicle ID limits the list to that vehicle.
+// ListVehicleZones returns up to limit vehicles of an org whose ID comes after the given one:
+// the active ones, and retired ones that still hold a tag. A vehicle ID limits the list to that vehicle.
 func (s Store) ListVehicleZones(ctx context.Context, orgID uuid.UUID, vehicleID *uuid.UUID, after uuid.UUID, limit int32) ([]VehicleZones, error) {
 	var found []VehicleZones
 	err := s.read(ctx, func(q *db.Queries) error {
-		vehicles, err := q.ListActiveVehicles(ctx, db.ListActiveVehiclesParams{OrgID: orgID, AfterID: after, VehicleID: vehicleID, MaxRows: limit})
+		vehicles, err := q.ListVehiclesForTags(ctx, db.ListVehiclesForTagsParams{OrgID: orgID, AfterID: after, VehicleID: vehicleID, MaxRows: limit})
 		if err != nil {
 			return err
 		}
@@ -58,7 +59,10 @@ func (s Store) ListVehicleZones(ctx context.Context, orgID uuid.UUID, vehicleID 
 		var zoneIDs []uuid.UUID
 		found = make([]VehicleZones, len(vehicles))
 		for i, v := range vehicles {
-			zones := slices.Clone(current[v.TypeID])
+			var zones []Zone
+			if v.Status == string(api.VehicleLifecycleActive) {
+				zones = slices.Clone(current[v.TypeID])
+			}
 			for _, tag := range held[v.ID] {
 				at := slices.IndexFunc(zones, func(z Zone) bool { return z.ID == tag.Assignment.ZoneID })
 				if at < 0 {
