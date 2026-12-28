@@ -1,0 +1,300 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+TemplateRevision:
+  type: integer
+  minimum: 1
+  description: Goes up by one each time the draft is saved with changes.
+
+TemplateName:
+  type: string
+  minLength: 1
+  maxLength: 200
+  example: Driver side
+
+AllowedAnswers:
+  type: array
+  description: Always has `ok` and `defect`. `not_applicable` is optional.
+  minItems: 2
+  items:
+    $ref: enums.yaml#/AnswerResult
+
+FmcsaItems:
+  type: array
+  description: The FMCSA items that this component covers. Left out if there are none.
+  items:
+    $ref: enums.yaml#/FmcsaItem
+
+NotApplicableItems:
+  type: array
+  description: >-
+    FMCSA items that vehicles of this type do not have, such as a horn on a trailer. Left out
+    if there are none. No component can cover one of them.
+  items:
+    $ref: "#/NotApplicableItem"
+
+NotApplicableItem:
+  type: object
+  required: [item, reason]
+  properties:
+    item:
+      $ref: enums.yaml#/FmcsaItem
+    reason:
+      type: string
+      minLength: 1
+      maxLength: 200
+      example: Trailers have no horn
+
+TemplateComponent:
+  type: object
+  required: [id, name, instructions, allowed_answers, defect_needs_photo, default_severity]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    name:
+      $ref: "#/TemplateName"
+    instructions:
+      type: string
+      description: Empty if there are none.
+    allowed_answers:
+      $ref: "#/AllowedAnswers"
+    defect_needs_photo:
+      type: boolean
+    default_severity:
+      $ref: enums.yaml#/DefectSeverity
+    fmcsa_items:
+      $ref: "#/FmcsaItems"
+
+TemplateZone:
+  type: object
+  required: [id, name, requires_scan, components]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    name:
+      $ref: "#/TemplateName"
+    requires_scan:
+      type: boolean
+    components:
+      type: array
+      description: In the order they are shown.
+      items:
+        $ref: "#/TemplateComponent"
+
+TemplateComponentInput:
+  type: object
+  required: [name, allowed_answers, default_severity]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    name:
+      $ref: "#/TemplateName"
+    instructions:
+      type: string
+      maxLength: 2000
+      default: ""
+    allowed_answers:
+      $ref: "#/AllowedAnswers"
+    defect_needs_photo:
+      type: boolean
+      default: false
+    default_severity:
+      $ref: enums.yaml#/DefectSeverity
+    fmcsa_items:
+      $ref: "#/FmcsaItems"
+
+TemplateZoneInput:
+  type: object
+  required: [name, components]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    name:
+      $ref: "#/TemplateName"
+    requires_scan:
+      type: boolean
+      default: true
+    components:
+      type: array
+      items:
+        $ref: "#/TemplateComponentInput"
+
+TemplateDraftSummary:
+  type: object
+  required: [id, vehicle_type_id, inspection_type, revision, updated_at]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    vehicle_type_id:
+      $ref: common.yaml#/Id
+    inspection_type:
+      $ref: enums.yaml#/InspectionType
+    revision:
+      $ref: "#/TemplateRevision"
+    updated_at:
+      type: string
+      format: date-time
+
+TemplateDraftList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/TemplateDraftSummary"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+NewTemplateDraft:
+  type: object
+  required: [vehicle_type_id, inspection_type]
+  properties:
+    vehicle_type_id:
+      $ref: common.yaml#/Id
+    inspection_type:
+      $ref: enums.yaml#/InspectionType
+    from_version_id:
+      type: string
+      format: uuid
+      description: >-
+        A version to copy, with its zone and component IDs. It must belong to the same vehicle
+        type, but can be for another inspection type.
+
+TemplateDraft:
+  type: object
+  required: [id, vehicle_type_id, inspection_type, revision, updated_at, zones]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    vehicle_type_id:
+      $ref: common.yaml#/Id
+    inspection_type:
+      $ref: enums.yaml#/InspectionType
+    revision:
+      $ref: "#/TemplateRevision"
+    updated_at:
+      type: string
+      format: date-time
+    zones:
+      type: array
+      description: In the order they are shown.
+      items:
+        $ref: "#/TemplateZone"
+    not_applicable_items:
+      $ref: "#/NotApplicableItems"
+
+TemplateDraftContent:
+  type: object
+  required: [revision, zones]
+  properties:
+    revision:
+      $ref: "#/TemplateRevision"
+    zones:
+      type: array
+      items:
+        $ref: "#/TemplateZoneInput"
+    not_applicable_items:
+      $ref: "#/NotApplicableItems"
+
+TemplateCoverage:
+  type: object
+  required: [checked, uncovered_items]
+  properties:
+    checked:
+      type: boolean
+      description: Whether the vehicle type's rule set has required items for this inspection type.
+    uncovered_items:
+      $ref: "#/UncoveredItems"
+
+UncoveredItems:
+  type: array
+  description: Required items that no component covers and that are not marked as not applicable.
+  items:
+    $ref: enums.yaml#/FmcsaItem
+
+TemplatePublication:
+  type: object
+  required: [revision]
+  properties:
+    revision:
+      $ref: "#/TemplateRevision"
+    confirmed_uncovered_items:
+      type: array
+      description: >-
+        The uncovered items that the admin agreed to publish without. The audit log keeps them.
+      items:
+        $ref: enums.yaml#/FmcsaItem
+
+TemplateCoverageProblem:
+  type: object
+  required: [title, status, code, uncovered_items]
+  properties:
+    title:
+      type: string
+    status:
+      type: integer
+    detail:
+      type: string
+    code:
+      type: string
+      example: items_uncovered
+    uncovered_items:
+      $ref: "#/UncoveredItems"
+
+TemplateVersionSummary:
+  type: object
+  required: [id, vehicle_type_id, inspection_type, number, rule_set, published_at]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    vehicle_type_id:
+      $ref: common.yaml#/Id
+    inspection_type:
+      $ref: enums.yaml#/InspectionType
+    number:
+      type: integer
+      minimum: 1
+      description: Counts the versions for one vehicle type and inspection type, from 1.
+    rule_set:
+      $ref: enums.yaml#/RuleSet
+    published_at:
+      type: string
+      format: date-time
+
+TemplateVersionList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/TemplateVersionSummary"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+TemplateVersion:
+  description: It never changes.
+  type: object
+  required: [id, vehicle_type_id, inspection_type, number, rule_set, published_at, zones]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    vehicle_type_id:
+      $ref: common.yaml#/Id
+    inspection_type:
+      $ref: enums.yaml#/InspectionType
+    number:
+      type: integer
+      minimum: 1
+      description: Counts the versions for one vehicle type and inspection type, from 1.
+    rule_set:
+      $ref: enums.yaml#/RuleSet
+    published_at:
+      type: string
+      format: date-time
+    zones:
+      type: array
+      description: In the order they are shown.
+      items:
+        $ref: "#/TemplateZone"
+    not_applicable_items:
+      $ref: "#/NotApplicableItems"

@@ -1,0 +1,232 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+drafts:
+  get:
+    operationId: listTemplateDrafts
+    summary: List the drafts of inspection templates
+    description: Admins only. The oldest drafts come first.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - name: vehicle_type_id
+        in: query
+        description: Leave out the templates of other vehicle types.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - name: inspection_type
+        in: query
+        description: Leave out the templates for other inspection types.
+        schema:
+          $ref: ../schemas/enums.yaml#/InspectionType
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of drafts, without their zones.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/templates.yaml#/TemplateDraftList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  post:
+    operationId: createTemplateDraft
+    summary: Start a draft
+    description: >-
+      Admins only. The draft is a copy of `from_version_id`, or has no zones without one.
+      Fails with `draft_exists` if the vehicle type already has a draft for this inspection
+      type, and with `inspection_type_not_used` if the vehicle type does not have such
+      inspections.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/templates.yaml#/NewTemplateDraft
+    responses:
+      "201":
+        description: The new draft.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/templates.yaml#/TemplateDraft
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+draft:
+  parameters:
+    - name: template_draft_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  get:
+    operationId: getTemplateDraft
+    summary: Read a draft
+    description: Admins only.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The draft.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/templates.yaml#/TemplateDraft
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  put:
+    operationId: saveTemplateDraft
+    summary: Save a draft
+    description: >-
+      Admins only. Replaces everything in the draft. Zones and components keep the order they
+      are sent in. Send the ID of each one that already has one, and leave it out for a new
+      one; the response has the new IDs. Fails with `draft_changed` if someone saved the draft
+      after the `revision` that is sent.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/templates.yaml#/TemplateDraftContent
+    responses:
+      "200":
+        description: The draft after the change, with its new revision.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/templates.yaml#/TemplateDraft
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+coverage:
+  parameters:
+    - name: template_draft_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  get:
+    operationId: getTemplateDraftCoverage
+    summary: Check which required items a draft does not cover
+    description: >-
+      Admins only. Checks the draft as it was last saved, under the current rule set of its
+      vehicle type.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The result of the check.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/templates.yaml#/TemplateCoverage
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+publish:
+  parameters:
+    - name: template_draft_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  post:
+    operationId: publishTemplateDraft
+    summary: Publish a draft
+    description: >-
+      Admins only. Turns the draft into the next version, which never changes, and removes the
+      draft. Fails with `draft_changed` if someone saved the draft after the `revision` that is
+      sent, with `draft_incomplete` if it has no zones or a zone without components, and with
+      `inspection_type_not_used` if the vehicle type no longer has such inspections.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/templates.yaml#/TemplatePublication
+    responses:
+      "201":
+        description: The new version.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/templates.yaml#/TemplateVersion
+      "422":
+        description: >-
+          Some required items are neither covered nor confirmed, so nothing was published. The
+          `code` is `items_uncovered`.
+        content:
+          application/problem+json:
+            schema:
+              $ref: ../schemas/templates.yaml#/TemplateCoverageProblem
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+versions:
+  get:
+    operationId: listTemplateVersions
+    summary: List the published versions of inspection templates
+    description: >-
+      Every role. The oldest versions come first. The one with the highest `number` for a
+      vehicle type and inspection type is the current one.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - name: vehicle_type_id
+        in: query
+        description: Leave out the templates of other vehicle types.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - name: inspection_type
+        in: query
+        description: Leave out the templates for other inspection types.
+        schema:
+          $ref: ../schemas/enums.yaml#/InspectionType
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of versions, without their zones.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/templates.yaml#/TemplateVersionList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+version:
+  parameters:
+    - name: template_version_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  get:
+    operationId: getTemplateVersion
+    summary: Read a published version
+    description: Every role. A version never changes.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The version.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/templates.yaml#/TemplateVersion
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

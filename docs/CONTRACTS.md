@@ -29,6 +29,18 @@ Names and rules that more than one issue depends on. If an issue and this file d
 | `expected_status` | `due`, `done`, `late`, `missed`, `excused` |
 | `vehicle_status` | `ok`, `open_defects`, `do_not_operate` |
 | `tag_status` | `unassigned`, `active`, `damaged`, `retired` |
+| `fmcsa_item` | `service_brakes`, `parking_brake`, `steering`, `lights_reflectors`, `tires`, `horn`, `wipers`, `mirrors`, `coupling_devices`, `wheels_rims`, `emergency_equipment` |
+
+`fmcsa_item` holds the 11 items of § 396.11, in its order. `service_brakes` includes trailer brake connections.
+
+## Inspection templates
+
+- A template belongs to one vehicle type and one inspection type. It has at most one draft, and published versions numbered from 1.
+- The server creates zone and component IDs. An ID belongs to the vehicle type, and keeps its meaning from one version to the next and across inspection types. A tag in the zone "Front" therefore serves both the pre-trip and the post-trip, if both use the same zone ID.
+- Every component allows the answers `ok` and `defect`. `not_applicable` is optional.
+- Publishing under `fmcsa_396` checks `pre_trip` and `post_trip` templates against the 11 items. Each item needs a component, a reason why it does not apply, or an admin's explicit confirmation. Other inspection types are not checked.
+- Publishing under `none` checks nothing and leaves every FMCSA item out of the version.
+- A version keeps the rule set it was published under. Changing the vehicle type's rule set affects only later versions.
 
 ## Tag address
 

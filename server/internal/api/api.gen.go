@@ -146,6 +146,51 @@ func (e ExpectedStatus) Valid() bool {
 	}
 }
 
+// Defines values for FmcsaItem.
+const (
+	FmcsaItemCouplingDevices    FmcsaItem = "coupling_devices"
+	FmcsaItemEmergencyEquipment FmcsaItem = "emergency_equipment"
+	FmcsaItemHorn               FmcsaItem = "horn"
+	FmcsaItemLightsReflectors   FmcsaItem = "lights_reflectors"
+	FmcsaItemMirrors            FmcsaItem = "mirrors"
+	FmcsaItemParkingBrake       FmcsaItem = "parking_brake"
+	FmcsaItemServiceBrakes      FmcsaItem = "service_brakes"
+	FmcsaItemSteering           FmcsaItem = "steering"
+	FmcsaItemTires              FmcsaItem = "tires"
+	FmcsaItemWheelsRims         FmcsaItem = "wheels_rims"
+	FmcsaItemWipers             FmcsaItem = "wipers"
+)
+
+// Valid indicates whether the value is a known member of the FmcsaItem enum.
+func (e FmcsaItem) Valid() bool {
+	switch e {
+	case FmcsaItemCouplingDevices:
+		return true
+	case FmcsaItemEmergencyEquipment:
+		return true
+	case FmcsaItemHorn:
+		return true
+	case FmcsaItemLightsReflectors:
+		return true
+	case FmcsaItemMirrors:
+		return true
+	case FmcsaItemParkingBrake:
+		return true
+	case FmcsaItemServiceBrakes:
+		return true
+	case FmcsaItemSteering:
+		return true
+	case FmcsaItemTires:
+		return true
+	case FmcsaItemWheelsRims:
+		return true
+	case FmcsaItemWipers:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InspectionType.
 const (
 	InspectionTypePostTrip InspectionType = "post_trip"
@@ -374,6 +419,9 @@ func (e VehicleWarning) Valid() bool {
 	}
 }
 
+// AllowedAnswers Always has `ok` and `defect`. `not_applicable` is optional.
+type AllowedAnswers = []AnswerResult
+
 // AllowedInspectionTypes The inspections that vehicles of this type can have.
 type AllowedInspectionTypes = []InspectionType
 
@@ -454,6 +502,12 @@ type DeviceList struct {
 // ExpectedStatus defines model for ExpectedStatus.
 type ExpectedStatus string
 
+// FmcsaItem defines model for FmcsaItem.
+type FmcsaItem string
+
+// FmcsaItems The FMCSA items that this component covers. Left out if there are none.
+type FmcsaItems = []FmcsaItem
+
 // Id A UUIDv7.
 //
 // Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
@@ -493,6 +547,18 @@ type NewSite struct {
 	//
 	// Example: America/Chicago
 	TimeZone TimeZone `json:"time_zone"`
+}
+
+// NewTemplateDraft defines model for NewTemplateDraft.
+type NewTemplateDraft struct {
+	// FromVersionId A version to copy, with its zone and component IDs. It must belong to the same vehicle type, but can be for another inspection type.
+	FromVersionId  *openapi_types.UUID `json:"from_version_id,omitempty"`
+	InspectionType InspectionType      `json:"inspection_type"`
+
+	// VehicleTypeId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleTypeId Id `json:"vehicle_type_id"`
 }
 
 // NewUser defines model for NewUser.
@@ -551,6 +617,17 @@ type NewVehicleType struct {
 
 // NextCursor Send this as `cursor` to get the next page. Null on the last page.
 type NextCursor = string
+
+// NotApplicableItem defines model for NotApplicableItem.
+type NotApplicableItem struct {
+	Item FmcsaItem `json:"item"`
+
+	// Reason Example: Trailers have no horn
+	Reason string `json:"reason"`
+}
+
+// NotApplicableItems FMCSA items that vehicles of this type do not have, such as a horn on a trailer. Left out if there are none. No component can cover one of them.
+type NotApplicableItems = []NotApplicableItem
 
 // PasswordChange defines model for PasswordChange.
 type PasswordChange struct {
@@ -658,10 +735,232 @@ type SiteName = string
 // TagStatus defines model for TagStatus.
 type TagStatus string
 
+// TemplateComponent defines model for TemplateComponent.
+type TemplateComponent struct {
+	// AllowedAnswers Always has `ok` and `defect`. `not_applicable` is optional.
+	AllowedAnswers   AllowedAnswers `json:"allowed_answers"`
+	DefaultSeverity  DefectSeverity `json:"default_severity"`
+	DefectNeedsPhoto bool           `json:"defect_needs_photo"`
+
+	// FmcsaItems The FMCSA items that this component covers. Left out if there are none.
+	FmcsaItems *FmcsaItems `json:"fmcsa_items,omitempty"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// Instructions Empty if there are none.
+	Instructions string `json:"instructions"`
+
+	// Name Example: Driver side
+	Name TemplateName `json:"name"`
+}
+
+// TemplateComponentInput defines model for TemplateComponentInput.
+type TemplateComponentInput struct {
+	// AllowedAnswers Always has `ok` and `defect`. `not_applicable` is optional.
+	AllowedAnswers   AllowedAnswers `json:"allowed_answers"`
+	DefaultSeverity  DefectSeverity `json:"default_severity"`
+	DefectNeedsPhoto *bool          `json:"defect_needs_photo,omitempty"`
+
+	// FmcsaItems The FMCSA items that this component covers. Left out if there are none.
+	FmcsaItems *FmcsaItems `json:"fmcsa_items,omitempty"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id           *Id     `json:"id,omitempty"`
+	Instructions *string `json:"instructions,omitempty"`
+
+	// Name Example: Driver side
+	Name TemplateName `json:"name"`
+}
+
+// TemplateCoverage defines model for TemplateCoverage.
+type TemplateCoverage struct {
+	// Checked Whether the vehicle type's rule set has required items for this inspection type.
+	Checked bool `json:"checked"`
+
+	// UncoveredItems Required items that no component covers and that are not marked as not applicable.
+	UncoveredItems UncoveredItems `json:"uncovered_items"`
+}
+
+// TemplateCoverageProblem defines model for TemplateCoverageProblem.
+type TemplateCoverageProblem struct {
+	// Code Example: items_uncovered
+	Code   string  `json:"code"`
+	Detail *string `json:"detail,omitempty"`
+	Status int     `json:"status"`
+	Title  string  `json:"title"`
+
+	// UncoveredItems Required items that no component covers and that are not marked as not applicable.
+	UncoveredItems UncoveredItems `json:"uncovered_items"`
+}
+
+// TemplateDraft defines model for TemplateDraft.
+type TemplateDraft struct {
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id             Id             `json:"id"`
+	InspectionType InspectionType `json:"inspection_type"`
+
+	// NotApplicableItems FMCSA items that vehicles of this type do not have, such as a horn on a trailer. Left out if there are none. No component can cover one of them.
+	NotApplicableItems *NotApplicableItems `json:"not_applicable_items,omitempty"`
+
+	// Revision Goes up by one each time the draft is saved with changes.
+	Revision  TemplateRevision `json:"revision"`
+	UpdatedAt time.Time        `json:"updated_at"`
+
+	// VehicleTypeId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleTypeId Id `json:"vehicle_type_id"`
+
+	// Zones In the order they are shown.
+	Zones []TemplateZone `json:"zones"`
+}
+
+// TemplateDraftContent defines model for TemplateDraftContent.
+type TemplateDraftContent struct {
+	// NotApplicableItems FMCSA items that vehicles of this type do not have, such as a horn on a trailer. Left out if there are none. No component can cover one of them.
+	NotApplicableItems *NotApplicableItems `json:"not_applicable_items,omitempty"`
+
+	// Revision Goes up by one each time the draft is saved with changes.
+	Revision TemplateRevision    `json:"revision"`
+	Zones    []TemplateZoneInput `json:"zones"`
+}
+
+// TemplateDraftList defines model for TemplateDraftList.
+type TemplateDraftList struct {
+	Items []TemplateDraftSummary `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// TemplateDraftSummary defines model for TemplateDraftSummary.
+type TemplateDraftSummary struct {
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id             Id             `json:"id"`
+	InspectionType InspectionType `json:"inspection_type"`
+
+	// Revision Goes up by one each time the draft is saved with changes.
+	Revision  TemplateRevision `json:"revision"`
+	UpdatedAt time.Time        `json:"updated_at"`
+
+	// VehicleTypeId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleTypeId Id `json:"vehicle_type_id"`
+}
+
+// TemplateName Example: Driver side
+type TemplateName = string
+
+// TemplatePublication defines model for TemplatePublication.
+type TemplatePublication struct {
+	// ConfirmedUncoveredItems The uncovered items that the admin agreed to publish without. The audit log keeps them.
+	ConfirmedUncoveredItems *[]FmcsaItem `json:"confirmed_uncovered_items,omitempty"`
+
+	// Revision Goes up by one each time the draft is saved with changes.
+	Revision TemplateRevision `json:"revision"`
+}
+
+// TemplateRevision Goes up by one each time the draft is saved with changes.
+type TemplateRevision = int
+
+// TemplateVersion It never changes.
+type TemplateVersion struct {
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id             Id             `json:"id"`
+	InspectionType InspectionType `json:"inspection_type"`
+
+	// NotApplicableItems FMCSA items that vehicles of this type do not have, such as a horn on a trailer. Left out if there are none. No component can cover one of them.
+	NotApplicableItems *NotApplicableItems `json:"not_applicable_items,omitempty"`
+
+	// Number Counts the versions for one vehicle type and inspection type, from 1.
+	Number      int       `json:"number"`
+	PublishedAt time.Time `json:"published_at"`
+	RuleSet     RuleSet   `json:"rule_set"`
+
+	// VehicleTypeId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleTypeId Id `json:"vehicle_type_id"`
+
+	// Zones In the order they are shown.
+	Zones []TemplateZone `json:"zones"`
+}
+
+// TemplateVersionList defines model for TemplateVersionList.
+type TemplateVersionList struct {
+	Items []TemplateVersionSummary `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// TemplateVersionSummary defines model for TemplateVersionSummary.
+type TemplateVersionSummary struct {
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id             Id             `json:"id"`
+	InspectionType InspectionType `json:"inspection_type"`
+
+	// Number Counts the versions for one vehicle type and inspection type, from 1.
+	Number      int       `json:"number"`
+	PublishedAt time.Time `json:"published_at"`
+	RuleSet     RuleSet   `json:"rule_set"`
+
+	// VehicleTypeId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleTypeId Id `json:"vehicle_type_id"`
+}
+
+// TemplateZone defines model for TemplateZone.
+type TemplateZone struct {
+	// Components In the order they are shown.
+	Components []TemplateComponent `json:"components"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// Name Example: Driver side
+	Name         TemplateName `json:"name"`
+	RequiresScan bool         `json:"requires_scan"`
+}
+
+// TemplateZoneInput defines model for TemplateZoneInput.
+type TemplateZoneInput struct {
+	Components []TemplateComponentInput `json:"components"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id *Id `json:"id,omitempty"`
+
+	// Name Example: Driver side
+	Name         TemplateName `json:"name"`
+	RequiresScan *bool        `json:"requires_scan,omitempty"`
+}
+
 // TimeZone An IANA time zone name. It decides when a day starts at the site.
 //
 // Example: America/Chicago
 type TimeZone = string
+
+// UncoveredItems Required items that no component covers and that are not marked as not applicable.
+type UncoveredItems = []FmcsaItem
 
 // UnitNumber The fleet's own name for the vehicle. No two active vehicles share one, ignoring case.
 //
@@ -932,6 +1231,36 @@ type ListSitesParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListTemplateDraftsParams defines parameters for ListTemplateDrafts.
+type ListTemplateDraftsParams struct {
+	// VehicleTypeId Leave out the templates of other vehicle types.
+	VehicleTypeId *Id `form:"vehicle_type_id,omitempty" json:"vehicle_type_id,omitempty"`
+
+	// InspectionType Leave out the templates for other inspection types.
+	InspectionType *InspectionType `form:"inspection_type,omitempty" json:"inspection_type,omitempty"`
+
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListTemplateVersionsParams defines parameters for ListTemplateVersions.
+type ListTemplateVersionsParams struct {
+	// VehicleTypeId Leave out the templates of other vehicle types.
+	VehicleTypeId *Id `form:"vehicle_type_id,omitempty" json:"vehicle_type_id,omitempty"`
+
+	// InspectionType Leave out the templates for other inspection types.
+	InspectionType *InspectionType `form:"inspection_type,omitempty" json:"inspection_type,omitempty"`
+
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
 	// Limit The most items to return.
@@ -985,6 +1314,15 @@ type CreateSiteJSONRequestBody = NewSite
 
 // UpdateSiteJSONRequestBody defines body for UpdateSite for application/json ContentType.
 type UpdateSiteJSONRequestBody = SiteChanges
+
+// CreateTemplateDraftJSONRequestBody defines body for CreateTemplateDraft for application/json ContentType.
+type CreateTemplateDraftJSONRequestBody = NewTemplateDraft
+
+// SaveTemplateDraftJSONRequestBody defines body for SaveTemplateDraft for application/json ContentType.
+type SaveTemplateDraftJSONRequestBody = TemplateDraftContent
+
+// PublishTemplateDraftJSONRequestBody defines body for PublishTemplateDraft for application/json ContentType.
+type PublishTemplateDraftJSONRequestBody = TemplatePublication
 
 // CreateUserJSONRequestBody defines body for CreateUser for application/json ContentType.
 type CreateUserJSONRequestBody = NewUser
@@ -1045,6 +1383,30 @@ type ServerInterface interface {
 	// UpdateSite Edit a site
 	// (PATCH /api/v1/sites/{site_id})
 	UpdateSite(w http.ResponseWriter, r *http.Request, siteId Id)
+	// ListTemplateDrafts List the drafts of inspection templates
+	// (GET /api/v1/template-drafts)
+	ListTemplateDrafts(w http.ResponseWriter, r *http.Request, params ListTemplateDraftsParams)
+	// CreateTemplateDraft Start a draft
+	// (POST /api/v1/template-drafts)
+	CreateTemplateDraft(w http.ResponseWriter, r *http.Request)
+	// GetTemplateDraft Read a draft
+	// (GET /api/v1/template-drafts/{template_draft_id})
+	GetTemplateDraft(w http.ResponseWriter, r *http.Request, templateDraftId Id)
+	// SaveTemplateDraft Save a draft
+	// (PUT /api/v1/template-drafts/{template_draft_id})
+	SaveTemplateDraft(w http.ResponseWriter, r *http.Request, templateDraftId Id)
+	// GetTemplateDraftCoverage Check which required items a draft does not cover
+	// (GET /api/v1/template-drafts/{template_draft_id}/coverage)
+	GetTemplateDraftCoverage(w http.ResponseWriter, r *http.Request, templateDraftId Id)
+	// PublishTemplateDraft Publish a draft
+	// (POST /api/v1/template-drafts/{template_draft_id}/publish)
+	PublishTemplateDraft(w http.ResponseWriter, r *http.Request, templateDraftId Id)
+	// ListTemplateVersions List the published versions of inspection templates
+	// (GET /api/v1/template-versions)
+	ListTemplateVersions(w http.ResponseWriter, r *http.Request, params ListTemplateVersionsParams)
+	// GetTemplateVersion Read a published version
+	// (GET /api/v1/template-versions/{template_version_id})
+	GetTemplateVersion(w http.ResponseWriter, r *http.Request, templateVersionId Id)
 	// ListUsers List the organization's users
 	// (GET /api/v1/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -1164,6 +1526,54 @@ func (_ Unimplemented) CreateSite(w http.ResponseWriter, r *http.Request) {
 // UpdateSite Edit a site
 // (PATCH /api/v1/sites/{site_id})
 func (_ Unimplemented) UpdateSite(w http.ResponseWriter, r *http.Request, siteId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListTemplateDrafts List the drafts of inspection templates
+// (GET /api/v1/template-drafts)
+func (_ Unimplemented) ListTemplateDrafts(w http.ResponseWriter, r *http.Request, params ListTemplateDraftsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateTemplateDraft Start a draft
+// (POST /api/v1/template-drafts)
+func (_ Unimplemented) CreateTemplateDraft(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetTemplateDraft Read a draft
+// (GET /api/v1/template-drafts/{template_draft_id})
+func (_ Unimplemented) GetTemplateDraft(w http.ResponseWriter, r *http.Request, templateDraftId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SaveTemplateDraft Save a draft
+// (PUT /api/v1/template-drafts/{template_draft_id})
+func (_ Unimplemented) SaveTemplateDraft(w http.ResponseWriter, r *http.Request, templateDraftId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetTemplateDraftCoverage Check which required items a draft does not cover
+// (GET /api/v1/template-drafts/{template_draft_id}/coverage)
+func (_ Unimplemented) GetTemplateDraftCoverage(w http.ResponseWriter, r *http.Request, templateDraftId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PublishTemplateDraft Publish a draft
+// (POST /api/v1/template-drafts/{template_draft_id}/publish)
+func (_ Unimplemented) PublishTemplateDraft(w http.ResponseWriter, r *http.Request, templateDraftId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListTemplateVersions List the published versions of inspection templates
+// (GET /api/v1/template-versions)
+func (_ Unimplemented) ListTemplateVersions(w http.ResponseWriter, r *http.Request, params ListTemplateVersionsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetTemplateVersion Read a published version
+// (GET /api/v1/template-versions/{template_version_id})
+func (_ Unimplemented) GetTemplateVersion(w http.ResponseWriter, r *http.Request, templateVersionId Id) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1528,6 +1938,294 @@ func (siw *ServerInterfaceWrapper) UpdateSite(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateSite(w, r, siteId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListTemplateDrafts operation middleware
+func (siw *ServerInterfaceWrapper) ListTemplateDrafts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTemplateDraftsParams
+
+	// ------------- Optional query parameter "vehicle_type_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "vehicle_type_id", r.URL.Query(), &params.VehicleTypeId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "vehicle_type_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_type_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "inspection_type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "inspection_type", r.URL.Query(), &params.InspectionType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "inspection_type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "inspection_type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTemplateDrafts(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateTemplateDraft operation middleware
+func (siw *ServerInterfaceWrapper) CreateTemplateDraft(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateTemplateDraft(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTemplateDraft operation middleware
+func (siw *ServerInterfaceWrapper) GetTemplateDraft(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "template_draft_id" -------------
+	var templateDraftId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template_draft_id", chi.URLParam(r, "template_draft_id"), &templateDraftId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template_draft_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTemplateDraft(w, r, templateDraftId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveTemplateDraft operation middleware
+func (siw *ServerInterfaceWrapper) SaveTemplateDraft(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "template_draft_id" -------------
+	var templateDraftId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template_draft_id", chi.URLParam(r, "template_draft_id"), &templateDraftId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template_draft_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveTemplateDraft(w, r, templateDraftId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTemplateDraftCoverage operation middleware
+func (siw *ServerInterfaceWrapper) GetTemplateDraftCoverage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "template_draft_id" -------------
+	var templateDraftId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template_draft_id", chi.URLParam(r, "template_draft_id"), &templateDraftId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template_draft_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTemplateDraftCoverage(w, r, templateDraftId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PublishTemplateDraft operation middleware
+func (siw *ServerInterfaceWrapper) PublishTemplateDraft(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "template_draft_id" -------------
+	var templateDraftId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template_draft_id", chi.URLParam(r, "template_draft_id"), &templateDraftId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template_draft_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PublishTemplateDraft(w, r, templateDraftId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListTemplateVersions operation middleware
+func (siw *ServerInterfaceWrapper) ListTemplateVersions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTemplateVersionsParams
+
+	// ------------- Optional query parameter "vehicle_type_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "vehicle_type_id", r.URL.Query(), &params.VehicleTypeId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "vehicle_type_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_type_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "inspection_type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "inspection_type", r.URL.Query(), &params.InspectionType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "inspection_type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "inspection_type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTemplateVersions(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTemplateVersion operation middleware
+func (siw *ServerInterfaceWrapper) GetTemplateVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "template_version_id" -------------
+	var templateVersionId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template_version_id", chi.URLParam(r, "template_version_id"), &templateVersionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template_version_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTemplateVersion(w, r, templateVersionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2046,6 +2744,30 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/sites/{site_id}", wrapper.UpdateSite)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/template-drafts", wrapper.ListTemplateDrafts)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/template-drafts", wrapper.CreateTemplateDraft)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/template-drafts/{template_draft_id}", wrapper.GetTemplateDraft)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/template-drafts/{template_draft_id}", wrapper.SaveTemplateDraft)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/template-drafts/{template_draft_id}/coverage", wrapper.GetTemplateDraftCoverage)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/template-drafts/{template_draft_id}/publish", wrapper.PublishTemplateDraft)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/template-versions", wrapper.ListTemplateVersions)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/template-versions/{template_version_id}", wrapper.GetTemplateVersion)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/users", wrapper.ListUsers)
@@ -2588,6 +3310,334 @@ type UpdateSitedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateSitedefaultApplicationProblemPlusJSONResponse) VisitUpdateSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTemplateDraftsRequestObject struct {
+	Params ListTemplateDraftsParams
+}
+
+type ListTemplateDraftsResponseObject interface {
+	VisitListTemplateDraftsResponse(w http.ResponseWriter) error
+}
+
+type ListTemplateDrafts200JSONResponse TemplateDraftList
+
+func (response ListTemplateDrafts200JSONResponse) VisitListTemplateDraftsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTemplateDraftsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListTemplateDraftsdefaultApplicationProblemPlusJSONResponse) VisitListTemplateDraftsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTemplateDraftRequestObject struct {
+	Body *CreateTemplateDraftJSONRequestBody
+}
+
+type CreateTemplateDraftResponseObject interface {
+	VisitCreateTemplateDraftResponse(w http.ResponseWriter) error
+}
+
+type CreateTemplateDraft201JSONResponse TemplateDraft
+
+func (response CreateTemplateDraft201JSONResponse) VisitCreateTemplateDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTemplateDraftdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateTemplateDraftdefaultApplicationProblemPlusJSONResponse) VisitCreateTemplateDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTemplateDraftRequestObject struct {
+	TemplateDraftId Id `json:"template_draft_id"`
+}
+
+type GetTemplateDraftResponseObject interface {
+	VisitGetTemplateDraftResponse(w http.ResponseWriter) error
+}
+
+type GetTemplateDraft200JSONResponse TemplateDraft
+
+func (response GetTemplateDraft200JSONResponse) VisitGetTemplateDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTemplateDraftdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetTemplateDraftdefaultApplicationProblemPlusJSONResponse) VisitGetTemplateDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveTemplateDraftRequestObject struct {
+	TemplateDraftId Id `json:"template_draft_id"`
+	Body            *SaveTemplateDraftJSONRequestBody
+}
+
+type SaveTemplateDraftResponseObject interface {
+	VisitSaveTemplateDraftResponse(w http.ResponseWriter) error
+}
+
+type SaveTemplateDraft200JSONResponse TemplateDraft
+
+func (response SaveTemplateDraft200JSONResponse) VisitSaveTemplateDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveTemplateDraftdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SaveTemplateDraftdefaultApplicationProblemPlusJSONResponse) VisitSaveTemplateDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTemplateDraftCoverageRequestObject struct {
+	TemplateDraftId Id `json:"template_draft_id"`
+}
+
+type GetTemplateDraftCoverageResponseObject interface {
+	VisitGetTemplateDraftCoverageResponse(w http.ResponseWriter) error
+}
+
+type GetTemplateDraftCoverage200JSONResponse TemplateCoverage
+
+func (response GetTemplateDraftCoverage200JSONResponse) VisitGetTemplateDraftCoverageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTemplateDraftCoveragedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetTemplateDraftCoveragedefaultApplicationProblemPlusJSONResponse) VisitGetTemplateDraftCoverageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishTemplateDraftRequestObject struct {
+	TemplateDraftId Id `json:"template_draft_id"`
+	Body            *PublishTemplateDraftJSONRequestBody
+}
+
+type PublishTemplateDraftResponseObject interface {
+	VisitPublishTemplateDraftResponse(w http.ResponseWriter) error
+}
+
+type PublishTemplateDraft201JSONResponse TemplateVersion
+
+func (response PublishTemplateDraft201JSONResponse) VisitPublishTemplateDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishTemplateDraft422ApplicationProblemPlusJSONResponse TemplateCoverageProblem
+
+func (response PublishTemplateDraft422ApplicationProblemPlusJSONResponse) VisitPublishTemplateDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishTemplateDraftdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PublishTemplateDraftdefaultApplicationProblemPlusJSONResponse) VisitPublishTemplateDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTemplateVersionsRequestObject struct {
+	Params ListTemplateVersionsParams
+}
+
+type ListTemplateVersionsResponseObject interface {
+	VisitListTemplateVersionsResponse(w http.ResponseWriter) error
+}
+
+type ListTemplateVersions200JSONResponse TemplateVersionList
+
+func (response ListTemplateVersions200JSONResponse) VisitListTemplateVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTemplateVersionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListTemplateVersionsdefaultApplicationProblemPlusJSONResponse) VisitListTemplateVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTemplateVersionRequestObject struct {
+	TemplateVersionId Id `json:"template_version_id"`
+}
+
+type GetTemplateVersionResponseObject interface {
+	VisitGetTemplateVersionResponse(w http.ResponseWriter) error
+}
+
+type GetTemplateVersion200JSONResponse TemplateVersion
+
+func (response GetTemplateVersion200JSONResponse) VisitGetTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTemplateVersiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetTemplateVersiondefaultApplicationProblemPlusJSONResponse) VisitGetTemplateVersionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -3182,6 +4232,30 @@ type StrictServerInterface interface {
 	// UpdateSite Edit a site
 	// (PATCH /api/v1/sites/{site_id})
 	UpdateSite(ctx context.Context, request UpdateSiteRequestObject) (UpdateSiteResponseObject, error)
+	// ListTemplateDrafts List the drafts of inspection templates
+	// (GET /api/v1/template-drafts)
+	ListTemplateDrafts(ctx context.Context, request ListTemplateDraftsRequestObject) (ListTemplateDraftsResponseObject, error)
+	// CreateTemplateDraft Start a draft
+	// (POST /api/v1/template-drafts)
+	CreateTemplateDraft(ctx context.Context, request CreateTemplateDraftRequestObject) (CreateTemplateDraftResponseObject, error)
+	// GetTemplateDraft Read a draft
+	// (GET /api/v1/template-drafts/{template_draft_id})
+	GetTemplateDraft(ctx context.Context, request GetTemplateDraftRequestObject) (GetTemplateDraftResponseObject, error)
+	// SaveTemplateDraft Save a draft
+	// (PUT /api/v1/template-drafts/{template_draft_id})
+	SaveTemplateDraft(ctx context.Context, request SaveTemplateDraftRequestObject) (SaveTemplateDraftResponseObject, error)
+	// GetTemplateDraftCoverage Check which required items a draft does not cover
+	// (GET /api/v1/template-drafts/{template_draft_id}/coverage)
+	GetTemplateDraftCoverage(ctx context.Context, request GetTemplateDraftCoverageRequestObject) (GetTemplateDraftCoverageResponseObject, error)
+	// PublishTemplateDraft Publish a draft
+	// (POST /api/v1/template-drafts/{template_draft_id}/publish)
+	PublishTemplateDraft(ctx context.Context, request PublishTemplateDraftRequestObject) (PublishTemplateDraftResponseObject, error)
+	// ListTemplateVersions List the published versions of inspection templates
+	// (GET /api/v1/template-versions)
+	ListTemplateVersions(ctx context.Context, request ListTemplateVersionsRequestObject) (ListTemplateVersionsResponseObject, error)
+	// GetTemplateVersion Read a published version
+	// (GET /api/v1/template-versions/{template_version_id})
+	GetTemplateVersion(ctx context.Context, request GetTemplateVersionRequestObject) (GetTemplateVersionResponseObject, error)
 	// ListUsers List the organization's users
 	// (GET /api/v1/users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -3627,6 +4701,233 @@ func (sh *strictHandler) UpdateSite(w http.ResponseWriter, r *http.Request, site
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateSiteResponseObject); ok {
 		if err := validResponse.VisitUpdateSiteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTemplateDrafts operation middleware
+func (sh *strictHandler) ListTemplateDrafts(w http.ResponseWriter, r *http.Request, params ListTemplateDraftsParams) {
+	var request ListTemplateDraftsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTemplateDrafts(ctx, request.(ListTemplateDraftsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTemplateDrafts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTemplateDraftsResponseObject); ok {
+		if err := validResponse.VisitListTemplateDraftsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateTemplateDraft operation middleware
+func (sh *strictHandler) CreateTemplateDraft(w http.ResponseWriter, r *http.Request) {
+	var request CreateTemplateDraftRequestObject
+
+	var body CreateTemplateDraftJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateTemplateDraft(ctx, request.(CreateTemplateDraftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateTemplateDraft")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateTemplateDraftResponseObject); ok {
+		if err := validResponse.VisitCreateTemplateDraftResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTemplateDraft operation middleware
+func (sh *strictHandler) GetTemplateDraft(w http.ResponseWriter, r *http.Request, templateDraftId Id) {
+	var request GetTemplateDraftRequestObject
+
+	request.TemplateDraftId = templateDraftId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetTemplateDraft(ctx, request.(GetTemplateDraftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTemplateDraft")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTemplateDraftResponseObject); ok {
+		if err := validResponse.VisitGetTemplateDraftResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SaveTemplateDraft operation middleware
+func (sh *strictHandler) SaveTemplateDraft(w http.ResponseWriter, r *http.Request, templateDraftId Id) {
+	var request SaveTemplateDraftRequestObject
+
+	request.TemplateDraftId = templateDraftId
+
+	var body SaveTemplateDraftJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SaveTemplateDraft(ctx, request.(SaveTemplateDraftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SaveTemplateDraft")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SaveTemplateDraftResponseObject); ok {
+		if err := validResponse.VisitSaveTemplateDraftResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTemplateDraftCoverage operation middleware
+func (sh *strictHandler) GetTemplateDraftCoverage(w http.ResponseWriter, r *http.Request, templateDraftId Id) {
+	var request GetTemplateDraftCoverageRequestObject
+
+	request.TemplateDraftId = templateDraftId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetTemplateDraftCoverage(ctx, request.(GetTemplateDraftCoverageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTemplateDraftCoverage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTemplateDraftCoverageResponseObject); ok {
+		if err := validResponse.VisitGetTemplateDraftCoverageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PublishTemplateDraft operation middleware
+func (sh *strictHandler) PublishTemplateDraft(w http.ResponseWriter, r *http.Request, templateDraftId Id) {
+	var request PublishTemplateDraftRequestObject
+
+	request.TemplateDraftId = templateDraftId
+
+	var body PublishTemplateDraftJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PublishTemplateDraft(ctx, request.(PublishTemplateDraftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PublishTemplateDraft")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PublishTemplateDraftResponseObject); ok {
+		if err := validResponse.VisitPublishTemplateDraftResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTemplateVersions operation middleware
+func (sh *strictHandler) ListTemplateVersions(w http.ResponseWriter, r *http.Request, params ListTemplateVersionsParams) {
+	var request ListTemplateVersionsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTemplateVersions(ctx, request.(ListTemplateVersionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTemplateVersions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTemplateVersionsResponseObject); ok {
+		if err := validResponse.VisitListTemplateVersionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTemplateVersion operation middleware
+func (sh *strictHandler) GetTemplateVersion(w http.ResponseWriter, r *http.Request, templateVersionId Id) {
+	var request GetTemplateVersionRequestObject
+
+	request.TemplateVersionId = templateVersionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetTemplateVersion(ctx, request.(GetTemplateVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTemplateVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTemplateVersionResponseObject); ok {
+		if err := validResponse.VisitGetTemplateVersionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
