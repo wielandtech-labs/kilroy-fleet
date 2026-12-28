@@ -95,3 +95,16 @@ func (q *Queries) OrgExists(ctx context.Context) (bool, error) {
 	err := row.Scan(&exists)
 	return exists, err
 }
+
+const tryLockOrg = `-- name: TryLockOrg :execrows
+SELECT id FROM orgs WHERE id = $1 FOR NO KEY UPDATE SKIP LOCKED
+`
+
+// Takes the lock of LockOrg if it is free, and otherwise finds no row.
+func (q *Queries) TryLockOrg(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, tryLockOrg, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}

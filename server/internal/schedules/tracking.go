@@ -4,6 +4,7 @@ package schedules
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -73,8 +74,13 @@ func Match(ctx context.Context, q *db.Queries, orgID uuid.UUID, c Completed, now
 		if err != nil {
 			return err
 		}
-		if !row.Day.Equal(dayAt(c.At, zone)) || row.CompletedAt != nil && !c.At.Before(*row.CompletedAt) {
+		if !row.Day.Equal(dayAt(c.At, zone)) {
 			continue
+		}
+		// The days of two rows can overlap after a change of time zone. An inspection still
+		// counts only once, for the earlier day.
+		if row.CompletedAt != nil && !c.At.Before(*row.CompletedAt) {
+			return nil
 		}
 		status := row.Status
 		if status != string(api.ExpectedStatusExcused) { // which only a manager undoes
@@ -85,15 +91,12 @@ func Match(ctx context.Context, q *db.Queries, orgID uuid.UUID, c Completed, now
 			return err
 		}
 		if status == row.Status {
-			continue
+			return nil
 		}
-		err = q.InsertExpectedInspectionChange(ctx, db.InsertExpectedInspectionChangeParams{
+		return q.InsertExpectedInspectionChange(ctx, db.InsertExpectedInspectionChangeParams{
 			OrgID: orgID, ExpectedInspectionID: row.ID, FromStatus: row.Status, ToStatus: status,
 			Cause: string(api.ExpectedChangeCauseInspection), InspectionID: &c.InspectionID, ChangedAt: now,
 		})
-		if err != nil {
-			return err
-		}
 	}
 	return nil
 }
@@ -119,6 +122,9 @@ type MissedArgs struct{}
 // Kind names the job in the queue.
 func (MissedArgs) Kind() string { return "missed_inspections" }
 
+// InsertOpts turns retries off, because the next run does the same work.
+func (MissedArgs) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: 1} }
+
 // MissedWorker does the job that finds missed inspections.
 type MissedWorker struct {
 	river.WorkerDefaults[MissedArgs]
@@ -136,11 +142,16 @@ func (w MissedWorker) Work(ctx context.Context, _ *river.Job[MissedArgs]) error 
 }
 
 // MarkMissed marks each row that is still due at the end of its grace period as missed, and
-// returns how many there were.
+// returns how many there were. It skips an org that is busy, because the next run comes soon and
+// the other orgs should not wait.
 func (s Store) MarkMissed(ctx context.Context) (int64, error) {
 	var total int64
 	err := s.eachOrg(ctx, func(tx pgx.Tx, orgID uuid.UUID) error {
-		count, err := db.New(tx).MarkMissedInspections(ctx, db.MarkMissedInspectionsParams{OrgID: orgID, Now: s.Clock.Now()})
+		q := db.New(tx)
+		if locked, err := q.TryLockOrg(ctx, orgID); err != nil || locked == 0 {
+			return err
+		}
+		count, err := q.MarkMissedInspections(ctx, db.MarkMissedInspectionsParams{OrgID: orgID, Now: s.Clock.Now()})
 		total += count
 		return err
 	})
@@ -218,15 +229,26 @@ func (s Store) Excuse(ctx context.Context, actor access.Actor, id uuid.UUID, rea
 }
 
 // UndoExcuse gives an excused row of the actor's org the status that it would have without the
-// excuse. One of a day ahead follows the schedule again, which may no longer ask for it.
+// excuse. One of a day ahead follows the schedule again, which may no longer ask for it. That is
+// not known once the day has started, so an excuse given ahead of the day then stays.
 func (s Store) UndoExcuse(ctx context.Context, actor access.Actor, id uuid.UUID) error {
 	return s.change(ctx, actor, func(tx pgx.Tx, q *db.Queries, now time.Time) (*uuid.UUID, error) {
-		before, _, err := getExpected(ctx, q, actor.OrgID, id)
+		before, changes, err := getExpected(ctx, q, actor.OrgID, id)
 		if err != nil {
 			return nil, err
 		}
-		if before.Status != string(api.ExpectedStatusExcused) {
+		if before.Status != string(api.ExpectedStatusExcused) || len(changes) == 0 {
 			return nil, ErrNotExcused
+		}
+		excusedAt := changes[len(changes)-1].ChangedAt
+		err = vehicleDayAhead(ctx, q, actor.OrgID, before.VehicleID, before.Day, excusedAt)
+		if err == nil { // the day was still ahead
+			err = vehicleDayAhead(ctx, q, actor.OrgID, before.VehicleID, before.Day, now)
+			if err != nil {
+				return nil, err
+			}
+		} else if !errors.Is(err, ErrDayStarted) {
+			return nil, err
 		}
 		return &before.VehicleID, s.setStatus(ctx, tx, actor, before, db.InsertExpectedInspectionChangeParams{
 			ToStatus: statusAt(before.DeadlineAt, before.GraceEndsAt, before.CompletedAt, now),

@@ -2628,7 +2628,7 @@ export const getUndoExpectedInspectionExcuseUrl = (expectedInspectionId: Id,) =>
 }
 
 /**
- * Managers and admins. The expected inspection gets the status that it would have without the excuse. If its day is still ahead, it follows the schedule again, and is gone if the schedule no longer asks for it. Fails with `not_excused` if it is not excused.
+ * Managers and admins. The expected inspection gets the status that it would have without the excuse. If its day is still ahead, it follows the schedule again, and is gone if the schedule no longer asks for it. An excuse that was given before the day started can only be undone before then, and later fails with `day_started`. Fails with `not_excused` if it is not excused.
  * @summary Undo the excuse of an expected inspection
  */
 export const undoExpectedInspectionExcuse = async (expectedInspectionId: Id, options?: RequestInit): Promise<undoExpectedInspectionExcuseResponse> => {

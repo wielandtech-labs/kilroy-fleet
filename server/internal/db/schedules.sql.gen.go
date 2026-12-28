@@ -509,6 +509,7 @@ SELECT e.id, e.day, e.time_zone, e.deadline_at, e.status, i.completed_at
 FROM expected_inspections e LEFT JOIN inspections i ON i.org_id = e.org_id AND i.id = e.inspection_id
 WHERE e.org_id = $1 AND e.vehicle_id = $2 AND e.inspection_type = $3
   AND e.day BETWEEN $4 AND $5
+ORDER BY e.day
 `
 
 type ListExpectedToMatchParams struct {
@@ -529,7 +530,7 @@ type ListExpectedToMatchRow struct {
 }
 
 // The rows of one vehicle and inspection type on a range of days, with the time at which the
-// inspection that they have was completed.
+// inspection that they have was completed. The earliest day comes first.
 func (q *Queries) ListExpectedToMatch(ctx context.Context, arg ListExpectedToMatchParams) ([]ListExpectedToMatchRow, error) {
 	rows, err := q.db.Query(ctx, listExpectedToMatch,
 		arg.OrgID,

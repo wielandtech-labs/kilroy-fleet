@@ -112,11 +112,12 @@ ORDER BY number;
 
 -- name: ListExpectedToMatch :many
 -- The rows of one vehicle and inspection type on a range of days, with the time at which the
--- inspection that they have was completed.
+-- inspection that they have was completed. The earliest day comes first.
 SELECT e.id, e.day, e.time_zone, e.deadline_at, e.status, i.completed_at
 FROM expected_inspections e LEFT JOIN inspections i ON i.org_id = e.org_id AND i.id = e.inspection_id
 WHERE e.org_id = @org_id AND e.vehicle_id = @vehicle_id AND e.inspection_type = @inspection_type
-  AND e.day BETWEEN @from_day AND @to_day;
+  AND e.day BETWEEN @from_day AND @to_day
+ORDER BY e.day;
 
 -- name: MatchExpectedInspection :exec
 UPDATE expected_inspections SET status = @status, inspection_id = @inspection_id::uuid WHERE org_id = @org_id AND id = @id;

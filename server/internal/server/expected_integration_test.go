@@ -19,6 +19,7 @@ import (
 
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/access"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/jobs"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/schedules"
 )
@@ -215,6 +216,8 @@ func TestLocalDayDecides(t *testing.T) {
 	}
 	w.want("after a change of the time zone", "30", "done", &id, "due>done inspection")
 	w.want("the next day in Tokyo", "31", "due", nil)
+	w.send(w.at("30 16:00")) // the 30th in Chicago, and already the 31st in Tokyo
+	w.want("an inspection that is on both days", "31", "due", nil)
 }
 
 func TestOnlyTheSameTypeAndVehicleCount(t *testing.T) {
@@ -328,6 +331,40 @@ func TestExcuseOfADayAhead(t *testing.T) {
 	added := "expected_inspection.excused " + due + " " + entry("excused", `"reason": "Trade show", `)
 	undone := "expected_inspection.excuse_undone " + excused + " " + due
 	wantRows(t, "audit entries", got, []string{added, undone, added, undone})
+}
+
+// Nobody knows after the day began whether the schedule still asked for the inspection.
+func TestExcuseGivenAheadStaysOnceTheDayStarts(t *testing.T) {
+	t.Parallel()
+	s := newUserServer(t)
+	w := newWatch(t, s, newFleet(t, s))
+	id := w.row("31").ExpectedInspection.Id
+	decode[api.ExpectedInspectionDetail](t, w.excuse(id, "Trade show"), http.StatusOK)
+	w.yard.do(http.MethodPost, holidaysPath, fmt.Sprintf(`{"site_id":%q,"day":"2026-12-31","name":"Closed"}`, w.site.Id), http.StatusCreated)
+	w.at("31 18:00")
+	wantProblem(t, send(t, s, w.admin, http.MethodDelete, excusePath(id), ""), http.StatusConflict, "day_started")
+	w.want("on the holiday", "31", "excused", nil, "due>excused excused")
+}
+
+func TestJobSkipsABusyOrg(t *testing.T) {
+	t.Parallel()
+	s := newUserServer(t)
+	dana, olga := newWatch(t, s, newFleet(t, s)), newWatch(t, s, newOtherFleet(t, s))
+	olga.at("28 15:00")
+	tx, err := s.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(t.Context()) //nolint:errcheck // it is over already, unless the test failed
+	if err := db.New(tx).LockOrg(t.Context(), dana.admin.OrgID); err != nil {
+		t.Fatal(err)
+	}
+	olga.markMissed(1)
+	olga.want("the other org", "28", "missed", nil, "due>missed grace_ended")
+	if err := tx.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	dana.markMissed(1)
 }
 
 func TestListExpectedInspections(t *testing.T) {
