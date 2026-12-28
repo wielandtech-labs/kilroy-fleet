@@ -13,6 +13,7 @@ import (
 
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/access"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/schedules"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
 )
 
@@ -78,6 +79,11 @@ func (s Store) UpdateSite(ctx context.Context, actor access.Actor, id uuid.UUID,
 		err = q.UpdateSite(ctx, db.UpdateSiteParams{Name: after.Name, TimeZone: after.TimeZone, OrgID: actor.OrgID, ID: id})
 		if err != nil {
 			return refused(err)
+		}
+		if before.TimeZone != after.TimeZone {
+			if err := schedules.Refresh(ctx, tx, actor.OrgID, nil, s.Clock.Now()); err != nil {
+				return err
+			}
 		}
 		return s.log(ctx, tx, actor, "site", "updated", id, before.audited(), after.audited())
 	})

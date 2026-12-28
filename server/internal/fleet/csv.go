@@ -19,6 +19,7 @@ import (
 
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/access"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/schedules"
 )
 
 // columns are the headers of a CSV file, in the order they are exported.
@@ -117,7 +118,7 @@ func (s Store) ImportVehicles(ctx context.Context, actor access.Actor, file io.R
 				return err
 			}
 		}
-		return nil
+		return schedules.Refresh(ctx, tx, actor.OrgID, nil, s.Clock.Now())
 	})
 	return result, err
 }

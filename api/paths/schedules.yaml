@@ -1,0 +1,275 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+schedules:
+  get:
+    operationId: listSchedules
+    summary: List the schedules of sites and vehicles
+    description: >-
+      Managers and admins. The oldest schedules come first.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - name: site_id
+        in: query
+        description: Leave out other sites.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - name: vehicle_id
+        in: query
+        description: Leave out other vehicles.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of schedules.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/schedules.yaml#/ScheduleList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+site:
+  parameters:
+    - name: site_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  put:
+    operationId: setSiteSchedule
+    summary: Set the schedule of a site
+    description: >-
+      Admins only. Replaces the site's schedule, if it has one. It applies to every vehicle
+      of the site without a schedule of its own. This changes what is expected from tomorrow
+      on, never today or earlier.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/schedules.yaml#/ScheduleContent
+    responses:
+      "200":
+        description: The schedule.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/schedules.yaml#/Schedule
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  delete:
+    operationId: deleteSiteSchedule
+    summary: Remove the schedule of a site
+    description: >-
+      Admins only. This changes what is expected from tomorrow on, never today or earlier.
+      Fails with `not_found` if the site has no schedule.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "204":
+        description: The schedule is gone.
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+vehicle:
+  parameters:
+    - name: vehicle_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  put:
+    operationId: setVehicleSchedule
+    summary: Set the schedule of a vehicle
+    description: >-
+      Admins only. Replaces the vehicle's schedule, if it has one. The vehicle then ignores
+      its site's schedule, but not its holidays. Without weekdays and inspections, nothing
+      is expected of the vehicle. This changes what is expected from tomorrow on, never
+      today or earlier.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/schedules.yaml#/ScheduleContent
+    responses:
+      "200":
+        description: The schedule.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/schedules.yaml#/Schedule
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  delete:
+    operationId: deleteVehicleSchedule
+    summary: Remove the schedule of a vehicle
+    description: >-
+      Admins only. The vehicle follows its site's schedule again. This changes what is
+      expected from tomorrow on, never today or earlier. Fails with `not_found` if the
+      vehicle has no schedule of its own.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "204":
+        description: The schedule is gone.
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+holidays:
+  get:
+    operationId: listSiteHolidays
+    summary: List the holidays of sites
+    description: >-
+      Managers and admins. The oldest records come first.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - name: site_id
+        in: query
+        description: Leave out other sites.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of holidays.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/schedules.yaml#/SiteHolidayList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  post:
+    operationId: createSiteHoliday
+    summary: Add a holiday to a site
+    description: >-
+      Admins only. Nothing is expected of the site's vehicles on that day, even of those
+      with a schedule of their own. Fails with `day_started` if the day is today or earlier
+      at the site, and with `day_taken` if the site has a holiday then.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/schedules.yaml#/NewSiteHoliday
+    responses:
+      "201":
+        description: The new holiday.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/schedules.yaml#/SiteHoliday
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+holiday:
+  parameters:
+    - name: site_holiday_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  delete:
+    operationId: deleteSiteHoliday
+    summary: Remove a holiday from a site
+    description: >-
+      Admins only. Fails with `day_started` if the day is today or earlier at the site.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "204":
+        description: The holiday is gone.
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+unused_days:
+  get:
+    operationId: listUnusedDays
+    summary: List the days on which vehicles are not used
+    description: >-
+      Managers and admins. The oldest records come first.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - name: vehicle_id
+        in: query
+        description: Leave out other vehicles.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of days.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/schedules.yaml#/UnusedDayList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  post:
+    operationId: createUnusedDay
+    summary: Mark a vehicle as not used on a day
+    description: >-
+      Managers and admins. Nothing is expected of the vehicle on that day. Fails with
+      `day_started` if the day is today or earlier at the vehicle's site, and with
+      `day_taken` if the vehicle is already marked for that day.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/schedules.yaml#/NewUnusedDay
+    responses:
+      "201":
+        description: The new record.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/schedules.yaml#/UnusedDay
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+unused_day:
+  parameters:
+    - name: unused_day_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  delete:
+    operationId: deleteUnusedDay
+    summary: Expect a vehicle to be used after all
+    description: >-
+      Managers and admins. Fails with `day_started` if the day is today or earlier at the
+      vehicle's site.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "204":
+        description: The record is gone.
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
