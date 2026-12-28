@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { DatabaseSync } from 'node:sqlite'
 
 // The phone's own code does not run in Jest. Values in the secure store last for one test,
 // so rendering the app again within a test acts like a restart.
@@ -24,6 +28,39 @@ jest.mock('expo-file-system', () => ({
   })),
 }))
 
+// A real SQLite, which Node has built in. Its files also last for one test.
+const mockFolder = mkdtempSync(join(tmpdir(), 'kilroy-'))
+const mockOpen = new Set<DatabaseSync>()
+
+jest.mock('expo-sqlite', () => ({
+  openDatabaseAsync: jest.fn(async (name: string) => {
+    const { DatabaseSync: Database } = jest.requireActual<typeof import('node:sqlite')>('node:sqlite')
+    const db = new Database(`${mockFolder}/${name}`)
+    mockOpen.add(db)
+    const connection = {
+      execAsync: async (sql: string) => db.exec(sql),
+      runAsync: async (sql: string, ...values: string[]) => db.prepare(sql).run(...values),
+      getFirstAsync: async (sql: string, ...values: string[]) => db.prepare(sql).get(...values) ?? null,
+      getAllAsync: async (sql: string, ...values: string[]) => db.prepare(sql).all(...values),
+      withTransactionAsync: async (task: () => Promise<void>) => {
+        db.exec('BEGIN')
+        try {
+          await task()
+          db.exec('COMMIT')
+        } catch (error) {
+          db.exec('ROLLBACK')
+          throw error
+        }
+      },
+      closeAsync: async () => {
+        db.close()
+        mockOpen.delete(db)
+      },
+    }
+    return connection
+  }),
+}))
+
 /** Deletes the app's files but, like an iPhone, keeps the secure store. */
 export function deleteApp() {
   mockFiles.clear()
@@ -41,6 +78,11 @@ afterEach(() => {
   mockValues.clear()
   mockFiles.clear()
   mockFull = false
+  for (const db of mockOpen) db.close()
+  mockOpen.clear()
+  for (const file of readdirSync(mockFolder)) rmSync(join(mockFolder, file))
   globalThis.fetch = realFetch
   jest.restoreAllMocks()
 })
+
+afterAll(() => rmSync(mockFolder, { recursive: true }))

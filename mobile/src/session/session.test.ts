@@ -67,8 +67,8 @@ test('a lost refresh answer signs the phone out but remembers the driver', async
   const { server, session } = await signedIn()
   server.expireAccessToken()
   const refresh = server.routes[refreshRoute]
-  server.routes[refreshRoute] = (body, token) => {
-    void refresh(body, token)
+  server.routes[refreshRoute] = (...request) => {
+    void refresh(...request)
     server.routes[refreshRoute] = refresh
     throw new TypeError('fetch failed')
   }
@@ -127,9 +127,9 @@ test('tokens never go to a server that replaced the current one', async () => {
   server.expireAccessToken()
   const refresh = server.routes[refreshRoute]
   let answer = () => {}
-  server.routes[refreshRoute] = async (body, token) => {
+  server.routes[refreshRoute] = async (...request) => {
     await new Promise<void>((resolve) => (answer = resolve))
-    return refresh(body, token)
+    return refresh(...request)
   }
   await session.signOut()
   await settle()

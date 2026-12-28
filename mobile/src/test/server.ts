@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Meta } from '../../api/client.gen'
+import type { Meta, SyncReference } from '../../api/client.gen'
 
 export const kilroyUrl = 'https://kilroy.example.com'
 
@@ -17,13 +17,70 @@ const user = {
   roles: ['driver'],
 }
 
-type Handler = (body: Record<string, string>, token: string | undefined) => Response | Promise<Response>
+type Handler = (body: Record<string, string>, token: string | undefined, query: URLSearchParams) => Response | Promise<Response>
 
 export const json = (status: number, body: unknown, headers?: Record<string, string>) =>
   new Response(status === 204 ? null : JSON.stringify(body), { status, headers })
 
 export const refuse = (status: number, code: string, headers?: Record<string, string>) =>
   json(status, { title: code, status, code }, headers)
+
+const id = (kind: string, number: number) => `${kind}-${number}`
+
+export const vehicle = (number: number, more: object = {}) => ({
+  id: id('vehicle', number),
+  unit_number: `T-${number}`,
+  type_id: id('type', 1),
+  site_id: id('site', 1),
+  vin: null,
+  serial_number: `SN-${number}`,
+  plate: null,
+  meter_unit: 'mi' as const,
+  status: 'active' as const,
+  warnings: [],
+  ...more,
+})
+
+export const templateVersion = (number: number) => ({
+  id: id('version', number),
+  vehicle_type_id: id('type', 1),
+  inspection_type: 'pre_trip' as const,
+  number,
+  rule_set: 'none' as const,
+  published_at: '2026-12-28T06:00:00Z',
+  zones: [],
+})
+
+export const tag = (number: number) => ({
+  id: id('tag', number),
+  public_id_sha256: number.toString(16).padStart(64, '0'),
+  vehicle_id: id('vehicle', number),
+  zone_id: id('zone', 1),
+})
+
+/** One page of changes. Without `more`, it is empty, and the last one. */
+export const changes = (cursor: string, more: Partial<SyncReference> = {}): SyncReference => ({
+  reset: false,
+  cursor,
+  more: false,
+  sites: [],
+  vehicle_types: [],
+  vehicles: [],
+  template_versions: [],
+  tags: [],
+  removed_ids: [],
+  ...more,
+})
+
+/** A fleet with two vehicles, one template and one tag. */
+export const wholeFleet = changes('1', {
+  reset: true,
+  sites: [{ id: id('site', 1), name: 'North', time_zone: 'America/Chicago' }],
+  vehicle_types: [{ id: id('type', 1), name: 'Tractor', inspection_types: ['pre_trip'], rule_set: 'none' }],
+  vehicles: [vehicle(1), vehicle(2)],
+  template_versions: [templateVersion(1)],
+  tags: [tag(1)],
+})
 
 /**
  * A Kilroy server that hands out numbered tokens, and like the real one signs the device out
@@ -46,6 +103,10 @@ export class FakeServer {
       return this.issue()
     },
     'GET /api/v1/session': (_, token) => (this.accepts(token) ? json(200, { user }) : refuse(401, 'unauthenticated')),
+    'GET /api/v1/sync/reference': (_, token, query) => {
+      if (!this.accepts(token)) return refuse(401, 'unauthenticated')
+      return json(200, query.has('cursor') ? changes(query.get('cursor')!) : wholeFleet)
+    },
     'DELETE /api/v1/session': (_, token) => {
       if (!this.accepts(token)) return refuse(401, 'unauthenticated')
       this.signedOut = true
@@ -57,12 +118,12 @@ export class FakeServer {
   constructor() {
     globalThis.fetch = (async (url: string, { method = 'GET', ...init }: RequestInit = {}) => {
       if (!this.online) throw new TypeError('fetch failed')
-      const { origin, pathname } = new URL(url)
+      const { origin, pathname, searchParams } = new URL(url)
       const route = `${method} ${pathname}`
       this.requests.push(`${method} ${origin === kilroyUrl ? '' : origin}${pathname}`)
       const token = new Headers(init.headers).get('Authorization')?.replace('Bearer ', '')
       const body = typeof init.body === 'string' ? JSON.parse(init.body) : {}
-      return this.routes[route](body, token)
+      return this.routes[route](body, token, searchParams)
     }) as typeof fetch
   }
 
