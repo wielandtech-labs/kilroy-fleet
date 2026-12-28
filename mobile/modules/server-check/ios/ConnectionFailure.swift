@@ -6,20 +6,41 @@ import Security
 func connectionFailure(_ url: URL) async -> String? {
   let configuration = URLSessionConfiguration.ephemeral
   configuration.timeoutIntervalForRequest = 10
-  let session = URLSession(configuration: configuration)
+  let certificate = CertificateCheck()
+  let session = URLSession(configuration: configuration, delegate: certificate, delegateQueue: nil)
   defer { session.invalidateAndCancel() }
   do {
     _ = try await session.data(from: url)
     return nil
   } catch {
-    return describe(error as NSError)
+    return certificate.problem ?? describe(error as NSError)
+  }
+}
+
+/// Looks at the certificate as it arrives. The error that follows does not always include it:
+/// if the server closes the connection first, iOS reports only that.
+private final class CertificateCheck: NSObject, URLSessionDelegate, @unchecked Sendable {
+  private let lock = NSLock()
+  private var found: String?
+
+  var problem: String? {
+    lock.withLock { found }
+  }
+
+  func urlSession(
+    _ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+  ) {
+    if let trust = challenge.protectionSpace.serverTrust {
+      let problem = certificateProblem(trust)
+      lock.withLock { found = problem }
+    }
+    completionHandler(.performDefaultHandling, nil)
   }
 }
 
 func describe(_ error: NSError) -> String {
   guard error.domain == NSURLErrorDomain else { return "unreachable" }
-  // The code does not tell certificate problems apart, and can be the one for any failure of TLS.
-  if let problem = certificateProblem(error) { return problem }
   switch error.code {
   case NSURLErrorServerCertificateHasBadDate:
     return "certificate_expired"
@@ -33,13 +54,9 @@ func describe(_ error: NSError) -> String {
   }
 }
 
-/// Evaluates the certificate that the server sent once more, if there is one.
-private func certificateProblem(_ error: NSError) -> String? {
-  guard let value = error.userInfo[NSURLErrorFailingURLPeerTrustErrorKey],
-    CFGetTypeID(value as CFTypeRef) == SecTrustGetTypeID()
-  else { return nil }
+func certificateProblem(_ trust: SecTrust) -> String? {
   var failure: CFError?
-  if SecTrustEvaluateWithError(value as! SecTrust, &failure) { return nil }
+  if SecTrustEvaluateWithError(trust, &failure) { return nil }
   var next = failure.map { $0 as Error as NSError }
   while let current = next {
     if current.domain == NSOSStatusErrorDomain && current.code == Int(errSecCertificateExpired) {

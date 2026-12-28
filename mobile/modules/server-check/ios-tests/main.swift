@@ -25,16 +25,14 @@ func untrusted() -> SecTrust {
   return trust!
 }
 
-func failure(_ code: Int, _ trust: SecTrust? = nil) -> String {
-  let userInfo = trust.map { [NSURLErrorFailingURLPeerTrustErrorKey: $0 as Any] } ?? [:]
-  return describe(NSError(domain: NSURLErrorDomain, code: code, userInfo: userInfo))
+func failure(_ code: Int) -> String {
+  describe(NSError(domain: NSURLErrorDomain, code: code))
 }
 
 let cases: [(String, String, String)] = [
-  ("expired, any code", failure(NSURLErrorServerCertificateUntrusted, trust()), "certificate_expired"),
-  ("expired, code for TLS", failure(NSURLErrorSecureConnectionFailed, trust()), "certificate_expired"),
-  ("untrusted, code for TLS", failure(NSURLErrorSecureConnectionFailed, untrusted()), "certificate_invalid"),
-  ("expired, own code", failure(NSURLErrorServerCertificateHasBadDate), "certificate_expired"),
+  ("expired", certificateProblem(trust()) ?? "none", "certificate_expired"),
+  ("untrusted", certificateProblem(untrusted()) ?? "none", "certificate_invalid"),
+  ("expired, by code", failure(NSURLErrorServerCertificateHasBadDate), "certificate_expired"),
   ("unknown authority", failure(NSURLErrorServerCertificateHasUnknownRoot), "certificate_invalid"),
   ("not valid yet", failure(NSURLErrorServerCertificateNotYetValid), "certificate_invalid"),
   ("unknown host", failure(NSURLErrorCannotFindHost), "not_found"),
