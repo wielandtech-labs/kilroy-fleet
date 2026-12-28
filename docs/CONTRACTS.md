@@ -29,6 +29,8 @@ Names and rules that more than one issue depends on. If an issue and this file d
 | `expected_status` | `due`, `done`, `late`, `missed`, `excused` |
 | `vehicle_status` | `ok`, `open_defects`, `do_not_operate` |
 | `tag_status` | `unassigned`, `active`, `damaged`, `retired` |
+| `alert_kind` | `safety_defect`, `hold`, `missed_inspection` |
+| `event_type` | `defect.reported`, `defect.changed`, `certification.signed`, `inspection.submitted`, `inspection.amended`, `inspection.missed`, `hold.placed`, `hold.released` |
 | `fmcsa_item` | `service_brakes`, `parking_brake`, `steering`, `lights_reflectors`, `tires`, `horn`, `wipers`, `mirrors`, `coupling_devices`, `wheels_rims`, `emergency_equipment` |
 
 `fmcsa_item` holds the 11 items of § 396.11, in its order. `service_brakes` includes trailer brake connections.
@@ -223,6 +225,17 @@ An inspection's verification level is the weakest verdict among its required zon
 - In the feed for phones, a vehicle holds its status, its hold and its pending defects. A change to any of them is a change to the vehicle.
 - The app adds the defects reported on that phone. They can only make the status worse. A report leaves the phone's own list with the first sync that starts after the server has accepted it. Whoever writes answers in the app must save, take back and mark these reports with `FleetDatabase`.
 - For `do_not_operate`, the app covers the screen with the reasons and the age of its data until the driver confirms having read them. A new reason brings this back.
+
+## Events, emails and webhooks
+
+- An event is written with `events.Write` in the transaction of the change that it is about, together with the job that sends it. A change that is rolled back sends nothing. Never send anything from a request itself.
+- `docs/WEBHOOKS.md` describes the content of events. Other systems depend on it, so only add to it.
+- People choose their emails for each site: `safety_defect` for a new safety defect or one that was raised to it, `hold` for a hold that was placed, and `missed_inspection`. The last one is for managers and admins, the others also for mechanics. Drivers get none. Nobody gets any without choosing, and only admins can choose for someone else.
+- One event sends at most one email to a person. The server notes that it is about to send before the mail server can accept the email. If it then stops or loses the answer, it does not try again, because the email may have arrived, and it logs this. A refused email is tried again.
+- A webhook gets each event at least once, always with the same ID.
+- Missed inspections of one site and deadline share one event. It waits until no vehicle has time left for that deadline, and leaves out what arrived by then. There is never a second one for the same site and deadline.
+- Webhooks may only lead to public addresses over HTTPS, apart from the networks in `KILROY_WEBHOOK_ALLOWED_NETWORKS`. The address is checked with each connection, because a name can lead somewhere else later. Redirects are not followed.
+- Events and the log of their deliveries are deleted after 30 days. They are not part of the inspection record.
 
 ## Signatures
 

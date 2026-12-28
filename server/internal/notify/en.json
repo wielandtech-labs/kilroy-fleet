@@ -1,0 +1,55 @@
+{
+  "time": "Jan 2, 2006, 3:04 PM MST",
+  "footer": [
+    "",
+    "You get this email because it is chosen for you in Kilroy Fleet. Change it here:",
+    "{{.AlertsURL}}"
+  ],
+  "inspection_type": {
+    "pre_trip": "pre-trip",
+    "post_trip": "post-trip",
+    "pre_shift": "pre-shift"
+  },
+  "safety_defect": {
+    "subject": "Safety-critical defect on {{.Vehicle.UnitNumber}}, {{.Site.Name}}",
+    "body": [
+      "{{if .Raised}}{{.Actor.Name}} raised a defect on {{.Vehicle.UnitNumber}} to safety-critical.{{else}}{{.Actor.Name}} reported a safety-critical defect on {{.Vehicle.UnitNumber}}.{{end}}",
+      "",
+      "Site: {{.Site.Name}}",
+      "{{if .Defect.ComponentName}}Component: {{.Defect.ZoneName}}: {{.Defect.ComponentName}}\n{{end}}Reported: {{.Time .Defect.ReportedAt}}",
+      "Problem: {{.Defect.Note}}",
+      "",
+      "Everyone sees “Do not operate” on this vehicle until the defect has a signed certification.",
+      "",
+      "Open the defect:",
+      "{{.PublicURL}}/defects/{{.Defect.ID}}"
+    ]
+  },
+  "hold": {
+    "subject": "{{.Vehicle.UnitNumber}} is on hold, {{.Site.Name}}",
+    "body": [
+      "{{.Actor.Name}} placed a hold on {{.Vehicle.UnitNumber}}.",
+      "",
+      "Site: {{.Site.Name}}",
+      "Placed: {{.Time .At}}",
+      "Reason: {{.Hold.Reason}}",
+      "",
+      "Everyone sees “Do not operate” on this vehicle until a manager releases the hold.",
+      "",
+      "Open the vehicle:",
+      "{{.PublicURL}}/vehicles/{{.Vehicle.ID}}"
+    ]
+  },
+  "missed_inspection": {
+    "subject": "{{if eq (len .Missed.Inspections) 1}}1 inspection{{else}}{{len .Missed.Inspections}} inspections{{end}} missed at {{.Site.Name}}",
+    "body": [
+      "The server has not received {{if eq (len .Missed.Inspections) 1}}this inspection{{else}}these inspections{{end}}, due at {{.Site.Name}} by {{.Time .Missed.DeadlineAt}}:",
+      "",
+      "{{range .Missed.Inspections}}- {{.Vehicle.UnitNumber}}: {{$.InspectionType .InspectionType}}\n{{end}}",
+      "If a phone had no signal, an inspection that was already done still counts once the phone sends it.",
+      "",
+      "Open the dashboard:",
+      "{{.PublicURL}}/"
+    ]
+  }
+}

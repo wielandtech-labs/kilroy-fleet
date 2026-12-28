@@ -133,11 +133,15 @@ FROM expected_inspection_changes c
 WHERE c.org_id = @org_id AND c.expected_inspection_id = @expected_inspection_id;
 
 -- name: MarkMissedInspections :execrows
--- Rows that are due have no inspection.
+-- Rows that are due have no inspection. Remembers the deadlines, for ListDeadlinesToAnnounce.
 WITH missed AS (
   UPDATE expected_inspections e SET status = 'missed'
   WHERE e.org_id = @org_id AND e.status = 'due' AND e.grace_ends_at <= @now
-  RETURNING e.org_id, e.id
+  RETURNING e.org_id, e.id, e.site_id, e.deadline_at
+), deadlines AS (
+  INSERT INTO missed_deadlines (org_id, site_id, deadline_at)
+  SELECT DISTINCT org_id, site_id, deadline_at FROM missed
+  ON CONFLICT DO NOTHING
 )
 INSERT INTO expected_inspection_changes (org_id, expected_inspection_id, number, from_status, to_status, cause, changed_at)
 SELECT m.org_id, m.id, 1 + (
@@ -145,3 +149,22 @@ SELECT m.org_id, m.id, 1 + (
   WHERE c.org_id = m.org_id AND c.expected_inspection_id = m.id
 ), 'due', 'missed', 'grace_ended', @now
 FROM missed m;
+
+-- name: ListDeadlinesToAnnounce :many
+-- Waits for the vehicles of the site that have a longer grace period after the same deadline.
+SELECT m.site_id, m.deadline_at, s.name AS site_name, s.time_zone
+FROM missed_deadlines m JOIN sites s ON s.org_id = m.org_id AND s.id = m.site_id
+WHERE m.org_id = @org_id AND NOT m.announced AND NOT EXISTS (
+  SELECT FROM expected_inspections e
+  WHERE e.org_id = m.org_id AND e.site_id = m.site_id AND e.deadline_at = m.deadline_at AND e.status = 'due'
+)
+ORDER BY m.deadline_at, m.site_id;
+
+-- name: ListMissedAtDeadline :many
+SELECT e.id, e.day, e.inspection_type, e.vehicle_id, v.unit_number
+FROM expected_inspections e JOIN vehicles v ON v.org_id = e.org_id AND v.id = e.vehicle_id
+WHERE e.org_id = @org_id AND e.site_id = @site_id AND e.deadline_at = @deadline_at AND e.status = 'missed'
+ORDER BY v.unit_number, e.inspection_type, e.id;
+
+-- name: MarkDeadlineAnnounced :exec
+UPDATE missed_deadlines SET announced = true WHERE org_id = @org_id AND site_id = @site_id AND deadline_at = @deadline_at;

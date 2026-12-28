@@ -26,6 +26,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/photos/storage"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/tagcrypto"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/taghelp"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/webhooks"
 )
 
 // shutdownTimeout is how long open requests get to finish. Docker kills a container 10
@@ -50,6 +51,12 @@ type Server struct {
 	// TrustedProxies are the networks of reverse proxies, whose X-Forwarded-For header is
 	// believed.
 	TrustedProxies []netip.Prefix
+
+	// Email says whether there is a mail server for alerts.
+	Email bool
+
+	// WebhookNetwork decides where webhooks may lead.
+	WebhookNetwork webhooks.Network
 
 	// Dashboard answers every GET outside the API that no other route does. Without one,
 	// those get 404.

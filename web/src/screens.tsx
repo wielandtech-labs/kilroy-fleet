@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { ReactNode } from 'react'
+import Alerts from './pages/alerts/Alerts.tsx'
 import DefectPage from './pages/defects/DefectPage.tsx'
 import Defects from './pages/defects/Defects.tsx'
 import Enroll from './pages/Enroll.tsx'
@@ -19,6 +20,8 @@ import Templates from './pages/templates/Templates.tsx'
 import VersionPage from './pages/templates/VersionPage.tsx'
 import UserPage from './pages/users/UserPage.tsx'
 import Users from './pages/users/Users.tsx'
+import WebhookPage from './pages/webhooks/WebhookPage.tsx'
+import Webhooks from './pages/webhooks/Webhooks.tsx'
 import type { Access } from './session.ts'
 import { t } from './text/index.ts'
 
@@ -55,4 +58,7 @@ export const screens: Screen[] = [
   { path: '/users', roles: [], menu: t('nav.users'), element: <Users /> },
   { path: '/users/:userId', roles: [], element: <UserPage /> },
   { path: '/enroll', roles: ['manager'], menu: t('nav.enroll'), element: <Enroll /> },
+  { path: '/alerts', roles: ['manager', 'mechanic'], menu: t('nav.alerts'), element: <Alerts /> },
+  { path: '/webhooks', roles: [], menu: t('nav.webhooks'), element: <Webhooks /> },
+  { path: '/webhooks/:webhookId', roles: [], element: <WebhookPage /> },
 ]

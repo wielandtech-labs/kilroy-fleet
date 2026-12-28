@@ -5,14 +5,15 @@ import { useParams } from 'react-router'
 import { createPasswordReset, updateUser, type PasswordResetLink, type User } from '../../api/client.gen.ts'
 import { call, errorText } from '../../api/errors.ts'
 import Confirm from '../../components/Confirm.tsx'
+import CopyField from '../../components/CopyField.tsx'
 import Dialog from '../../components/Dialog.tsx'
-import { TextField } from '../../components/Form.tsx'
 import { useNotify } from '../../components/Notifications.tsx'
 import { usersKey, useUsers } from '../../lists.ts'
 import { useSave } from '../../save.ts'
 import Page from '../../shell/Page.tsx'
 import { dateTime } from '../../text/dates.ts'
 import { t } from '../../text/index.ts'
+import AlertSettings, { alertKinds } from '../alerts/AlertSettings.tsx'
 import { NotFound } from '../NotFound.tsx'
 import Devices from './Devices.tsx'
 import UserDialog, { roleNames } from './UserDialog.tsx'
@@ -66,6 +67,12 @@ function Account({ user }: { user: User }) {
           <div><dt>{t('users.status')}</dt><dd>{t(user.active ? 'users.active' : 'users.deactivated')}</dd></div>
         </dl>
       </div>
+      {user.active && alertKinds(user).length > 0 && (
+        <section>
+          <h2>{t('alerts.title')}</h2>
+          <AlertSettings user={user} />
+        </section>
+      )}
       <Devices user={user} />
       {open === 'edit' && (
         <UserDialog user={user} onClose={close} onSaved={({ name }) => notify({ tone: 'success', text: t('users.saved', { name }) })} />
@@ -96,21 +103,11 @@ function StatusDialog({ user, onClose }: { user: User; onClose: () => void }) {
 }
 
 function LinkDialog({ user: { name }, link, onClose }: { user: User; link: PasswordResetLink; onClose: () => void }) {
-  const notify = useNotify()
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link.url)
-      notify({ tone: 'success', text: t('reset_link.copied') })
-    } catch {
-      notify({ tone: 'error', text: t('reset_link.not_copied') })
-    }
-  }
   return (
     <Dialog title={t('reset_link.title', { name })} onClose={onClose}>
       <div className="stack">
         <p>{t('reset_link.text', { name, until: dateTime(link.expires_at) })}</p>
-        <TextField label={t('reset_link.link')} hint={t('reset_link.once')} readOnly value={link.url} onFocus={(event) => event.target.select()} />
-        <div className="buttons"><button type="button" className="primary" onClick={() => void copy()}>{t('reset_link.copy')}</button></div>
+        <CopyField label={t('reset_link.link')} value={link.url} action={t('reset_link.copy')} copied={t('reset_link.copied')} />
       </div>
     </Dialog>
   )

@@ -60,6 +60,16 @@ var rules = map[string]access.Rule{
 	"PATCH /api/v1/users/{user_id}": adminOnly,
 	"GET /api/v1/people":            shop,
 
+	// Everyone but admins can only see and choose their own, which the operation checks.
+	"GET /api/v1/users/{user_id}/alerts": shop,
+	"PUT /api/v1/users/{user_id}/alerts": shop,
+
+	"GET /api/v1/webhooks":                         adminOnly,
+	"POST /api/v1/webhooks":                        adminOnly,
+	"PATCH /api/v1/webhooks/{webhook_id}":          adminOnly,
+	"DELETE /api/v1/webhooks/{webhook_id}":         adminOnly,
+	"GET /api/v1/webhooks/{webhook_id}/deliveries": adminOnly,
+
 	// Drivers read these too, because the app keeps the fleet on the phone.
 	"GET /api/v1/sites":                                   access.SignedIn,
 	"POST /api/v1/sites":                                  adminOnly,

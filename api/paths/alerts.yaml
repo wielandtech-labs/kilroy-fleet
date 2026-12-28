@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+item:
+  parameters:
+    - name: user_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  get:
+    operationId: getUserAlerts
+    summary: Show which emails a user gets
+    description: >-
+      Mechanics, managers and admins. Everyone but admins can read only their own.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The user's choices.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/alerts.yaml#/UserAlerts
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  put:
+    operationId: setUserAlerts
+    summary: Choose which emails a user gets
+    description: >-
+      Mechanics, managers and admins. Everyone but admins can choose only for themselves. This
+      replaces all choices of the user. Mechanics can get `safety_defect` and `hold`, managers and
+      admins also `missed_inspection`, and drivers none. A role that is taken away later ends the
+      emails that need it.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/alerts.yaml#/AlertContent
+    responses:
+      "200":
+        description: The user's choices after the change.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/alerts.yaml#/UserAlerts
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

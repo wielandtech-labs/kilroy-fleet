@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+SiteAlerts:
+  type: object
+  required: [site_id, alerts]
+  properties:
+    site_id:
+      $ref: common.yaml#/Id
+    alerts:
+      type: array
+      description: The emails that the user wants from this site.
+      items:
+        $ref: enums.yaml#/AlertKind
+
+AlertContent:
+  type: object
+  required: [sites]
+  properties:
+    sites:
+      type: array
+      description: The sites from which the user wants emails. From other sites they get none.
+      items:
+        $ref: "#/SiteAlerts"
+
+UserAlerts:
+  type: object
+  required: [sites, email_configured]
+  properties:
+    sites:
+      type: array
+      items:
+        $ref: "#/SiteAlerts"
+    email_configured:
+      type: boolean
+      description: False if the server has no mail server to send emails with. Nobody gets any then.

@@ -48,6 +48,11 @@ They read their settings from environment variables:
 | `KILROY_S3_BUCKET` | none | Name of the bucket. It must exist |
 | `KILROY_S3_ACCESS_KEY_ID`, `KILROY_S3_SECRET_ACCESS_KEY` | none | Keys that may read, write and delete objects in the bucket |
 | `KILROY_S3_REGION` | `us-east-1` | Region of the bucket |
+| `KILROY_SMTP_ADDR` | none | Host and port of the mail server for email alerts, such as `smtp.example.com:587` |
+| `KILROY_SMTP_FROM` | none | Address that emails come from, such as `Kilroy Fleet <kilroy@example.com>`. Required with a mail server |
+| `KILROY_SMTP_SECURITY` | `starttls` | `starttls`, `tls` for a server that encrypts from the start, usually on port 465, or `none` |
+| `KILROY_SMTP_USERNAME`, `KILROY_SMTP_PASSWORD` | none | Sign-in for the mail server, if it needs one. Not allowed with `none`, which would show the password to others |
+| `KILROY_WEBHOOK_ALLOWED_NETWORKS` | none | Private networks that webhooks may lead to, such as `10.20.0.0/16` |
 
 Behind a reverse proxy, set `KILROY_TRUSTED_PROXIES`. Repeated wrong passwords from one address are blocked for up to 15 minutes, and without this setting everyone seems to share the proxy's address.
 
@@ -56,6 +61,10 @@ A password link works once, for 24 hours. It opens a page of the dashboard, so `
 In `KILROY_TAG_KEYS`, a version is a number from 1 to 255. A key is 64 random hex characters, such as the output of `openssl rand -hex 32`. Keep a copy somewhere safe: without the key that a tag was written with, its codes cannot be checked, and it must be written again.
 
 `kilroy serve` needs either `KILROY_PHOTO_DIR` or the `KILROY_S3` settings. Photos are part of the inspection records, so include the folder or bucket in your backups. Do not make the bucket public, and do not let a web server share the folder: `kilroy serve` shows photos only to signed-in users.
+
+Without a mail server, everything works except email alerts, and events from that time are not sent later. An email that could have been sent just before a crash is not sent again, so that nobody gets it twice; the log then names it.
+
+[Webhooks](docs/WEBHOOKS.md) tell other systems about events. Their secrets are in the database, because the server signs with them, so keep its backups private.
 
 `kilroy migrate` creates a Postgres role named `kilroy_app`, so the user in `KILROY_DATABASE_URL` must be allowed to create roles. The other commands switch to that role, which can add audit entries but not change or delete them.
 

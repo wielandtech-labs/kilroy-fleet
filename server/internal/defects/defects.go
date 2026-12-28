@@ -24,6 +24,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/audit"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/clock"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/events"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
 )
 
@@ -506,6 +507,10 @@ func insert(ctx context.Context, tx pgx.Tx, q *db.Queries, orgID uuid.UUID, d De
 	if err := insertEvent(ctx, q, orgID, d.ID, first); err != nil {
 		return err
 	}
+	d.Note = orEmpty(first.Text)
+	if err := announce(ctx, tx, orgID, d, first, api.EventTypeDefectReported); err != nil {
+		return err
+	}
 	return log(ctx, tx, orgID, d.ID, first, nil, d.audited())
 }
 
@@ -523,7 +528,34 @@ func add(ctx context.Context, tx pgx.Tx, q *db.Queries, orgID uuid.UUID, d Defec
 	if err != nil {
 		return err
 	}
+	if err := announce(ctx, tx, orgID, d, e, api.EventTypeDefectChanged); err != nil {
+		return err
+	}
 	return log(ctx, tx, orgID, d.ID, e, before, d.audited())
+}
+
+// announce tells webhooks about an event of a defect, which has already changed the defect. It
+// also causes an email if the defect was just reported as a safety defect, or raised to one.
+func announce(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, d Defect, e Event, as api.EventType) error {
+	var alert api.AlertKind
+	if e.Severity != nil && *e.Severity == api.DefectSeveritySafety {
+		alert = api.AlertKindSafetyDefect
+	}
+	change := e.API()
+	return events.Write(ctx, tx, orgID, d.VehicleID, e.ActorID, alert, events.Payload{
+		Type: as, At: e.At, Defect: d.announced(), Change: &change,
+	})
+}
+
+func (d Defect) announced() *events.Defect {
+	a := events.Defect{
+		ID: d.ID, Status: d.Status, Severity: d.Severity, Revision: d.Revision, AssigneeID: d.AssigneeID,
+		ReportedAt: d.ReportedAt.UTC(), Note: d.Note,
+	}
+	if d.Component != nil {
+		a.ZoneName, a.ComponentName = &d.Component.ZoneName, &d.Component.Name
+	}
+	return &a
 }
 
 func insertEvent(ctx context.Context, q *db.Queries, orgID, id uuid.UUID, e Event) error {

@@ -29,6 +29,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/jobs"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/logs"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/migrate"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/notify"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/photos"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/photos/storage"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/schedules"
@@ -36,6 +37,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/starters"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/verdict"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/webhooks"
 )
 
 // version is set by release builds with -ldflags "-X main.version=1.2.3".
@@ -139,12 +141,17 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *s
 		return err
 	}
 	expected := schedules.Store{Pool: pool, Clock: clock.System{}}
+	network := webhooks.Network{Allowed: cfg.WebhookNetworks}
 	client, err := jobs.New(pool, logger,
 		jobs.Every(24*time.Hour, schedules.Worker{Store: expected, Logger: logger}, schedules.Args{}),
 		jobs.Every(time.Minute, schedules.MissedWorker{Store: expected, Logger: logger}, schedules.MissedArgs{}),
 		jobs.Every(24*time.Hour, photos.Worker{
 			Store: photos.Store{Pool: pool, Clock: clock.System{}, Storage: content}, Logger: logger,
 		}, photos.Args{}),
+		jobs.Work(notify.Dispatcher{Pool: pool, Clock: clock.System{}, Email: cfg.Mailer != nil}),
+		jobs.Work(notify.EmailWorker{Pool: pool, Clock: clock.System{}, Logger: logger, Mailer: cfg.Mailer, PublicURL: cfg.PublicURL}),
+		jobs.Work(webhooks.Worker{Pool: pool, Clock: clock.System{}, Network: network}),
+		jobs.Every(24*time.Hour, notify.Cleaner{Pool: pool, Clock: clock.System{}, Logger: logger}, notify.CleanArgs{}),
 	)
 	if err != nil {
 		return err
@@ -160,6 +167,7 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *s
 	srv := &server.Server{
 		Pool: pool, Jobs: client, Logger: logger, Clock: clock.System{}, Version: version,
 		PublicURL: cfg.PublicURL, TagKeys: cfg.TagKeys, Photos: content, TrustedProxies: cfg.TrustedProxies, Dashboard: pages,
+		Email: cfg.Mailer != nil, WebhookNetwork: network,
 	}
 	return srv.Run(ctx, listener)
 }

@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+collection:
+  get:
+    operationId: listWebhooks
+    summary: List the webhooks
+    description: Admins only. The oldest come first.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of webhooks.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/webhooks.yaml#/WebhookList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  post:
+    operationId: createWebhook
+    summary: Add a webhook
+    description: >-
+      Admins only. The server sends each new event of these types to the address, signed as
+      `docs/WEBHOOKS.md` describes. The answer holds the secret for checking signatures, which is
+      never shown again. Fails with `address_not_allowed` if the address leads to a private
+      network that the server's settings do not allow, and with `address_not_found` if its name
+      cannot be looked up.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/webhooks.yaml#/NewWebhook
+    responses:
+      "201":
+        description: The new webhook and its secret.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/webhooks.yaml#/CreatedWebhook
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+item:
+  parameters:
+    - name: webhook_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  patch:
+    operationId: updateWebhook
+    summary: Edit a webhook
+    description: >-
+      Admins only. Changes only the fields that are sent. The secret stays the same. Events that
+      are still waiting go to the new address. Fails as adding one does.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/webhooks.yaml#/WebhookChanges
+    responses:
+      "200":
+        description: The webhook after the change.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/webhooks.yaml#/Webhook
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  delete:
+    operationId: deleteWebhook
+    summary: Remove a webhook
+    description: >-
+      Admins only. Its delivery log goes too, and events that are still waiting are not sent.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "204":
+        description: The webhook is gone.
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+deliveries:
+  parameters:
+    - name: webhook_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  get:
+    operationId: listWebhookDeliveries
+    summary: List what was sent to a webhook
+    description: Admins only. The latest events come first. The server keeps them for 30 days.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of deliveries.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/webhooks.yaml#/WebhookDeliveryList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

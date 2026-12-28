@@ -5,6 +5,34 @@ import {
   getServerUrl
 } from './server';
 
+/**
+ * What an email can tell someone about.
+ */
+export type AlertKind = typeof AlertKind[keyof typeof AlertKind];
+
+
+export const AlertKind = {
+  safety_defect: 'safety_defect',
+  hold: 'hold',
+  missed_inspection: 'missed_inspection',
+} as const;
+
+/**
+ * A UUIDv7.
+ */
+export type Id = string;
+
+export interface SiteAlerts {
+  /** The emails that the user wants from this site. */
+  alerts: AlertKind[];
+  site_id: Id;
+}
+
+export interface AlertContent {
+  /** The sites from which the user wants emails. From other sites they get none. */
+  sites: SiteAlerts[];
+}
+
 export type AnswerResult = typeof AnswerResult[keyof typeof AnswerResult];
 
 
@@ -34,11 +62,6 @@ export const InspectionType = {
  * @minItems 1
  */
 export type AllowedInspectionTypes = InspectionType[];
-
-/**
- * A UUIDv7.
- */
-export type Id = string;
 
 export interface Amendment {
   author_id: Id;
@@ -269,6 +292,49 @@ export interface CertificationStatement {
 
 export interface CertificationStatements {
   statements: CertificationStatement[];
+}
+
+/**
+ * What a webhook can tell another system about.
+ */
+export type EventType = typeof EventType[keyof typeof EventType];
+
+
+export const EventType = {
+  defectreported: 'defect.reported',
+  defectchanged: 'defect.changed',
+  certificationsigned: 'certification.signed',
+  inspectionsubmitted: 'inspection.submitted',
+  inspectionamended: 'inspection.amended',
+  inspectionmissed: 'inspection.missed',
+  holdplaced: 'hold.placed',
+  holdreleased: 'hold.released',
+} as const;
+
+/**
+ * The events to send.
+ * @minItems 1
+ */
+export type EventTypes = EventType[];
+
+/**
+ * An https address without a user name or password. It can use http only if it leads to a network that the server's settings allow.
+ * @minLength 1
+ * @maxLength 2000
+ */
+export type WebhookUrl = string;
+
+export interface Webhook {
+  created_at: string;
+  event_types: EventTypes;
+  id: Id;
+  url: WebhookUrl;
+}
+
+export interface CreatedWebhook {
+  /** The receiver needs it to check signatures. The server never shows it again. */
+  secret: string;
+  webhook: Webhook;
 }
 
 export interface Credentials {
@@ -922,6 +988,11 @@ export interface NewVehicleType {
   rule_set: RuleSet;
 }
 
+export interface NewWebhook {
+  event_types: EventTypes;
+  url: WebhookUrl;
+}
+
 export interface NotApplicableItem {
   item: FmcsaItem;
   /**
@@ -1531,6 +1602,12 @@ export interface UnusedDayList {
   next_cursor: NextCursor | null;
 }
 
+export interface UserAlerts {
+  /** False if the server has no mail server to send emails with. Nobody gets any then. */
+  email_configured: boolean;
+  sites: SiteAlerts[];
+}
+
 export interface UserChanges {
   active?: boolean;
   email?: UserEmail;
@@ -1623,6 +1700,66 @@ export interface VehicleZones {
 
 export interface VehicleZonesList {
   items: VehicleZones[];
+  next_cursor: NextCursor | null;
+}
+
+export type WebhookError = typeof WebhookError[keyof typeof WebhookError];
+
+
+export const WebhookError = {
+  address_not_allowed: 'address_not_allowed',
+  dns_failed: 'dns_failed',
+  tls_failed: 'tls_failed',
+  timeout: 'timeout',
+  connection_failed: 'connection_failed',
+  bad_status: 'bad_status',
+} as const;
+
+export interface WebhookAttempt {
+  at: string;
+  /** Why the try failed. Not set if it did not. */
+  error?: WebhookError;
+  /** Counts from 1 for each delivery. */
+  number: number;
+  /** The HTTP status of the answer. Not set if there was none. */
+  response_status?: number;
+}
+
+export interface WebhookChanges {
+  event_types?: EventTypes;
+  url?: WebhookUrl;
+}
+
+/**
+ * `pending` until the receiver has answered with a status from 200 to 299, or the server has given up.
+ */
+export type WebhookDeliveryStatus = typeof WebhookDeliveryStatus[keyof typeof WebhookDeliveryStatus];
+
+
+export const WebhookDeliveryStatus = {
+  pending: 'pending',
+  delivered: 'delivered',
+  failed: 'failed',
+} as const;
+
+export interface WebhookDelivery {
+  /** Every try, the first one first. */
+  attempts: WebhookAttempt[];
+  event_at: string;
+  /** The receiver gets it as `webhook-id`, the same one with every try. */
+  event_id: Id;
+  event_type: EventType;
+  id: Id;
+  status: WebhookDeliveryStatus;
+}
+
+export interface WebhookDeliveryList {
+  items: WebhookDelivery[];
+  next_cursor: NextCursor | null;
+}
+
+export interface WebhookList {
+  items: Webhook[];
   next_cursor: NextCursor | null;
 }
 
@@ -1980,6 +2117,28 @@ export type ImportVehiclesParams = {
 };
 
 export type ListVehicleHoldsParams = {
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
+export type ListWebhooksParams = {
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
+export type ListWebhookDeliveriesParams = {
   /**
    * The most items to return.
    * @minimum 1
@@ -5657,6 +5816,107 @@ export const updateUser = async (userId: Id,
 
 
 
+export type getUserAlertsResponse200 = {
+  data: UserAlerts
+  status: 200
+}
+
+export type getUserAlertsResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getUserAlertsResponseSuccess = (getUserAlertsResponse200) & {
+  headers: Headers;
+};
+export type getUserAlertsResponseError = (getUserAlertsResponseDefault) & {
+  headers: Headers;
+};
+
+export type getUserAlertsResponse = (getUserAlertsResponseSuccess | getUserAlertsResponseError)
+
+export const getGetUserAlertsUrl = (userId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/users/${userId}/alerts`
+}
+
+/**
+ * Mechanics, managers and admins. Everyone but admins can read only their own.
+ * @summary Show which emails a user gets
+ */
+export const getUserAlerts = async (userId: Id, options?: RequestInit): Promise<getUserAlertsResponse> => {
+
+  const res = await fetch(getGetUserAlertsUrl(userId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getUserAlertsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getUserAlertsResponse
+}
+
+
+
+export type setUserAlertsResponse200 = {
+  data: UserAlerts
+  status: 200
+}
+
+export type setUserAlertsResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type setUserAlertsResponseSuccess = (setUserAlertsResponse200) & {
+  headers: Headers;
+};
+export type setUserAlertsResponseError = (setUserAlertsResponseDefault) & {
+  headers: Headers;
+};
+
+export type setUserAlertsResponse = (setUserAlertsResponseSuccess | setUserAlertsResponseError)
+
+export const getSetUserAlertsUrl = (userId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/users/${userId}/alerts`
+}
+
+/**
+ * Mechanics, managers and admins. Everyone but admins can choose only for themselves. This replaces all choices of the user. Mechanics can get `safety_defect` and `hold`, managers and admins also `missed_inspection`, and drivers none. A role that is taken away later ends the emails that need it.
+ * @summary Choose which emails a user gets
+ */
+export const setUserAlerts = async (userId: Id,
+    alertContent: AlertContent, options?: RequestInit): Promise<setUserAlertsResponse> => {
+
+  const res = await fetch(getSetUserAlertsUrl(userId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', alertContent, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setUserAlertsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as setUserAlertsResponse
+}
+
+
+
 export type createPasswordResetResponse201 = {
   data: PasswordResetLink
   status: 201
@@ -6505,4 +6765,272 @@ export const setVehicleSchedule = async (vehicleId: Id,
 
   const data: setVehicleScheduleResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as setVehicleScheduleResponse
+}
+
+
+
+export type listWebhooksResponse200 = {
+  data: WebhookList
+  status: 200
+}
+
+export type listWebhooksResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listWebhooksResponseSuccess = (listWebhooksResponse200) & {
+  headers: Headers;
+};
+export type listWebhooksResponseError = (listWebhooksResponseDefault) & {
+  headers: Headers;
+};
+
+export type listWebhooksResponse = (listWebhooksResponseSuccess | listWebhooksResponseError)
+
+export const getListWebhooksUrl = (params?: ListWebhooksParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${getServerUrl()}/api/v1/webhooks?${stringifiedParams}` : `${getServerUrl()}/api/v1/webhooks`
+}
+
+/**
+ * Admins only. The oldest come first.
+ * @summary List the webhooks
+ */
+export const listWebhooks = async (params?: ListWebhooksParams, options?: RequestInit): Promise<listWebhooksResponse> => {
+
+  const res = await fetch(getListWebhooksUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listWebhooksResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listWebhooksResponse
+}
+
+
+
+export type createWebhookResponse201 = {
+  data: CreatedWebhook
+  status: 201
+}
+
+export type createWebhookResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 201>
+}
+
+export type createWebhookResponseSuccess = (createWebhookResponse201) & {
+  headers: Headers;
+};
+export type createWebhookResponseError = (createWebhookResponseDefault) & {
+  headers: Headers;
+};
+
+export type createWebhookResponse = (createWebhookResponseSuccess | createWebhookResponseError)
+
+export const getCreateWebhookUrl = () => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/webhooks`
+}
+
+/**
+ * Admins only. The server sends each new event of these types to the address, signed as `docs/WEBHOOKS.md` describes. The answer holds the secret for checking signatures, which is never shown again. Fails with `address_not_allowed` if the address leads to a private network that the server's settings do not allow, and with `address_not_found` if its name cannot be looked up.
+ * @summary Add a webhook
+ */
+export const createWebhook = async (newWebhook: NewWebhook, options?: RequestInit): Promise<createWebhookResponse> => {
+
+  const res = await fetch(getCreateWebhookUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newWebhook, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createWebhookResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createWebhookResponse
+}
+
+
+
+export type deleteWebhookResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteWebhookResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type deleteWebhookResponseSuccess = (deleteWebhookResponse204) & {
+  headers: Headers;
+};
+export type deleteWebhookResponseError = (deleteWebhookResponseDefault) & {
+  headers: Headers;
+};
+
+export type deleteWebhookResponse = (deleteWebhookResponseSuccess | deleteWebhookResponseError)
+
+export const getDeleteWebhookUrl = (webhookId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/webhooks/${webhookId}`
+}
+
+/**
+ * Admins only. Its delivery log goes too, and events that are still waiting are not sent.
+ * @summary Remove a webhook
+ */
+export const deleteWebhook = async (webhookId: Id, options?: RequestInit): Promise<deleteWebhookResponse> => {
+
+  const res = await fetch(getDeleteWebhookUrl(webhookId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: deleteWebhookResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as deleteWebhookResponse
+}
+
+
+
+export type updateWebhookResponse200 = {
+  data: Webhook
+  status: 200
+}
+
+export type updateWebhookResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type updateWebhookResponseSuccess = (updateWebhookResponse200) & {
+  headers: Headers;
+};
+export type updateWebhookResponseError = (updateWebhookResponseDefault) & {
+  headers: Headers;
+};
+
+export type updateWebhookResponse = (updateWebhookResponseSuccess | updateWebhookResponseError)
+
+export const getUpdateWebhookUrl = (webhookId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/webhooks/${webhookId}`
+}
+
+/**
+ * Admins only. Changes only the fields that are sent. The secret stays the same. Events that are still waiting go to the new address. Fails as adding one does.
+ * @summary Edit a webhook
+ */
+export const updateWebhook = async (webhookId: Id,
+    webhookChanges: WebhookChanges, options?: RequestInit): Promise<updateWebhookResponse> => {
+
+  const res = await fetch(getUpdateWebhookUrl(webhookId),
+  {
+    ...options,
+    ...jsonRequestOptions('PATCH', webhookChanges, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: updateWebhookResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as updateWebhookResponse
+}
+
+
+
+export type listWebhookDeliveriesResponse200 = {
+  data: WebhookDeliveryList
+  status: 200
+}
+
+export type listWebhookDeliveriesResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listWebhookDeliveriesResponseSuccess = (listWebhookDeliveriesResponse200) & {
+  headers: Headers;
+};
+export type listWebhookDeliveriesResponseError = (listWebhookDeliveriesResponseDefault) & {
+  headers: Headers;
+};
+
+export type listWebhookDeliveriesResponse = (listWebhookDeliveriesResponseSuccess | listWebhookDeliveriesResponseError)
+
+export const getListWebhookDeliveriesUrl = (webhookId: Id,
+    params?: ListWebhookDeliveriesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${getServerUrl()}/api/v1/webhooks/${webhookId}/deliveries?${stringifiedParams}` : `${getServerUrl()}/api/v1/webhooks/${webhookId}/deliveries`
+}
+
+/**
+ * Admins only. The latest events come first. The server keeps them for 30 days.
+ * @summary List what was sent to a webhook
+ */
+export const listWebhookDeliveries = async (webhookId: Id,
+    params?: ListWebhookDeliveriesParams, options?: RequestInit): Promise<listWebhookDeliveriesResponse> => {
+
+  const res = await fetch(getListWebhookDeliveriesUrl(webhookId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listWebhookDeliveriesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listWebhookDeliveriesResponse
 }

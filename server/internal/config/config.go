@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/mail"
 	"net/netip"
 	"net/url"
 	"os"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/notify"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/photos/storage"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/tagcrypto"
 )
@@ -33,6 +35,11 @@ type Config struct {
 	PublicURL string
 	// TrustedProxies are the networks of reverse proxies in front of the server.
 	TrustedProxies []netip.Prefix
+
+	// Mailer sends the emails, or is nil if there is no mail server.
+	Mailer *notify.Mailer
+	// WebhookNetworks are the private networks that webhooks may lead to.
+	WebhookNetworks []netip.Prefix
 }
 
 // Photos says where photos are kept: in Folder, or in a bucket if S3 is not nil. Without
@@ -64,15 +71,31 @@ func Load(getenv func(string) string) (Config, error) {
 		cfg.PublicURL = origin
 	}
 
-	if list := getenv("KILROY_TRUSTED_PROXIES"); list != "" {
+	for _, v := range []struct {
+		name, example string
+		networks      *[]netip.Prefix
+	}{
+		{"KILROY_TRUSTED_PROXIES", "127.0.0.1/32,172.16.0.0/12", &cfg.TrustedProxies},
+		{"KILROY_WEBHOOK_ALLOWED_NETWORKS", "10.20.0.0/16,fd12:3456::/32", &cfg.WebhookNetworks},
+	} {
+		list := getenv(v.name)
+		if list == "" {
+			continue
+		}
 		for item := range strings.SplitSeq(list, ",") {
 			prefix, err := netip.ParsePrefix(strings.TrimSpace(item))
 			if err != nil {
-				problems = append(problems, fmt.Errorf("KILROY_TRUSTED_PROXIES contains %q, but must be a list of networks, such as 127.0.0.1/32,172.16.0.0/12", item))
+				problems = append(problems, fmt.Errorf("%s contains %q, but must be a list of networks, such as %s", v.name, item, v.example))
 				continue
 			}
-			cfg.TrustedProxies = append(cfg.TrustedProxies, prefix)
+			*v.networks = append(*v.networks, prefix)
 		}
+	}
+
+	if mailer, err := loadMailer(getenv); err != nil {
+		problems = append(problems, err)
+	} else {
+		cfg.Mailer = mailer
 	}
 
 	if addr := getenv("KILROY_LISTEN_ADDR"); addr != "" {
@@ -148,6 +171,40 @@ func loadPhotos(getenv func(string) string) (Photos, error) {
 	}
 	s3.Endpoint = endpoint
 	return Photos{S3: &s3}, nil
+}
+
+// loadMailer returns nil if no mail server is set. It never repeats the password in its errors.
+func loadMailer(getenv func(string) string) (*notify.Mailer, error) {
+	m := notify.Mailer{
+		Addr: getenv("KILROY_SMTP_ADDR"), Security: notify.Security(getenv("KILROY_SMTP_SECURITY")),
+		Username: getenv("KILROY_SMTP_USERNAME"), Password: getenv("KILROY_SMTP_PASSWORD"),
+	}
+	from := getenv("KILROY_SMTP_FROM")
+	if m == (notify.Mailer{}) && from == "" {
+		return nil, nil
+	}
+	if host, _, err := net.SplitHostPort(m.Addr); err != nil || host == "" || !validAddr(m.Addr) {
+		return nil, fmt.Errorf("KILROY_SMTP_ADDR is %q, but must be the host and port of the mail server, such as smtp.example.com:587", m.Addr)
+	}
+	sender, err := mail.ParseAddress(from)
+	if err != nil {
+		return nil, fmt.Errorf("KILROY_SMTP_FROM is %q, but must be the address that emails come from, such as Kilroy Fleet <kilroy@example.com>", from)
+	}
+	m.From = *sender
+	switch m.Security {
+	case "":
+		m.Security = notify.StartTLS
+	case notify.StartTLS, notify.ImplicitTLS, notify.NoTLS:
+	default:
+		return nil, fmt.Errorf("KILROY_SMTP_SECURITY is %q, but must be starttls, tls or none", m.Security)
+	}
+	if (m.Username == "") != (m.Password == "") {
+		return nil, errors.New("KILROY_SMTP_USERNAME and KILROY_SMTP_PASSWORD must be set together, or not at all")
+	}
+	if m.Username != "" && m.Security == notify.NoTLS {
+		return nil, errors.New("KILROY_SMTP_SECURITY is none, but a password must not be sent without encryption")
+	}
+	return &m, nil
 }
 
 // LoadTagKeys reads the master keys for secure tags from KILROY_TAG_KEYS, or from the

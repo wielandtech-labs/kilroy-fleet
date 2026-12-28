@@ -15,6 +15,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/access"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/events"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
 )
 
@@ -151,11 +152,47 @@ func (s Store) MarkMissed(ctx context.Context) (int64, error) {
 		if locked, err := q.TryLockOrg(ctx, orgID); err != nil || locked == 0 {
 			return err
 		}
-		count, err := q.MarkMissedInspections(ctx, db.MarkMissedInspectionsParams{OrgID: orgID, Now: s.Clock.Now()})
+		now := s.Clock.Now()
+		count, err := q.MarkMissedInspections(ctx, db.MarkMissedInspectionsParams{OrgID: orgID, Now: now})
+		if err != nil {
+			return err
+		}
 		total += count
-		return err
+		return announceMissed(ctx, tx, q, orgID, now)
 	})
 	return total, err
+}
+
+// announceMissed writes one event for each site and deadline at which inspections were missed,
+// once the site has no more to wait for. If all of them arrived in the meantime, there is
+// nothing to tell.
+func announceMissed(ctx context.Context, tx pgx.Tx, q *db.Queries, orgID uuid.UUID, now time.Time) error {
+	deadlines, err := q.ListDeadlinesToAnnounce(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	for _, d := range deadlines {
+		rows, err := q.ListMissedAtDeadline(ctx, db.ListMissedAtDeadlineParams{OrgID: orgID, SiteID: d.SiteID, DeadlineAt: d.DeadlineAt})
+		if err != nil {
+			return err
+		}
+		if len(rows) > 0 {
+			missed := events.MissedInspection{DeadlineAt: d.DeadlineAt.UTC(), Inspections: make([]events.Missed, len(rows))}
+			for i, row := range rows {
+				missed.Inspections[i] = events.Missed{
+					ExpectedInspectionID: row.ID, Vehicle: events.Vehicle{ID: row.VehicleID, UnitNumber: row.UnitNumber},
+					InspectionType: api.InspectionType(row.InspectionType), Day: row.Day.Format(time.DateOnly),
+				}
+			}
+			if err := events.WriteMissed(ctx, tx, orgID, events.Site{ID: d.SiteID, Name: d.SiteName, TimeZone: d.TimeZone}, now, missed); err != nil {
+				return err
+			}
+		}
+		if err := q.MarkDeadlineAnnounced(ctx, db.MarkDeadlineAnnouncedParams{OrgID: orgID, SiteID: d.SiteID, DeadlineAt: d.DeadlineAt}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ListExpected returns up to limit expected inspections of an org whose ID comes after the

@@ -278,6 +278,49 @@ func (q *Queries) InsertUnusedDay(ctx context.Context, arg InsertUnusedDayParams
 	return err
 }
 
+const listDeadlinesToAnnounce = `-- name: ListDeadlinesToAnnounce :many
+SELECT m.site_id, m.deadline_at, s.name AS site_name, s.time_zone
+FROM missed_deadlines m JOIN sites s ON s.org_id = m.org_id AND s.id = m.site_id
+WHERE m.org_id = $1 AND NOT m.announced AND NOT EXISTS (
+  SELECT FROM expected_inspections e
+  WHERE e.org_id = m.org_id AND e.site_id = m.site_id AND e.deadline_at = m.deadline_at AND e.status = 'due'
+)
+ORDER BY m.deadline_at, m.site_id
+`
+
+type ListDeadlinesToAnnounceRow struct {
+	SiteID     uuid.UUID
+	DeadlineAt time.Time
+	SiteName   string
+	TimeZone   string
+}
+
+// Waits for the vehicles of the site that have a longer grace period after the same deadline.
+func (q *Queries) ListDeadlinesToAnnounce(ctx context.Context, orgID uuid.UUID) ([]ListDeadlinesToAnnounceRow, error) {
+	rows, err := q.db.Query(ctx, listDeadlinesToAnnounce, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDeadlinesToAnnounceRow
+	for rows.Next() {
+		var i ListDeadlinesToAnnounceRow
+		if err := rows.Scan(
+			&i.SiteID,
+			&i.DeadlineAt,
+			&i.SiteName,
+			&i.TimeZone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listExpectedInspectionChanges = `-- name: ListExpectedInspectionChanges :many
 SELECT number, from_status, to_status, cause, inspection_id, actor_id, reason, changed_at
 FROM expected_inspection_changes
@@ -598,6 +641,53 @@ func (q *Queries) ListHolidaysFrom(ctx context.Context, arg ListHolidaysFromPara
 	return items, nil
 }
 
+const listMissedAtDeadline = `-- name: ListMissedAtDeadline :many
+SELECT e.id, e.day, e.inspection_type, e.vehicle_id, v.unit_number
+FROM expected_inspections e JOIN vehicles v ON v.org_id = e.org_id AND v.id = e.vehicle_id
+WHERE e.org_id = $1 AND e.site_id = $2 AND e.deadline_at = $3 AND e.status = 'missed'
+ORDER BY v.unit_number, e.inspection_type, e.id
+`
+
+type ListMissedAtDeadlineParams struct {
+	OrgID      uuid.UUID
+	SiteID     uuid.UUID
+	DeadlineAt time.Time
+}
+
+type ListMissedAtDeadlineRow struct {
+	ID             uuid.UUID
+	Day            time.Time
+	InspectionType string
+	VehicleID      uuid.UUID
+	UnitNumber     string
+}
+
+func (q *Queries) ListMissedAtDeadline(ctx context.Context, arg ListMissedAtDeadlineParams) ([]ListMissedAtDeadlineRow, error) {
+	rows, err := q.db.Query(ctx, listMissedAtDeadline, arg.OrgID, arg.SiteID, arg.DeadlineAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMissedAtDeadlineRow
+	for rows.Next() {
+		var i ListMissedAtDeadlineRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Day,
+			&i.InspectionType,
+			&i.VehicleID,
+			&i.UnitNumber,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSchedules = `-- name: ListSchedules :many
 
 SELECT id, site_id, vehicle_id, weekdays, inspections FROM schedules
@@ -846,11 +936,30 @@ func (q *Queries) ListVehiclesToSchedule(ctx context.Context, arg ListVehiclesTo
 	return items, nil
 }
 
+const markDeadlineAnnounced = `-- name: MarkDeadlineAnnounced :exec
+UPDATE missed_deadlines SET announced = true WHERE org_id = $1 AND site_id = $2 AND deadline_at = $3
+`
+
+type MarkDeadlineAnnouncedParams struct {
+	OrgID      uuid.UUID
+	SiteID     uuid.UUID
+	DeadlineAt time.Time
+}
+
+func (q *Queries) MarkDeadlineAnnounced(ctx context.Context, arg MarkDeadlineAnnouncedParams) error {
+	_, err := q.db.Exec(ctx, markDeadlineAnnounced, arg.OrgID, arg.SiteID, arg.DeadlineAt)
+	return err
+}
+
 const markMissedInspections = `-- name: MarkMissedInspections :execrows
 WITH missed AS (
   UPDATE expected_inspections e SET status = 'missed'
   WHERE e.org_id = $1 AND e.status = 'due' AND e.grace_ends_at <= $2
-  RETURNING e.org_id, e.id
+  RETURNING e.org_id, e.id, e.site_id, e.deadline_at
+), deadlines AS (
+  INSERT INTO missed_deadlines (org_id, site_id, deadline_at)
+  SELECT DISTINCT org_id, site_id, deadline_at FROM missed
+  ON CONFLICT DO NOTHING
 )
 INSERT INTO expected_inspection_changes (org_id, expected_inspection_id, number, from_status, to_status, cause, changed_at)
 SELECT m.org_id, m.id, 1 + (
@@ -865,7 +974,7 @@ type MarkMissedInspectionsParams struct {
 	Now   time.Time
 }
 
-// Rows that are due have no inspection.
+// Rows that are due have no inspection. Remembers the deadlines, for ListDeadlinesToAnnounce.
 func (q *Queries) MarkMissedInspections(ctx context.Context, arg MarkMissedInspectionsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, markMissedInspections, arg.OrgID, arg.Now)
 	if err != nil {

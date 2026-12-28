@@ -24,7 +24,15 @@ const (
 	// cancelled. River runs a cancelled job again later.
 	softStop = 5 * time.Second
 	hardStop = 2 * time.Second
+
+	// A job that was running when the server crashed runs again after this time, or after its
+	// own Timeout if that is longer. No job may take longer than River's usual minute without
+	// saying so in Timeout.
+	rescueAfter = 2 * time.Minute
 )
+
+// WebhookQueue is for jobs that wait for the servers of others.
+const WebhookQueue = "webhooks"
 
 // Worker is the code for one kind of job. Make one with Work or Every.
 type Worker func(*river.Config)
@@ -61,10 +69,13 @@ func New(pool *pgxpool.Pool, logger *slog.Logger, workers ...Worker) (*Client, e
 		Logger:          logger,
 		SoftStopTimeout: softStop,
 		// Rebuilding indexes takes the tables' owner, which the server's role is not.
-		ReindexerIndexNames: []string{},
+		ReindexerIndexNames:  []string{},
+		RescueStuckJobsAfter: rescueAfter,
 	}
 	if len(workers) > 0 { // River refuses to start without any
-		cfg.Queues = map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: maxWorkers}}
+		cfg.Queues = map[string]river.QueueConfig{
+			river.QueueDefault: {MaxWorkers: maxWorkers}, WebhookQueue: {MaxWorkers: maxWorkers},
+		}
 		cfg.Workers = river.NewWorkers()
 		for _, add := range workers {
 			add(cfg)
