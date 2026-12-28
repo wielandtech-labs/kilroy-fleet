@@ -23,6 +23,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/auth"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/clock"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/jobs"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/taghelp"
 )
 
 // shutdownTimeout is how long open requests get to finish. Docker kills a container 10
@@ -73,6 +74,8 @@ func (s *Server) Handler() http.Handler {
 
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { writeText(w, "ok") })
 	r.Get("/readyz", s.readyz)
+	r.Get("/t/{public_id}", taghelp.ServeHTTP)
+	r.Head("/t/{public_id}", taghelp.ServeHTTP)
 
 	strict := api.NewStrictHandlerWithOptions(s, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  badRequest,

@@ -3,6 +3,7 @@
 package tagcrypto
 
 import (
+	"crypto/rand"
 	"encoding/base32"
 	"encoding/hex"
 	"errors"
@@ -20,6 +21,16 @@ var (
 )
 
 var publicIDEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
+
+// NewPublicID returns a random ID for a new tag.
+func NewPublicID() string {
+	var id [16]byte
+	_, _ = rand.Read(id[:]) // never fails; it ends the process instead
+	return publicIDEncoding.EncodeToString(id[:])
+}
+
+// QRAddress returns the text of a tag's QR code. The public URL has no slash at the end.
+func QRAddress(publicURL, publicID string) string { return publicURL + "/t/" + publicID }
 
 // Address is the content of a tag address.
 type Address struct {

@@ -205,6 +205,17 @@ export const FmcsaItem = {
  */
 export type FmcsaItems = FmcsaItem[];
 
+/**
+ * The label sheet to print on, both US Letter. `square_2in` has 12 labels of 2 by 2 inches, as Avery 22806. `wide_2x4in` has 10 labels of 2 by 4 inches, as Avery 5163.
+ */
+export type LabelSize = typeof LabelSize[keyof typeof LabelSize];
+
+
+export const LabelSize = {
+  square_2in: 'square_2in',
+  wide_2x4in: 'wide_2x4in',
+} as const;
+
 export interface Meta {
   /** The oldest driver app version that this server accepts. */
   minimum_app_version: string;
@@ -244,6 +255,15 @@ export type TimeZone = string;
 export interface NewSite {
   name: SiteName;
   time_zone: TimeZone;
+}
+
+export interface NewTags {
+  /**
+     * How many tags to create.
+     * @minimum 1
+     * @maximum 200
+     */
+  count: number;
 }
 
 export interface NewTemplateDraft {
@@ -396,6 +416,22 @@ export interface SiteList {
   next_cursor: NextCursor | null;
 }
 
+/**
+ * The time that a tag was in a zone of a vehicle. It includes the moment it starts, but not the moment it ends. A tag that is in no zone now has no `assignment`.
+ */
+export interface TagAssignment {
+  /**
+     * Null while the tag is still there.
+     * @nullable
+     */
+  ended_at: string | null;
+  id: Id;
+  started_at: string;
+  tag_id: Id;
+  vehicle_id: Id;
+  zone_id: Id;
+}
+
 export type TagStatus = typeof TagStatus[keyof typeof TagStatus];
 
 
@@ -405,6 +441,76 @@ export const TagStatus = {
   damaged: 'damaged',
   retired: 'retired',
 } as const;
+
+export interface Tag {
+  assignment?: TagAssignment;
+  created_at: string;
+  id: Id;
+  /** The last part of the tag's address, as described in docs/CONTRACTS.md. */
+  public_id: string;
+  /** @nullable */
+  retired_at: string | null;
+  /** @nullable */
+  retired_reason: string | null;
+  status: TagStatus;
+}
+
+export interface TagAssignmentList {
+  items: TagAssignment[];
+  next_cursor: NextCursor | null;
+}
+
+export interface TagBatch {
+  items: Tag[];
+}
+
+export interface TagLabels {
+  size: LabelSize;
+  /**
+     * The labels are in this order.
+     * @minItems 1
+     * @maxItems 1000
+     */
+  tag_ids: Id[];
+}
+
+export interface TagList {
+  items: Tag[];
+  next_cursor: NextCursor | null;
+}
+
+export interface TagLookup {
+  /**
+     * The whole text of the tag or QR code. The host and any query values are ignored.
+     * @maxLength 2000
+     */
+  address: string;
+}
+
+export interface TagPlace {
+  /** Take the tag from the zone where it is now. */
+  move?: boolean;
+  vehicle_id: Id;
+  zone_id: Id;
+}
+
+/**
+ * Why the tag is no longer used.
+ * @minLength 1
+ * @maxLength 200
+ */
+export type TagReason = string;
+
+export interface TagReplacement {
+  /** Take the new tag from the zone where it is now. */
+  move?: boolean;
+  new_tag_id: Id;
+  reason: TagReason;
+}
+
+export interface TagRetirement {
+  reason: TagReason;
+}
 
 /**
  * @minLength 1
@@ -682,6 +788,26 @@ export interface VehicleTypeList {
   next_cursor: NextCursor | null;
 }
 
+export interface VehicleZone {
+  /** Whether a current template has the zone. A zone that none has is listed only while it still holds a tag. */
+  in_use: boolean;
+  name: string;
+  /** Whether a current template asks for a scan here. */
+  requires_scan: boolean;
+  tag?: Tag;
+  zone_id: Id;
+}
+
+export interface VehicleZones {
+  vehicle_id: Id;
+  zones: VehicleZone[];
+}
+
+export interface VehicleZonesList {
+  items: VehicleZones[];
+  next_cursor: NextCursor | null;
+}
+
 /**
  * The request failed.
  */
@@ -711,6 +837,38 @@ export type ListDevicesParams = {
 };
 
 export type ListSitesParams = {
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
+export type ListTagAssignmentsParams = {
+  /** Leave out other tags. */
+  tag_id?: Id;
+  /** Leave out other vehicles. */
+  vehicle_id?: Id;
+  /** Leave out other zones. */
+  zone_id?: Id;
+  /** Leave out assignments that did not hold at this time. */
+  at?: string;
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
+export type ListTagsParams = {
+  /** Leave out tags with another status. */
+  status?: TagStatus;
   /**
    * The most items to return.
    * @minimum 1
@@ -763,6 +921,19 @@ export type ListUsersParams = {
 };
 
 export type ListVehicleTypesParams = {
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
+export type ListVehicleZonesParams = {
+  /** Leave out other vehicles. */
+  vehicle_id?: Id;
   /**
    * The most items to return.
    * @minimum 1
@@ -1481,6 +1652,418 @@ export const updateSite = async (siteId: Id,
 
   const data: updateSiteResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as updateSiteResponse
+}
+
+
+
+export type listTagAssignmentsResponse200 = {
+  data: TagAssignmentList
+  status: 200
+}
+
+export type listTagAssignmentsResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listTagAssignmentsResponseSuccess = (listTagAssignmentsResponse200) & {
+  headers: Headers;
+};
+export type listTagAssignmentsResponseError = (listTagAssignmentsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listTagAssignmentsResponse = (listTagAssignmentsResponseSuccess | listTagAssignmentsResponseError)
+
+export const getListTagAssignmentsUrl = (params?: ListTagAssignmentsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/tag-assignments?${stringifiedParams}` : `/api/v1/tag-assignments`
+}
+
+/**
+ * Managers and admins. With `vehicle_id`, `zone_id` and `at`, this gives the tag that a zone had at that time, or nothing. The oldest records come first.
+ * @summary List where tags were and when
+ */
+export const listTagAssignments = async (params?: ListTagAssignmentsParams, options?: RequestInit): Promise<listTagAssignmentsResponse> => {
+
+  const res = await fetch(getListTagAssignmentsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listTagAssignmentsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listTagAssignmentsResponse
+}
+
+
+
+export type printTagLabelsResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type printTagLabelsResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type printTagLabelsResponseSuccess = (printTagLabelsResponse200) & {
+  headers: Headers;
+};
+export type printTagLabelsResponseError = (printTagLabelsResponseDefault) & {
+  headers: Headers;
+};
+
+export type printTagLabelsResponse = (printTagLabelsResponseSuccess | printTagLabelsResponseError)
+
+export const getPrintTagLabelsUrl = () => {
+
+
+
+
+  return `/api/v1/tag-labels`
+}
+
+/**
+ * Admins only. Each label has the tag's QR code and the start of its public ID, and the unit number and zone name if the tag is in a zone. Changes nothing. Fails with `tag_unusable` if a tag is damaged or retired.
+ * @summary Make a PDF of labels
+ */
+export const printTagLabels = async (tagLabels: TagLabels, options?: RequestInit): Promise<printTagLabelsResponse> => {
+
+  const res = await fetch(getPrintTagLabelsUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', tagLabels, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: printTagLabelsResponse['data'] = body as printTagLabelsResponse['data']
+  return { data, status: res.status, headers: res.headers } as printTagLabelsResponse
+}
+
+
+
+export type listTagsResponse200 = {
+  data: TagList
+  status: 200
+}
+
+export type listTagsResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listTagsResponseSuccess = (listTagsResponse200) & {
+  headers: Headers;
+};
+export type listTagsResponseError = (listTagsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listTagsResponse = (listTagsResponseSuccess | listTagsResponseError)
+
+export const getListTagsUrl = (params?: ListTagsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/tags?${stringifiedParams}` : `/api/v1/tags`
+}
+
+/**
+ * Managers and admins. Includes retired tags. The oldest records come first.
+ * @summary List the organization's tags
+ */
+export const listTags = async (params?: ListTagsParams, options?: RequestInit): Promise<listTagsResponse> => {
+
+  const res = await fetch(getListTagsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listTagsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listTagsResponse
+}
+
+
+
+export type createTagsResponse201 = {
+  data: TagBatch
+  status: 201
+}
+
+export type createTagsResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 201>
+}
+
+export type createTagsResponseSuccess = (createTagsResponse201) & {
+  headers: Headers;
+};
+export type createTagsResponseError = (createTagsResponseDefault) & {
+  headers: Headers;
+};
+
+export type createTagsResponse = (createTagsResponseSuccess | createTagsResponseError)
+
+export const getCreateTagsUrl = () => {
+
+
+
+
+  return `/api/v1/tags`
+}
+
+/**
+ * Admins only. The tags are unassigned until each one gets a zone.
+ * @summary Create a batch of tags
+ */
+export const createTags = async (newTags: NewTags, options?: RequestInit): Promise<createTagsResponse> => {
+
+  const res = await fetch(getCreateTagsUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newTags, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createTagsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createTagsResponse
+}
+
+
+
+export type lookUpTagResponse200 = {
+  data: Tag
+  status: 200
+}
+
+export type lookUpTagResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type lookUpTagResponseSuccess = (lookUpTagResponse200) & {
+  headers: Headers;
+};
+export type lookUpTagResponseError = (lookUpTagResponseDefault) & {
+  headers: Headers;
+};
+
+export type lookUpTagResponse = (lookUpTagResponseSuccess | lookUpTagResponseError)
+
+export const getLookUpTagUrl = () => {
+
+
+
+
+  return `/api/v1/tags/lookup`
+}
+
+/**
+ * Managers and admins. Finds the tag that a phone scanned, and where it is now. This records nothing. Fails with `not_found` if the organization has no such tag.
+ * @summary Find the tag with an address
+ */
+export const lookUpTag = async (tagLookup: TagLookup, options?: RequestInit): Promise<lookUpTagResponse> => {
+
+  const res = await fetch(getLookUpTagUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', tagLookup, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: lookUpTagResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as lookUpTagResponse
+}
+
+
+
+export type assignTagResponse200 = {
+  data: Tag
+  status: 200
+}
+
+export type assignTagResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type assignTagResponseSuccess = (assignTagResponse200) & {
+  headers: Headers;
+};
+export type assignTagResponseError = (assignTagResponseDefault) & {
+  headers: Headers;
+};
+
+export type assignTagResponse = (assignTagResponseSuccess | assignTagResponseError)
+
+export const getAssignTagUrl = (tagId: Id,) => {
+
+
+
+
+  return `/api/v1/tags/${tagId}/assign`
+}
+
+/**
+ * Admins only. The zone must be in a current template of the vehicle's type. Fails with `zone_has_tag` if another tag is there, with `tag_in_use` if this tag is somewhere else and `move` is not true, with `tag_unusable` if it is damaged or retired, and with `vehicle_retired` if the vehicle is retired. Nothing changes if the tag is already there.
+ * @summary Put a tag in a zone of a vehicle
+ */
+export const assignTag = async (tagId: Id,
+    tagPlace: TagPlace, options?: RequestInit): Promise<assignTagResponse> => {
+
+  const res = await fetch(getAssignTagUrl(tagId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', tagPlace, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: assignTagResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as assignTagResponse
+}
+
+
+
+export type replaceTagResponse200 = {
+  data: Tag
+  status: 200
+}
+
+export type replaceTagResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type replaceTagResponseSuccess = (replaceTagResponse200) & {
+  headers: Headers;
+};
+export type replaceTagResponseError = (replaceTagResponseDefault) & {
+  headers: Headers;
+};
+
+export type replaceTagResponse = (replaceTagResponseSuccess | replaceTagResponseError)
+
+export const getReplaceTagUrl = (tagId: Id,) => {
+
+
+
+
+  return `/api/v1/tags/${tagId}/replace`
+}
+
+/**
+ * Admins only. Retires the tag and puts the new one in its zone at the same moment. Fails with `tag_unassigned` if the tag is in no zone. The new tag fails as it does when it is assigned.
+ * @summary Replace a tag with another one
+ */
+export const replaceTag = async (tagId: Id,
+    tagReplacement: TagReplacement, options?: RequestInit): Promise<replaceTagResponse> => {
+
+  const res = await fetch(getReplaceTagUrl(tagId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', tagReplacement, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: replaceTagResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as replaceTagResponse
+}
+
+
+
+export type retireTagResponse200 = {
+  data: Tag
+  status: 200
+}
+
+export type retireTagResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type retireTagResponseSuccess = (retireTagResponse200) & {
+  headers: Headers;
+};
+export type retireTagResponseError = (retireTagResponseDefault) & {
+  headers: Headers;
+};
+
+export type retireTagResponse = (retireTagResponseSuccess | retireTagResponseError)
+
+export const getRetireTagUrl = (tagId: Id,) => {
+
+
+
+
+  return `/api/v1/tags/${tagId}/retire`
+}
+
+/**
+ * Admins only. This also ends its assignment, and cannot be undone. Nothing changes if the tag is already retired.
+ * @summary Retire a tag
+ */
+export const retireTag = async (tagId: Id,
+    tagRetirement: TagRetirement, options?: RequestInit): Promise<retireTagResponse> => {
+
+  const res = await fetch(getRetireTagUrl(tagId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', tagRetirement, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: retireTagResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as retireTagResponse
 }
 
 
@@ -2269,6 +2852,64 @@ export const updateVehicleType = async (vehicleTypeId: Id,
 
   const data: updateVehicleTypeResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as updateVehicleTypeResponse
+}
+
+
+
+export type listVehicleZonesResponse200 = {
+  data: VehicleZonesList
+  status: 200
+}
+
+export type listVehicleZonesResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listVehicleZonesResponseSuccess = (listVehicleZonesResponse200) & {
+  headers: Headers;
+};
+export type listVehicleZonesResponseError = (listVehicleZonesResponseDefault) & {
+  headers: Headers;
+};
+
+export type listVehicleZonesResponse = (listVehicleZonesResponseSuccess | listVehicleZonesResponseError)
+
+export const getListVehicleZonesUrl = (params?: ListVehicleZonesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/vehicle-zones?${stringifiedParams}` : `/api/v1/vehicle-zones`
+}
+
+/**
+ * Managers and admins. Lists every active vehicle, with the zones of the current templates of its type in template order. A vehicle whose type has no published template has no zones.
+ * @summary List the zones of each vehicle with their tags
+ */
+export const listVehicleZones = async (params?: ListVehicleZonesParams, options?: RequestInit): Promise<listVehicleZonesResponse> => {
+
+  const res = await fetch(getListVehicleZonesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listVehicleZonesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listVehicleZonesResponse
 }
 
 

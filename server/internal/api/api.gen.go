@@ -212,6 +212,24 @@ func (e InspectionType) Valid() bool {
 	}
 }
 
+// Defines values for LabelSize.
+const (
+	LabelSizeSquare2in LabelSize = "square_2in"
+	LabelSizeWide2x4in LabelSize = "wide_2x4in"
+)
+
+// Valid indicates whether the value is a known member of the LabelSize enum.
+func (e LabelSize) Valid() bool {
+	switch e {
+	case LabelSizeSquare2in:
+		return true
+	case LabelSizeWide2x4in:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MeterUnit.
 const (
 	MeterUnitH  MeterUnit = "h"
@@ -516,6 +534,9 @@ type Id = openapi_types.UUID
 // InspectionType defines model for InspectionType.
 type InspectionType string
 
+// LabelSize The label sheet to print on, both US Letter. `square_2in` has 12 labels of 2 by 2 inches, as Avery 22806. `wide_2x4in` has 10 labels of 2 by 4 inches, as Avery 5163.
+type LabelSize string
+
 // Meta defines model for Meta.
 type Meta struct {
 	// MinimumAppVersion The oldest driver app version that this server accepts.
@@ -552,6 +573,12 @@ type NewSite struct {
 	//
 	// Example: America/Chicago
 	TimeZone TimeZone `json:"time_zone"`
+}
+
+// NewTags defines model for NewTags.
+type NewTags struct {
+	// Count How many tags to create.
+	Count int `json:"count"`
 }
 
 // NewTemplateDraft defines model for NewTemplateDraft.
@@ -736,6 +763,136 @@ type SiteList struct {
 
 // SiteName Example: North yard
 type SiteName = string
+
+// Tag defines model for Tag.
+type Tag struct {
+	// Assignment The time that a tag was in a zone of a vehicle. It includes the moment it starts, but not the moment it ends. A tag that is in no zone now has no `assignment`.
+	Assignment *TagAssignment `json:"assignment,omitempty"`
+	CreatedAt  time.Time      `json:"created_at"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// PublicId The last part of the tag's address, as described in docs/CONTRACTS.md.
+	//
+	// Example: aebagbafaydqqcikbmga2dqpca
+	PublicId      string     `json:"public_id"`
+	RetiredAt     *time.Time `json:"retired_at"`
+	RetiredReason *string    `json:"retired_reason"`
+	Status        TagStatus  `json:"status"`
+}
+
+// TagAssignment The time that a tag was in a zone of a vehicle. It includes the moment it starts, but not the moment it ends. A tag that is in no zone now has no `assignment`.
+type TagAssignment struct {
+	// EndedAt Null while the tag is still there.
+	EndedAt *time.Time `json:"ended_at"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id        Id        `json:"id"`
+	StartedAt time.Time `json:"started_at"`
+
+	// TagId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	TagId Id `json:"tag_id"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id `json:"vehicle_id"`
+
+	// ZoneId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	ZoneId Id `json:"zone_id"`
+}
+
+// TagAssignmentList defines model for TagAssignmentList.
+type TagAssignmentList struct {
+	Items []TagAssignment `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// TagBatch defines model for TagBatch.
+type TagBatch struct {
+	Items []Tag `json:"items"`
+}
+
+// TagLabels defines model for TagLabels.
+type TagLabels struct {
+	// Size The label sheet to print on, both US Letter. `square_2in` has 12 labels of 2 by 2 inches, as Avery 22806. `wide_2x4in` has 10 labels of 2 by 4 inches, as Avery 5163.
+	Size LabelSize `json:"size"`
+
+	// TagIds The labels are in this order.
+	TagIds []Id `json:"tag_ids"`
+}
+
+// TagList defines model for TagList.
+type TagList struct {
+	Items []Tag `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// TagLookup defines model for TagLookup.
+type TagLookup struct {
+	// Address The whole text of the tag or QR code. The host and any query values are ignored.
+	//
+	// Example: https://kilroy.example.com/t/aebagbafaydqqcikbmga2dqpca
+	Address string `json:"address"`
+}
+
+// TagPlace defines model for TagPlace.
+type TagPlace struct {
+	// Move Take the tag from the zone where it is now.
+	Move *bool `json:"move,omitempty"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id `json:"vehicle_id"`
+
+	// ZoneId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	ZoneId Id `json:"zone_id"`
+}
+
+// TagReason Why the tag is no longer used.
+//
+// Example: Fell off in the wash
+type TagReason = string
+
+// TagReplacement defines model for TagReplacement.
+type TagReplacement struct {
+	// Move Take the new tag from the zone where it is now.
+	Move *bool `json:"move,omitempty"`
+
+	// NewTagId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	NewTagId Id `json:"new_tag_id"`
+
+	// Reason Why the tag is no longer used.
+	//
+	// Example: Fell off in the wash
+	Reason TagReason `json:"reason"`
+}
+
+// TagRetirement defines model for TagRetirement.
+type TagRetirement struct {
+	// Reason Why the tag is no longer used.
+	//
+	// Example: Fell off in the wash
+	Reason TagReason `json:"reason"`
+}
 
 // TagStatus defines model for TagStatus.
 type TagStatus string
@@ -1206,6 +1363,41 @@ type VehicleTypeName = string
 // VehicleWarning `vin_check_digit` means that the VIN does not match its own check digit. It is often a typing mistake, but not every country uses check digits.
 type VehicleWarning string
 
+// VehicleZone defines model for VehicleZone.
+type VehicleZone struct {
+	// InUse Whether a current template has the zone. A zone that none has is listed only while it still holds a tag.
+	InUse bool `json:"in_use"`
+
+	// Name Example: Front
+	Name string `json:"name"`
+
+	// RequiresScan Whether a current template asks for a scan here.
+	RequiresScan bool `json:"requires_scan"`
+	Tag          *Tag `json:"tag,omitempty"`
+
+	// ZoneId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	ZoneId Id `json:"zone_id"`
+}
+
+// VehicleZones defines model for VehicleZones.
+type VehicleZones struct {
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id            `json:"vehicle_id"`
+	Zones     []VehicleZone `json:"zones"`
+}
+
+// VehicleZonesList defines model for VehicleZonesList.
+type VehicleZonesList struct {
+	Items []VehicleZones `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
 // Cursor defines model for Cursor.
 type Cursor = string
 
@@ -1229,6 +1421,39 @@ type ListDevicesParams struct {
 
 // ListSitesParams defines parameters for ListSites.
 type ListSitesParams struct {
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListTagAssignmentsParams defines parameters for ListTagAssignments.
+type ListTagAssignmentsParams struct {
+	// TagId Leave out other tags.
+	TagId *Id `form:"tag_id,omitempty" json:"tag_id,omitempty"`
+
+	// VehicleId Leave out other vehicles.
+	VehicleId *Id `form:"vehicle_id,omitempty" json:"vehicle_id,omitempty"`
+
+	// ZoneId Leave out other zones.
+	ZoneId *Id `form:"zone_id,omitempty" json:"zone_id,omitempty"`
+
+	// At Leave out assignments that did not hold at this time.
+	At *time.Time `form:"at,omitempty" json:"at,omitempty"`
+
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListTagsParams defines parameters for ListTags.
+type ListTagsParams struct {
+	// Status Leave out tags with another status.
+	Status *TagStatus `form:"status,omitempty" json:"status,omitempty"`
+
 	// Limit The most items to return.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -1284,6 +1509,18 @@ type ListVehicleTypesParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListVehicleZonesParams defines parameters for ListVehicleZones.
+type ListVehicleZonesParams struct {
+	// VehicleId Leave out other vehicles.
+	VehicleId *Id `form:"vehicle_id,omitempty" json:"vehicle_id,omitempty"`
+
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListVehiclesParams defines parameters for ListVehicles.
 type ListVehiclesParams struct {
 	// Limit The most items to return.
@@ -1319,6 +1556,24 @@ type CreateSiteJSONRequestBody = NewSite
 
 // UpdateSiteJSONRequestBody defines body for UpdateSite for application/json ContentType.
 type UpdateSiteJSONRequestBody = SiteChanges
+
+// PrintTagLabelsJSONRequestBody defines body for PrintTagLabels for application/json ContentType.
+type PrintTagLabelsJSONRequestBody = TagLabels
+
+// CreateTagsJSONRequestBody defines body for CreateTags for application/json ContentType.
+type CreateTagsJSONRequestBody = NewTags
+
+// LookUpTagJSONRequestBody defines body for LookUpTag for application/json ContentType.
+type LookUpTagJSONRequestBody = TagLookup
+
+// AssignTagJSONRequestBody defines body for AssignTag for application/json ContentType.
+type AssignTagJSONRequestBody = TagPlace
+
+// ReplaceTagJSONRequestBody defines body for ReplaceTag for application/json ContentType.
+type ReplaceTagJSONRequestBody = TagReplacement
+
+// RetireTagJSONRequestBody defines body for RetireTag for application/json ContentType.
+type RetireTagJSONRequestBody = TagRetirement
 
 // CreateTemplateDraftJSONRequestBody defines body for CreateTemplateDraft for application/json ContentType.
 type CreateTemplateDraftJSONRequestBody = NewTemplateDraft
@@ -1388,6 +1643,30 @@ type ServerInterface interface {
 	// UpdateSite Edit a site
 	// (PATCH /api/v1/sites/{site_id})
 	UpdateSite(w http.ResponseWriter, r *http.Request, siteId Id)
+	// ListTagAssignments List where tags were and when
+	// (GET /api/v1/tag-assignments)
+	ListTagAssignments(w http.ResponseWriter, r *http.Request, params ListTagAssignmentsParams)
+	// PrintTagLabels Make a PDF of labels
+	// (POST /api/v1/tag-labels)
+	PrintTagLabels(w http.ResponseWriter, r *http.Request)
+	// ListTags List the organization's tags
+	// (GET /api/v1/tags)
+	ListTags(w http.ResponseWriter, r *http.Request, params ListTagsParams)
+	// CreateTags Create a batch of tags
+	// (POST /api/v1/tags)
+	CreateTags(w http.ResponseWriter, r *http.Request)
+	// LookUpTag Find the tag with an address
+	// (POST /api/v1/tags/lookup)
+	LookUpTag(w http.ResponseWriter, r *http.Request)
+	// AssignTag Put a tag in a zone of a vehicle
+	// (POST /api/v1/tags/{tag_id}/assign)
+	AssignTag(w http.ResponseWriter, r *http.Request, tagId Id)
+	// ReplaceTag Replace a tag with another one
+	// (POST /api/v1/tags/{tag_id}/replace)
+	ReplaceTag(w http.ResponseWriter, r *http.Request, tagId Id)
+	// RetireTag Retire a tag
+	// (POST /api/v1/tags/{tag_id}/retire)
+	RetireTag(w http.ResponseWriter, r *http.Request, tagId Id)
 	// ListTemplateDrafts List the drafts of inspection templates
 	// (GET /api/v1/template-drafts)
 	ListTemplateDrafts(w http.ResponseWriter, r *http.Request, params ListTemplateDraftsParams)
@@ -1433,6 +1712,9 @@ type ServerInterface interface {
 	// UpdateVehicleType Edit a vehicle type
 	// (PATCH /api/v1/vehicle-types/{vehicle_type_id})
 	UpdateVehicleType(w http.ResponseWriter, r *http.Request, vehicleTypeId Id)
+	// ListVehicleZones List the zones of each vehicle with their tags
+	// (GET /api/v1/vehicle-zones)
+	ListVehicleZones(w http.ResponseWriter, r *http.Request, params ListVehicleZonesParams)
 	// ListVehicles List the organization's vehicles
 	// (GET /api/v1/vehicles)
 	ListVehicles(w http.ResponseWriter, r *http.Request, params ListVehiclesParams)
@@ -1534,6 +1816,54 @@ func (_ Unimplemented) UpdateSite(w http.ResponseWriter, r *http.Request, siteId
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListTagAssignments List where tags were and when
+// (GET /api/v1/tag-assignments)
+func (_ Unimplemented) ListTagAssignments(w http.ResponseWriter, r *http.Request, params ListTagAssignmentsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PrintTagLabels Make a PDF of labels
+// (POST /api/v1/tag-labels)
+func (_ Unimplemented) PrintTagLabels(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListTags List the organization's tags
+// (GET /api/v1/tags)
+func (_ Unimplemented) ListTags(w http.ResponseWriter, r *http.Request, params ListTagsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateTags Create a batch of tags
+// (POST /api/v1/tags)
+func (_ Unimplemented) CreateTags(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// LookUpTag Find the tag with an address
+// (POST /api/v1/tags/lookup)
+func (_ Unimplemented) LookUpTag(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AssignTag Put a tag in a zone of a vehicle
+// (POST /api/v1/tags/{tag_id}/assign)
+func (_ Unimplemented) AssignTag(w http.ResponseWriter, r *http.Request, tagId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ReplaceTag Replace a tag with another one
+// (POST /api/v1/tags/{tag_id}/replace)
+func (_ Unimplemented) ReplaceTag(w http.ResponseWriter, r *http.Request, tagId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RetireTag Retire a tag
+// (POST /api/v1/tags/{tag_id}/retire)
+func (_ Unimplemented) RetireTag(w http.ResponseWriter, r *http.Request, tagId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListTemplateDrafts List the drafts of inspection templates
 // (GET /api/v1/template-drafts)
 func (_ Unimplemented) ListTemplateDrafts(w http.ResponseWriter, r *http.Request, params ListTemplateDraftsParams) {
@@ -1621,6 +1951,12 @@ func (_ Unimplemented) CreateVehicleType(w http.ResponseWriter, r *http.Request)
 // UpdateVehicleType Edit a vehicle type
 // (PATCH /api/v1/vehicle-types/{vehicle_type_id})
 func (_ Unimplemented) UpdateVehicleType(w http.ResponseWriter, r *http.Request, vehicleTypeId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListVehicleZones List the zones of each vehicle with their tags
+// (GET /api/v1/vehicle-zones)
+func (_ Unimplemented) ListVehicleZones(w http.ResponseWriter, r *http.Request, params ListVehicleZonesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1943,6 +2279,283 @@ func (siw *ServerInterfaceWrapper) UpdateSite(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateSite(w, r, siteId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListTagAssignments operation middleware
+func (siw *ServerInterfaceWrapper) ListTagAssignments(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTagAssignmentsParams
+
+	// ------------- Optional query parameter "tag_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tag_id", r.URL.Query(), &params.TagId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tag_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tag_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "vehicle_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "vehicle_id", r.URL.Query(), &params.VehicleId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "vehicle_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "zone_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "zone_id", r.URL.Query(), &params.ZoneId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "zone_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "zone_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "at" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "at", r.URL.Query(), &params.At, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "at"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "at", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTagAssignments(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PrintTagLabels operation middleware
+func (siw *ServerInterfaceWrapper) PrintTagLabels(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PrintTagLabels(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListTags operation middleware
+func (siw *ServerInterfaceWrapper) ListTags(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTagsParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTags(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateTags operation middleware
+func (siw *ServerInterfaceWrapper) CreateTags(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateTags(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LookUpTag operation middleware
+func (siw *ServerInterfaceWrapper) LookUpTag(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LookUpTag(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AssignTag operation middleware
+func (siw *ServerInterfaceWrapper) AssignTag(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tag_id" -------------
+	var tagId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tag_id", chi.URLParam(r, "tag_id"), &tagId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tag_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AssignTag(w, r, tagId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReplaceTag operation middleware
+func (siw *ServerInterfaceWrapper) ReplaceTag(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tag_id" -------------
+	var tagId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tag_id", chi.URLParam(r, "tag_id"), &tagId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tag_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReplaceTag(w, r, tagId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RetireTag operation middleware
+func (siw *ServerInterfaceWrapper) RetireTag(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tag_id" -------------
+	var tagId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tag_id", chi.URLParam(r, "tag_id"), &tagId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tag_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RetireTag(w, r, tagId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2438,6 +3051,65 @@ func (siw *ServerInterfaceWrapper) UpdateVehicleType(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListVehicleZones operation middleware
+func (siw *ServerInterfaceWrapper) ListVehicleZones(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListVehicleZonesParams
+
+	// ------------- Optional query parameter "vehicle_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "vehicle_id", r.URL.Query(), &params.VehicleId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "vehicle_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListVehicleZones(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListVehicles operation middleware
 func (siw *ServerInterfaceWrapper) ListVehicles(w http.ResponseWriter, r *http.Request) {
 
@@ -2751,6 +3423,30 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Patch(options.BaseURL+"/api/v1/sites/{site_id}", wrapper.UpdateSite)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/tag-assignments", wrapper.ListTagAssignments)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/tag-labels", wrapper.PrintTagLabels)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/tags", wrapper.ListTags)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/tags", wrapper.CreateTags)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/tags/lookup", wrapper.LookUpTag)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/tags/{tag_id}/assign", wrapper.AssignTag)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/tags/{tag_id}/replace", wrapper.ReplaceTag)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/tags/{tag_id}/retire", wrapper.RetireTag)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/template-drafts", wrapper.ListTemplateDrafts)
 	})
 	r.Group(func(r chi.Router) {
@@ -2794,6 +3490,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/vehicle-types/{vehicle_type_id}", wrapper.UpdateVehicleType)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/vehicle-zones", wrapper.ListVehicleZones)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/vehicles", wrapper.ListVehicles)
@@ -3315,6 +4014,327 @@ type UpdateSitedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateSitedefaultApplicationProblemPlusJSONResponse) VisitUpdateSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTagAssignmentsRequestObject struct {
+	Params ListTagAssignmentsParams
+}
+
+type ListTagAssignmentsResponseObject interface {
+	VisitListTagAssignmentsResponse(w http.ResponseWriter) error
+}
+
+type ListTagAssignments200JSONResponse TagAssignmentList
+
+func (response ListTagAssignments200JSONResponse) VisitListTagAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTagAssignmentsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListTagAssignmentsdefaultApplicationProblemPlusJSONResponse) VisitListTagAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrintTagLabelsRequestObject struct {
+	Body *PrintTagLabelsJSONRequestBody
+}
+
+type PrintTagLabelsResponseObject interface {
+	VisitPrintTagLabelsResponse(w http.ResponseWriter) error
+}
+
+type PrintTagLabels200ApplicationpdfResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response PrintTagLabels200ApplicationpdfResponse) VisitPrintTagLabelsResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/pdf")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type PrintTagLabelsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PrintTagLabelsdefaultApplicationProblemPlusJSONResponse) VisitPrintTagLabelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTagsRequestObject struct {
+	Params ListTagsParams
+}
+
+type ListTagsResponseObject interface {
+	VisitListTagsResponse(w http.ResponseWriter) error
+}
+
+type ListTags200JSONResponse TagList
+
+func (response ListTags200JSONResponse) VisitListTagsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTagsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListTagsdefaultApplicationProblemPlusJSONResponse) VisitListTagsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTagsRequestObject struct {
+	Body *CreateTagsJSONRequestBody
+}
+
+type CreateTagsResponseObject interface {
+	VisitCreateTagsResponse(w http.ResponseWriter) error
+}
+
+type CreateTags201JSONResponse TagBatch
+
+func (response CreateTags201JSONResponse) VisitCreateTagsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTagsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateTagsdefaultApplicationProblemPlusJSONResponse) VisitCreateTagsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookUpTagRequestObject struct {
+	Body *LookUpTagJSONRequestBody
+}
+
+type LookUpTagResponseObject interface {
+	VisitLookUpTagResponse(w http.ResponseWriter) error
+}
+
+type LookUpTag200JSONResponse Tag
+
+func (response LookUpTag200JSONResponse) VisitLookUpTagResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookUpTagdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response LookUpTagdefaultApplicationProblemPlusJSONResponse) VisitLookUpTagResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AssignTagRequestObject struct {
+	TagId Id `json:"tag_id"`
+	Body  *AssignTagJSONRequestBody
+}
+
+type AssignTagResponseObject interface {
+	VisitAssignTagResponse(w http.ResponseWriter) error
+}
+
+type AssignTag200JSONResponse Tag
+
+func (response AssignTag200JSONResponse) VisitAssignTagResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AssignTagdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AssignTagdefaultApplicationProblemPlusJSONResponse) VisitAssignTagResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceTagRequestObject struct {
+	TagId Id `json:"tag_id"`
+	Body  *ReplaceTagJSONRequestBody
+}
+
+type ReplaceTagResponseObject interface {
+	VisitReplaceTagResponse(w http.ResponseWriter) error
+}
+
+type ReplaceTag200JSONResponse Tag
+
+func (response ReplaceTag200JSONResponse) VisitReplaceTagResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceTagdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReplaceTagdefaultApplicationProblemPlusJSONResponse) VisitReplaceTagResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetireTagRequestObject struct {
+	TagId Id `json:"tag_id"`
+	Body  *RetireTagJSONRequestBody
+}
+
+type RetireTagResponseObject interface {
+	VisitRetireTagResponse(w http.ResponseWriter) error
+}
+
+type RetireTag200JSONResponse Tag
+
+func (response RetireTag200JSONResponse) VisitRetireTagResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetireTagdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RetireTagdefaultApplicationProblemPlusJSONResponse) VisitRetireTagResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -3929,6 +4949,45 @@ func (response UpdateVehicleTypedefaultApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type ListVehicleZonesRequestObject struct {
+	Params ListVehicleZonesParams
+}
+
+type ListVehicleZonesResponseObject interface {
+	VisitListVehicleZonesResponse(w http.ResponseWriter) error
+}
+
+type ListVehicleZones200JSONResponse VehicleZonesList
+
+func (response ListVehicleZones200JSONResponse) VisitListVehicleZonesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListVehicleZonesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListVehicleZonesdefaultApplicationProblemPlusJSONResponse) VisitListVehicleZonesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListVehiclesRequestObject struct {
 	Params ListVehiclesParams
 }
@@ -4237,6 +5296,30 @@ type StrictServerInterface interface {
 	// UpdateSite Edit a site
 	// (PATCH /api/v1/sites/{site_id})
 	UpdateSite(ctx context.Context, request UpdateSiteRequestObject) (UpdateSiteResponseObject, error)
+	// ListTagAssignments List where tags were and when
+	// (GET /api/v1/tag-assignments)
+	ListTagAssignments(ctx context.Context, request ListTagAssignmentsRequestObject) (ListTagAssignmentsResponseObject, error)
+	// PrintTagLabels Make a PDF of labels
+	// (POST /api/v1/tag-labels)
+	PrintTagLabels(ctx context.Context, request PrintTagLabelsRequestObject) (PrintTagLabelsResponseObject, error)
+	// ListTags List the organization's tags
+	// (GET /api/v1/tags)
+	ListTags(ctx context.Context, request ListTagsRequestObject) (ListTagsResponseObject, error)
+	// CreateTags Create a batch of tags
+	// (POST /api/v1/tags)
+	CreateTags(ctx context.Context, request CreateTagsRequestObject) (CreateTagsResponseObject, error)
+	// LookUpTag Find the tag with an address
+	// (POST /api/v1/tags/lookup)
+	LookUpTag(ctx context.Context, request LookUpTagRequestObject) (LookUpTagResponseObject, error)
+	// AssignTag Put a tag in a zone of a vehicle
+	// (POST /api/v1/tags/{tag_id}/assign)
+	AssignTag(ctx context.Context, request AssignTagRequestObject) (AssignTagResponseObject, error)
+	// ReplaceTag Replace a tag with another one
+	// (POST /api/v1/tags/{tag_id}/replace)
+	ReplaceTag(ctx context.Context, request ReplaceTagRequestObject) (ReplaceTagResponseObject, error)
+	// RetireTag Retire a tag
+	// (POST /api/v1/tags/{tag_id}/retire)
+	RetireTag(ctx context.Context, request RetireTagRequestObject) (RetireTagResponseObject, error)
 	// ListTemplateDrafts List the drafts of inspection templates
 	// (GET /api/v1/template-drafts)
 	ListTemplateDrafts(ctx context.Context, request ListTemplateDraftsRequestObject) (ListTemplateDraftsResponseObject, error)
@@ -4282,6 +5365,9 @@ type StrictServerInterface interface {
 	// UpdateVehicleType Edit a vehicle type
 	// (PATCH /api/v1/vehicle-types/{vehicle_type_id})
 	UpdateVehicleType(ctx context.Context, request UpdateVehicleTypeRequestObject) (UpdateVehicleTypeResponseObject, error)
+	// ListVehicleZones List the zones of each vehicle with their tags
+	// (GET /api/v1/vehicle-zones)
+	ListVehicleZones(ctx context.Context, request ListVehicleZonesRequestObject) (ListVehicleZonesResponseObject, error)
 	// ListVehicles List the organization's vehicles
 	// (GET /api/v1/vehicles)
 	ListVehicles(ctx context.Context, request ListVehiclesRequestObject) (ListVehiclesResponseObject, error)
@@ -4706,6 +5792,250 @@ func (sh *strictHandler) UpdateSite(w http.ResponseWriter, r *http.Request, site
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateSiteResponseObject); ok {
 		if err := validResponse.VisitUpdateSiteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTagAssignments operation middleware
+func (sh *strictHandler) ListTagAssignments(w http.ResponseWriter, r *http.Request, params ListTagAssignmentsParams) {
+	var request ListTagAssignmentsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTagAssignments(ctx, request.(ListTagAssignmentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTagAssignments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTagAssignmentsResponseObject); ok {
+		if err := validResponse.VisitListTagAssignmentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PrintTagLabels operation middleware
+func (sh *strictHandler) PrintTagLabels(w http.ResponseWriter, r *http.Request) {
+	var request PrintTagLabelsRequestObject
+
+	var body PrintTagLabelsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PrintTagLabels(ctx, request.(PrintTagLabelsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PrintTagLabels")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PrintTagLabelsResponseObject); ok {
+		if err := validResponse.VisitPrintTagLabelsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTags operation middleware
+func (sh *strictHandler) ListTags(w http.ResponseWriter, r *http.Request, params ListTagsParams) {
+	var request ListTagsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTags(ctx, request.(ListTagsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTags")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTagsResponseObject); ok {
+		if err := validResponse.VisitListTagsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateTags operation middleware
+func (sh *strictHandler) CreateTags(w http.ResponseWriter, r *http.Request) {
+	var request CreateTagsRequestObject
+
+	var body CreateTagsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateTags(ctx, request.(CreateTagsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateTags")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateTagsResponseObject); ok {
+		if err := validResponse.VisitCreateTagsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LookUpTag operation middleware
+func (sh *strictHandler) LookUpTag(w http.ResponseWriter, r *http.Request) {
+	var request LookUpTagRequestObject
+
+	var body LookUpTagJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.LookUpTag(ctx, request.(LookUpTagRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LookUpTag")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LookUpTagResponseObject); ok {
+		if err := validResponse.VisitLookUpTagResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AssignTag operation middleware
+func (sh *strictHandler) AssignTag(w http.ResponseWriter, r *http.Request, tagId Id) {
+	var request AssignTagRequestObject
+
+	request.TagId = tagId
+
+	var body AssignTagJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AssignTag(ctx, request.(AssignTagRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AssignTag")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AssignTagResponseObject); ok {
+		if err := validResponse.VisitAssignTagResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReplaceTag operation middleware
+func (sh *strictHandler) ReplaceTag(w http.ResponseWriter, r *http.Request, tagId Id) {
+	var request ReplaceTagRequestObject
+
+	request.TagId = tagId
+
+	var body ReplaceTagJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReplaceTag(ctx, request.(ReplaceTagRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReplaceTag")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReplaceTagResponseObject); ok {
+		if err := validResponse.VisitReplaceTagResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RetireTag operation middleware
+func (sh *strictHandler) RetireTag(w http.ResponseWriter, r *http.Request, tagId Id) {
+	var request RetireTagRequestObject
+
+	request.TagId = tagId
+
+	var body RetireTagJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RetireTag(ctx, request.(RetireTagRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RetireTag")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RetireTagResponseObject); ok {
+		if err := validResponse.VisitRetireTagResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -5139,6 +6469,32 @@ func (sh *strictHandler) UpdateVehicleType(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateVehicleTypeResponseObject); ok {
 		if err := validResponse.VisitUpdateVehicleTypeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListVehicleZones operation middleware
+func (sh *strictHandler) ListVehicleZones(w http.ResponseWriter, r *http.Request, params ListVehicleZonesParams) {
+	var request ListVehicleZonesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListVehicleZones(ctx, request.(ListVehicleZonesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListVehicleZones")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListVehicleZonesResponseObject); ok {
+		if err := validResponse.VisitListVehicleZonesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

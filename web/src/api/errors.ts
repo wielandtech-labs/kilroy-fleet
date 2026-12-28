@@ -36,8 +36,19 @@ export async function call<R extends Answer>(request: Promise<R>): Promise<Succe
     throw new ApiError('unreachable')
   }
   if (answer.status >= 200 && answer.status < 300) return answer.data as Success<R>
-  const problem = answer.data as Partial<Problem>
+  const problem = await readProblem(answer.data)
   throw new ApiError(problem.code ?? 'other', answer.status, Number(answer.headers.get('Retry-After')) || 0, problem)
+}
+
+/** An operation that answers with a file gives its errors as a file too. */
+async function readProblem(data: unknown): Promise<Partial<Problem>> {
+  const file = data as Partial<Blob> | null
+  if (typeof file?.text !== 'function') return (data ?? {}) as Partial<Problem>
+  try {
+    return JSON.parse(await file.text())
+  } catch {
+    return {}
+  }
 }
 
 export function hasCode(error: unknown, code: string): boolean {
@@ -59,6 +70,11 @@ export function errorText(error: unknown): string {
     case 'bad_request':
     case 'name_taken':
     case 'unit_number_taken':
+    case 'zone_has_tag':
+    case 'tag_in_use':
+    case 'tag_unusable':
+    case 'tag_unassigned':
+    case 'vehicle_retired':
     case 'email_taken':
     case 'last_admin':
     case 'user_inactive':

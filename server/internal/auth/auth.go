@@ -16,7 +16,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/access"
@@ -99,7 +98,7 @@ func (s Store) SignInApp(ctx context.Context, a Attempt) (AppTokens, users.User,
 	tokens, refreshHash := newAppTokens(family, now)
 	user, err := s.signIn(ctx, a, db.InsertSessionParams{
 		Kind: string(api.DeviceKindApp), Name: name, Now: now, ExpiresAt: now.Add(appMaxIdle),
-		TokenHash: digest(tokens.Access), AccessExpiresAt: pgtype.Timestamptz{Time: tokens.AccessExpiresAt, Valid: true},
+		TokenHash: digest(tokens.Access), AccessExpiresAt: &tokens.AccessExpiresAt,
 		RefreshFamilyHash: digest(family), RefreshHash: refreshHash,
 	})
 	return tokens, user, err
@@ -181,7 +180,7 @@ func (s Store) Authenticate(ctx context.Context, kind api.DeviceKind, token stri
 			if last := row.CreatedAt.Add(BrowserMaxAge); expires.After(last) {
 				expires = last
 			}
-			touch.ExpiresAt = pgtype.Timestamptz{Time: expires, Valid: true}
+			touch.ExpiresAt = &expires
 		}
 		if err := q.TouchSession(ctx, touch); err != nil {
 			return access.Actor{}, err

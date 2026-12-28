@@ -14,6 +14,8 @@ export default defineConfig({
   projects: [
     { name: 'accounts', testMatch: 'accounts.setup.ts', use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     { name: 'dashboard', testMatch: ['dashboard.spec.ts', 'fleet.spec.ts'], dependencies: ['accounts'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
+    // Uses the vehicles that fleet.spec.ts adds.
+    { name: 'tags', testMatch: 'tags.spec.ts', dependencies: ['dashboard'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     { name: 'components', testMatch: 'components.spec.ts', use: { baseURL: galleryURL } },
   ],
 })

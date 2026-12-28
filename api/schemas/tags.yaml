@@ -1,0 +1,203 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+TagReason:
+  type: string
+  minLength: 1
+  maxLength: 200
+  description: Why the tag is no longer used.
+  example: Fell off in the wash
+
+Tag:
+  type: object
+  required: [id, public_id, status, created_at, retired_at, retired_reason]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    public_id:
+      type: string
+      description: The last part of the tag's address, as described in docs/CONTRACTS.md.
+      example: aebagbafaydqqcikbmga2dqpca
+    status:
+      $ref: enums.yaml#/TagStatus
+    created_at:
+      type: string
+      format: date-time
+    retired_at:
+      type: string
+      format: date-time
+      nullable: true
+    retired_reason:
+      type: string
+      nullable: true
+    assignment:
+      $ref: "#/TagAssignment"
+
+TagList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/Tag"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+TagAssignment:
+  description: >-
+    The time that a tag was in a zone of a vehicle. It includes the moment it starts, but not
+    the moment it ends. A tag that is in no zone now has no `assignment`.
+  type: object
+  required: [id, tag_id, vehicle_id, zone_id, started_at, ended_at]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    tag_id:
+      $ref: common.yaml#/Id
+    vehicle_id:
+      $ref: common.yaml#/Id
+    zone_id:
+      $ref: common.yaml#/Id
+    started_at:
+      type: string
+      format: date-time
+    ended_at:
+      type: string
+      format: date-time
+      nullable: true
+      description: Null while the tag is still there.
+
+TagAssignmentList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/TagAssignment"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+NewTags:
+  type: object
+  required: [count]
+  properties:
+    count:
+      type: integer
+      minimum: 1
+      maximum: 200
+      description: How many tags to create.
+
+TagBatch:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/Tag"
+
+TagLookup:
+  type: object
+  required: [address]
+  properties:
+    address:
+      type: string
+      maxLength: 2000
+      description: The whole text of the tag or QR code. The host and any query values are ignored.
+      example: https://kilroy.example.com/t/aebagbafaydqqcikbmga2dqpca
+
+TagPlace:
+  type: object
+  required: [vehicle_id, zone_id]
+  properties:
+    vehicle_id:
+      $ref: common.yaml#/Id
+    zone_id:
+      $ref: common.yaml#/Id
+    move:
+      type: boolean
+      default: false
+      description: Take the tag from the zone where it is now.
+
+TagReplacement:
+  type: object
+  required: [new_tag_id, reason]
+  properties:
+    new_tag_id:
+      $ref: common.yaml#/Id
+    reason:
+      $ref: "#/TagReason"
+    move:
+      type: boolean
+      default: false
+      description: Take the new tag from the zone where it is now.
+
+TagRetirement:
+  type: object
+  required: [reason]
+  properties:
+    reason:
+      $ref: "#/TagReason"
+
+VehicleZones:
+  type: object
+  required: [vehicle_id, zones]
+  properties:
+    vehicle_id:
+      $ref: common.yaml#/Id
+    zones:
+      type: array
+      items:
+        $ref: "#/VehicleZone"
+
+VehicleZone:
+  type: object
+  required: [zone_id, name, in_use, requires_scan]
+  properties:
+    zone_id:
+      $ref: common.yaml#/Id
+    name:
+      type: string
+      example: Front
+    in_use:
+      type: boolean
+      description: >-
+        Whether a current template has the zone. A zone that none has is listed only while it
+        still holds a tag.
+    requires_scan:
+      type: boolean
+      description: Whether a current template asks for a scan here.
+    tag:
+      $ref: "#/Tag"
+
+VehicleZonesList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/VehicleZones"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+LabelSize:
+  type: string
+  description: >-
+    The label sheet to print on, both US Letter. `square_2in` has 12 labels of 2 by 2 inches,
+    as Avery 22806. `wide_2x4in` has 10 labels of 2 by 4 inches, as Avery 5163.
+  enum: [square_2in, wide_2x4in]
+
+TagLabels:
+  type: object
+  required: [tag_ids, size]
+  properties:
+    tag_ids:
+      type: array
+      minItems: 1
+      maxItems: 1000
+      description: The labels are in this order.
+      items:
+        $ref: common.yaml#/Id
+    size:
+      $ref: "#/LabelSize"

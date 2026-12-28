@@ -57,6 +57,14 @@ Names and rules that more than one issue depends on. If an issue and this file d
 - The app ignores the host. It sends the full raw string to its own server.
 - Opening the address in a browser shows a help page and records nothing.
 
+## Tags in zones
+
+- `tag_status` is `unassigned` until the tag gets a zone, and `active` while it is in one. A `damaged` tag is still in its zone but needs replacing. `retired` is final.
+- An assignment puts one tag in one zone of one vehicle. A zone of a vehicle has at most one tag at a time, and a tag is in at most one zone.
+- An assignment includes the moment it starts and excludes the moment it ends. At the exact moment of a replacement, only the new tag is in the zone, and the old one is retired.
+- A tag can only go in a zone of the vehicle type's current templates. A zone needs a tag if one of these templates requires a scan there.
+- A current template is the latest published version for an inspection type that the vehicle type still has.
+
 ## Enrollment code
 
 The QR code that connects a phone to a server holds only `public_url` from `/api/v1/meta`, as plain text, such as `https://kilroy.example.com`. It holds no secret and signs nobody in.

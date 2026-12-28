@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const deleteExpiredSessions = `-- name: DeleteExpiredSessions :exec
@@ -156,7 +155,7 @@ type InsertSessionParams struct {
 	Now               time.Time
 	ExpiresAt         time.Time
 	TokenHash         []byte
-	AccessExpiresAt   pgtype.Timestamptz
+	AccessExpiresAt   *time.Time
 	RefreshFamilyHash []byte
 	RefreshHash       []byte
 	OrgID             uuid.UUID
@@ -331,7 +330,7 @@ WHERE org_id = $3 AND id = $4
 
 type TouchSessionParams struct {
 	Now       time.Time
-	ExpiresAt pgtype.Timestamptz
+	ExpiresAt *time.Time
 	OrgID     uuid.UUID
 	ID        uuid.UUID
 }

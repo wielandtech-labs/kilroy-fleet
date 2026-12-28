@@ -104,3 +104,14 @@ func FuzzParseAddress(f *testing.F) {
 		}
 	})
 }
+
+func TestNewPublicID(t *testing.T) {
+	first, second := NewPublicID(), NewPublicID()
+	if first == second {
+		t.Errorf("two tags got the ID %s", first)
+	}
+	got, err := ParseAddress(QRAddress("https://kilroy.example.com", first))
+	if err != nil || got != (Address{PublicID: first}) {
+		t.Errorf("ParseAddress = %+v, %v, want %s", got, err, first)
+	}
+}
