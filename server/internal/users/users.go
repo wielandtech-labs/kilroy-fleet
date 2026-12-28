@@ -297,12 +297,12 @@ func (u User) with(c Changes) (User, error) {
 		if len(*c.Roles) == 0 {
 			return User{}, InvalidError("a user needs at least one role")
 		}
-		if u.Roles, err = cleanSet("role", *c.Roles); err != nil {
+		if u.Roles, err = CleanSet("role", *c.Roles); err != nil {
 			return User{}, err
 		}
 	}
 	if c.Permissions != nil {
-		if u.Permissions, err = cleanSet("permission", *c.Permissions); err != nil {
+		if u.Permissions, err = CleanSet("permission", *c.Permissions); err != nil {
 			return User{}, err
 		}
 	}
@@ -328,7 +328,8 @@ func cleanEmail(email string) (string, error) {
 	return email, nil
 }
 
-func cleanSet[T interface {
+// CleanSet returns valid values, sorted and without repeats. The kind is for the error.
+func CleanSet[T interface {
 	~string
 	Valid() bool
 }](kind string, values []T) ([]string, error) {

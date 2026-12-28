@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+SiteName:
+  type: string
+  minLength: 1
+  maxLength: 200
+  example: North yard
+
+TimeZone:
+  type: string
+  description: An IANA time zone name. It decides when a day starts at the site.
+  example: America/Chicago
+
+Site:
+  type: object
+  required: [id, name, time_zone]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    name:
+      $ref: "#/SiteName"
+    time_zone:
+      $ref: "#/TimeZone"
+
+SiteList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/Site"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+NewSite:
+  type: object
+  required: [name, time_zone]
+  properties:
+    name:
+      $ref: "#/SiteName"
+    time_zone:
+      $ref: "#/TimeZone"
+
+SiteChanges:
+  type: object
+  properties:
+    name:
+      $ref: "#/SiteName"
+    time_zone:
+      $ref: "#/TimeZone"

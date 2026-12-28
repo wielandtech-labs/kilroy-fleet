@@ -1,0 +1,162 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+collection:
+  get:
+    operationId: listVehicles
+    summary: List the organization's vehicles
+    description: Every role. Includes retired vehicles. The oldest records come first.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of vehicles.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/vehicles.yaml#/VehicleList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  post:
+    operationId: createVehicle
+    summary: Add a vehicle
+    description: >-
+      Admins only. Fails with `unit_number_taken` if another active vehicle has the unit
+      number, ignoring case.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/vehicles.yaml#/NewVehicle
+    responses:
+      "201":
+        description: The new vehicle.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/vehicles.yaml#/Vehicle
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+item:
+  parameters:
+    - name: vehicle_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  get:
+    operationId: getVehicle
+    summary: Show a vehicle
+    description: Every role.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The vehicle.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/vehicles.yaml#/Vehicle
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  patch:
+    operationId: updateVehicle
+    summary: Edit, retire or reactivate a vehicle
+    description: >-
+      Admins only. Changes only the fields that are sent. Vehicles are never deleted. Fails
+      with `unit_number_taken` if another active vehicle has the unit number, ignoring case.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/vehicles.yaml#/VehicleChanges
+    responses:
+      "200":
+        description: The vehicle after the change.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/vehicles.yaml#/Vehicle
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+export:
+  get:
+    operationId: exportVehicles
+    summary: Export the active vehicles as CSV
+    description: >-
+      Every role. The file can be imported again as it is. A cell that a spreadsheet would
+      run as a formula starts with an extra `'`, which the import takes off.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The file, in UTF-8 with a byte order mark so that Excel reads it correctly.
+        headers:
+          Content-Disposition:
+            required: true
+            schema:
+              type: string
+        content:
+          text/csv:
+            schema:
+              type: string
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+import:
+  post:
+    operationId: importVehicles
+    summary: Import vehicles from CSV
+    description: >-
+      Admins only. The first row holds the headers `unit_number`, `type`, `site`, `vin`,
+      `serial_number`, `plate` and `meter_unit`, in any order. All are required, but the
+      cells under `plate` and under one of `vin` and `serial_number` can be empty. `type`
+      and `site` are names. A row whose unit number belongs to an active vehicle updates
+      that vehicle, and an empty cell clears its value. Every other row adds a vehicle.
+      Vehicles that are not in the file stay as they are. If any row has an error, nothing
+      is saved. The file can be up to 1 MiB.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - name: dry_run
+        in: query
+        description: Check the file and answer as the import would, but save nothing.
+        schema:
+          type: boolean
+          default: false
+    requestBody:
+      required: true
+      content:
+        text/csv:
+          schema:
+            type: string
+    responses:
+      "200":
+        description: The file has no errors. It was saved, unless this was a dry run.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/vehicles.yaml#/VehicleImport
+      "422":
+        description: The file has errors, so nothing was saved. The `code` is `import_rejected`.
+        content:
+          application/problem+json:
+            schema:
+              $ref: ../schemas/vehicles.yaml#/VehicleImportProblem
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

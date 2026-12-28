@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+collection:
+  get:
+    operationId: listVehicleTypes
+    summary: List the organization's vehicle types
+    description: Every role. The oldest types come first.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of vehicle types.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/vehicle_types.yaml#/VehicleTypeList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  post:
+    operationId: createVehicleType
+    summary: Add a vehicle type
+    description: >-
+      Admins only. Fails with `name_taken` if another type has the name, ignoring case.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/vehicle_types.yaml#/NewVehicleType
+    responses:
+      "201":
+        description: The new vehicle type.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/vehicle_types.yaml#/VehicleType
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+item:
+  parameters:
+    - name: vehicle_type_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  patch:
+    operationId: updateVehicleType
+    summary: Edit a vehicle type
+    description: >-
+      Admins only. Changes only the fields that are sent. Fails with `name_taken` if
+      another type has the name, ignoring case.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/vehicle_types.yaml#/VehicleTypeChanges
+    responses:
+      "200":
+        description: The vehicle type after the change.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/vehicle_types.yaml#/VehicleType
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

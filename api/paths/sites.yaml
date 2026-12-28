@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+collection:
+  get:
+    operationId: listSites
+    summary: List the organization's sites
+    description: Every role. The oldest sites come first.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of sites.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/sites.yaml#/SiteList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  post:
+    operationId: createSite
+    summary: Add a site
+    description: >-
+      Admins only. Fails with `name_taken` if another site has the name, ignoring case.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/sites.yaml#/NewSite
+    responses:
+      "201":
+        description: The new site.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/sites.yaml#/Site
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+item:
+  parameters:
+    - name: site_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  patch:
+    operationId: updateSite
+    summary: Edit a site
+    description: >-
+      Admins only. Changes only the fields that are sent. Fails with `name_taken` if
+      another site has the name, ignoring case.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/sites.yaml#/SiteChanges
+    responses:
+      "200":
+        description: The site after the change.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/sites.yaml#/Site
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

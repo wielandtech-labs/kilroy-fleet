@@ -30,6 +30,22 @@ paths:
     $ref: paths/users.yaml#/item
   /api/v1/users/{user_id}/password-reset:
     $ref: paths/password.yaml#/issue
+  /api/v1/sites:
+    $ref: paths/sites.yaml#/collection
+  /api/v1/sites/{site_id}:
+    $ref: paths/sites.yaml#/item
+  /api/v1/vehicle-types:
+    $ref: paths/vehicle_types.yaml#/collection
+  /api/v1/vehicle-types/{vehicle_type_id}:
+    $ref: paths/vehicle_types.yaml#/item
+  /api/v1/vehicles:
+    $ref: paths/vehicles.yaml#/collection
+  /api/v1/vehicles/export:
+    $ref: paths/vehicles.yaml#/export
+  /api/v1/vehicles/import:
+    $ref: paths/vehicles.yaml#/import
+  /api/v1/vehicles/{vehicle_id}:
+    $ref: paths/vehicles.yaml#/item
 
 components:
   securitySchemes:

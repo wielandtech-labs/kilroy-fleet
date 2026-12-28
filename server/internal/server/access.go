@@ -44,6 +44,20 @@ var rules = map[string]access.Rule{
 	"GET /api/v1/users":             adminOnly,
 	"POST /api/v1/users":            adminOnly,
 	"PATCH /api/v1/users/{user_id}": adminOnly,
+
+	// Drivers read these too, because the app keeps the fleet on the phone.
+	"GET /api/v1/sites":                             access.SignedIn,
+	"POST /api/v1/sites":                            adminOnly,
+	"PATCH /api/v1/sites/{site_id}":                 adminOnly,
+	"GET /api/v1/vehicle-types":                     access.SignedIn,
+	"POST /api/v1/vehicle-types":                    adminOnly,
+	"PATCH /api/v1/vehicle-types/{vehicle_type_id}": adminOnly,
+	"GET /api/v1/vehicles":                          access.SignedIn,
+	"POST /api/v1/vehicles":                         adminOnly,
+	"GET /api/v1/vehicles/export":                   access.SignedIn,
+	"POST /api/v1/vehicles/import":                  adminOnly,
+	"GET /api/v1/vehicles/{vehicle_id}":             access.SignedIn,
+	"PATCH /api/v1/vehicles/{vehicle_id}":           adminOnly,
 }
 
 type userAgentKey struct{}
