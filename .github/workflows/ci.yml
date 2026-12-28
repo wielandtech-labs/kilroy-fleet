@@ -9,8 +9,9 @@ on:
 permissions:
   contents: read
 
+# A new push replaces the run of its pull request. On main every commit finishes its own run.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -75,8 +76,27 @@ jobs:
         working-directory: web
       - run: make test-browser
 
-  # The driver app builds without store accounts or signing keys.
+  # Compares with the branch that the change goes into, or on main with the state before the push.
+  app-changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.compare.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: compare
+        run: ./scripts/app-changed.sh "$BASE" >> "$GITHUB_OUTPUT"
+        env:
+          BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
+
+  # The driver app builds without store accounts or signing keys. GitHub counts a skipped job as passed,
+  # so an unknown answer builds the app.
   build-android:
+    needs: app-changed
+    if: ${{ !cancelled() && needs.app-changed.outputs.build != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -91,9 +111,11 @@ jobs:
       - run: JAVA_HOME="$JAVA_HOME_17_X64" make build-android
 
   build-ios:
+    needs: app-changed
+    if: ${{ !cancelled() && needs.app-changed.outputs.build != 'false' }}
     # GitHub often has no free Arm Mac, and cancels a job that waits 15 minutes for one.
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
