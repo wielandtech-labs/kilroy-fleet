@@ -176,6 +176,8 @@ h3 { margin: 0; font-size: 1.125rem; line-height: 1.25; }
 h4 { margin: 0; font-size: 1rem; }
 h3, h4, .instructions { overflow-wrap: anywhere; }
 .note.warning { border-left-color: #b36b00; background: #fdebc8; color: #4a2e00; }
+.note.danger { border-left-color: var(--danger); background: #fbe4e2; color: #5f130d; }
+.note.danger ul { margin: 0.5rem 0 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
 output.note { display: block; }
 .stack p + p, .stack p + button { margin-top: 0; }
 .form-error button { margin-top: 0.75rem; }

@@ -8,6 +8,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/fleet"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
@@ -128,6 +130,43 @@ func (s *Server) UpdateVehicle(ctx context.Context, req api.UpdateVehicleRequest
 	return api.UpdateVehicle200JSONResponse(apiVehicle(v)), nil
 }
 
+// ListVehicleHolds returns one page of a vehicle in the actor's org. The cursor is the last hold's
+// ID.
+func (s *Server) ListVehicleHolds(ctx context.Context, req api.ListVehicleHoldsRequestObject) (api.ListVehicleHoldsResponseObject, error) {
+	page, err := readPage(req.Params.Limit, req.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	var before *uuid.UUID
+	if req.Params.Cursor != nil {
+		before = &page.after
+	}
+	found, err := s.fleet().ListHolds(ctx, actorFrom(ctx).OrgID, req.VehicleId, before, page.fetch())
+	if err != nil {
+		return nil, fleetProblem(err)
+	}
+	found, next := cut(page, found, func(h fleet.Hold) string { return h.ID.String() })
+	return api.ListVehicleHolds200JSONResponse{Items: each(found, apiHold), NextCursor: next}, nil
+}
+
+// PlaceVehicleHold takes a vehicle in the actor's org out of service.
+func (s *Server) PlaceVehicleHold(ctx context.Context, req api.PlaceVehicleHoldRequestObject) (api.PlaceVehicleHoldResponseObject, error) {
+	placed, err := s.fleet().PlaceHold(ctx, actorFrom(ctx), req.VehicleId, req.Body.Reason)
+	if err != nil {
+		return nil, fleetProblem(err)
+	}
+	return api.PlaceVehicleHold201JSONResponse(apiHold(placed)), nil
+}
+
+// ReleaseVehicleHold ends a hold in the actor's org.
+func (s *Server) ReleaseVehicleHold(ctx context.Context, req api.ReleaseVehicleHoldRequestObject) (api.ReleaseVehicleHoldResponseObject, error) {
+	released, err := s.fleet().ReleaseHold(ctx, actorFrom(ctx), req.VehicleId, req.HoldId, req.Body.Reason)
+	if err != nil {
+		return nil, fleetProblem(err)
+	}
+	return api.ReleaseVehicleHold200JSONResponse(apiHold(released)), nil
+}
+
 // ExportVehicles returns the active vehicles of the actor's org as a CSV file.
 func (s *Server) ExportVehicles(ctx context.Context, _ api.ExportVehiclesRequestObject) (api.ExportVehiclesResponseObject, error) {
 	file, err := s.fleet().ExportVehicles(ctx, actorFrom(ctx).OrgID)
@@ -177,11 +216,23 @@ func apiVehicleType(t fleet.Type) api.VehicleType {
 }
 
 func apiVehicle(v fleet.Vehicle) api.Vehicle {
-	return api.Vehicle{
+	out := api.Vehicle{
 		Id: v.ID, UnitNumber: v.UnitNumber, TypeId: v.TypeID, SiteId: v.SiteID,
 		Vin: orNull(v.VIN), SerialNumber: orNull(v.SerialNumber), Plate: orNull(v.Plate),
-		MeterUnit: api.MeterUnit(v.MeterUnit), Status: api.VehicleLifecycle(v.Status), Warnings: v.Warnings(),
+		MeterUnit: api.MeterUnit(v.MeterUnit), Status: api.VehicleLifecycle(v.Status), VehicleStatus: v.VehicleStatus, Warnings: v.Warnings(),
 	}
+	if v.Hold != nil {
+		out.Hold = new(apiHold(*v.Hold))
+	}
+	return out
+}
+
+func apiHold(h fleet.Hold) api.VehicleHold {
+	out := api.VehicleHold{Id: h.ID, Reason: h.Reason, PlacedBy: h.PlacedBy, PlacedAt: h.PlacedAt.UTC()}
+	if r := h.Release; r != nil {
+		out.ReleasedBy, out.ReleasedAt, out.ReleaseReason = &r.By, new(r.At.UTC()), &r.Reason
+	}
+	return out
 }
 
 func apiImportIssue(i fleet.RowIssue) api.VehicleImportIssue {
@@ -223,6 +274,12 @@ func fleetProblem(err error) error {
 		return &problemError{status: http.StatusConflict, code: "name_taken", title: "Name in use", detail: err.Error()}
 	case errors.Is(err, fleet.ErrUnitNumberTaken):
 		return &problemError{status: http.StatusConflict, code: "unit_number_taken", title: "Unit number in use", detail: err.Error()}
+	case errors.Is(err, fleet.ErrVehicleRetired):
+		return &problemError{status: http.StatusConflict, code: "vehicle_retired", title: "Vehicle retired", detail: err.Error()}
+	case errors.Is(err, fleet.ErrAlreadyHeld):
+		return &problemError{status: http.StatusConflict, code: "already_held", title: "Already held", detail: err.Error()}
+	case errors.Is(err, fleet.ErrHoldReleased):
+		return &problemError{status: http.StatusConflict, code: "hold_released", title: "Hold released", detail: err.Error()}
 	}
 	return err
 }

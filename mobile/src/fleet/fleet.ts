@@ -9,9 +9,11 @@ export interface FleetState extends FleetSummary {
   syncing: boolean
   /** The latest sync did not finish. What earlier ones saved is still there. */
   failed: boolean
+  /** Goes up when something in the phone's database changed. Read it again then. */
+  revision: number
 }
 
-const nothing: FleetState = { loaded: false, vehicles: 0, syncedAt: null, syncing: false, failed: false }
+const nothing = { loaded: false, vehicles: 0, syncedAt: null, syncing: false, failed: false }
 
 /** One page can be a few hundred kilobytes, and yards have slow connections. */
 const pageTimeoutMs = 60_000
@@ -22,7 +24,7 @@ const lastRetryMs = 16 * 60_000
 
 /** Keeps a copy of the fleet on the phone, and brings it up to date. */
 export class Fleet {
-  private state = nothing
+  private state: FleetState = { ...nothing, revision: 0 }
   private listeners = new Set<() => void>()
   private url: string | null = null
   private ready = false
@@ -81,7 +83,7 @@ export class Fleet {
     this.running = null
     this.retryMs = firstRetryMs
     this.database = null
-    this.set(nothing)
+    this.set({ ...nothing, revision: this.state.revision + 1 })
     // The phone should not go on holding a fleet that it has left.
     void left?.then((database) => database.clear()).catch(() => {})
     if (url !== null) void this.load(url).catch(() => {})
@@ -100,7 +102,18 @@ export class Fleet {
   private async load(url: string): Promise<void> {
     const database = await this.open(url)
     const summary = await database.summary()
-    if (this.url === url) this.set({ ...summary, loaded: true })
+    if (this.url === url) this.set({ ...summary, loaded: true, revision: this.state.revision + 1 })
+  }
+
+  /** Reads from the phone's database of this server, or gives null without a server. */
+  async read<T>(task: (database: FleetDatabase) => Promise<T>): Promise<T | null> {
+    return this.url === null ? null : task(await this.open(this.url))
+  }
+
+  /** Changes the phone's database, and tells the screens. */
+  async write(task: (database: FleetDatabase) => Promise<void>): Promise<void> {
+    await this.read(task)
+    this.set({ revision: this.state.revision + 1 })
   }
 
   /** Gets what has changed. If a sync is already running for this driver, waits for it instead. */
@@ -123,13 +136,14 @@ export class Fleet {
     this.set({ syncing: true })
     try {
       const database = await this.open(url)
+      const sent = await database.sentReports()
       const pages = await this.download(await database.cursor())
       if (!current()) return
-      await database.apply(pages, new Date())
+      await database.apply(pages, new Date(), sent)
       const summary = await database.summary()
       if (!current()) return
       this.retryMs = firstRetryMs
-      this.set({ ...summary, loaded: true, syncing: false, failed: false })
+      this.set({ ...summary, loaded: true, syncing: false, failed: false, revision: this.state.revision + 1 })
     } catch {
       if (!current()) return
       this.set({ syncing: false, failed: true })

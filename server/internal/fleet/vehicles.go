@@ -31,6 +31,7 @@ type Vehicle struct {
 	VIN, SerialNumber, Plate string
 	MeterUnit                string
 	Status                   string
+	Condition
 }
 
 // VehicleChanges holds the details to change. Nil means no change.
@@ -54,7 +55,7 @@ func listVehicles(ctx context.Context, q *db.Queries, orgID, after uuid.UUID, li
 	}
 	found := make([]Vehicle, len(rows))
 	for i, row := range rows {
-		found[i] = vehicle(db.GetVehicleRow(row))
+		found[i] = VehicleFrom(db.GetVehicleRow(row))
 	}
 	return found, nil
 }
@@ -66,19 +67,20 @@ func (s Store) GetVehicle(ctx context.Context, orgID, id uuid.UUID) (Vehicle, er
 
 func getVehicle(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Vehicle, error) {
 	row, err := q.GetVehicle(ctx, db.GetVehicleParams{OrgID: orgID, ID: id})
-	return vehicle(row), notFound(err)
+	return VehicleFrom(row), notFound(err)
 }
 
-func vehicle(row db.GetVehicleRow) Vehicle {
+// VehicleFrom returns the vehicle that a query read.
+func VehicleFrom(row db.GetVehicleRow) Vehicle {
 	return Vehicle{
 		ID: row.ID, UnitNumber: row.UnitNumber, TypeID: row.TypeID, SiteID: row.SiteID,
 		VIN: row.Vin, SerialNumber: row.SerialNumber, Plate: row.Plate,
-		MeterUnit: row.MeterUnit, Status: row.Status,
+		MeterUnit: row.MeterUnit, Status: row.Status, Condition: condition(row),
 	}
 }
 
-// CreateVehicle adds an active vehicle to the actor's org. It ignores the ID and status
-// that it is given.
+// CreateVehicle adds an active vehicle to the actor's org. It ignores the ID, status and
+// condition that it is given.
 func (s Store) CreateVehicle(ctx context.Context, actor access.Actor, v Vehicle) (Vehicle, error) {
 	v.Status = active
 	v, err := checked(v)
@@ -127,6 +129,7 @@ func (s Store) insertVehicle(ctx context.Context, tx pgx.Tx, q *db.Queries, acto
 	if err != nil {
 		return Vehicle{}, refused(err)
 	}
+	v.Condition = Condition{VehicleStatus: api.VehicleStatusOk}
 	return v, s.log(ctx, tx, actor, "vehicle", "created", v.ID, nil, v.audited())
 }
 

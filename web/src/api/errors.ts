@@ -80,6 +80,8 @@ export function errorText(error: unknown): string {
     case 'tag_unusable':
     case 'tag_unassigned':
     case 'vehicle_retired':
+    case 'already_held':
+    case 'hold_released':
     case 'email_taken':
     case 'last_admin':
     case 'user_inactive':

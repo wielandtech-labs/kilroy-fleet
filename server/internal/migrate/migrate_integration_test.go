@@ -330,4 +330,9 @@ func TestSyncOfOlderRecords(t *testing.T) {
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("changes = %q, %v, want %q", got, err, want)
 	}
+	// Migration 15 gives phones more about each vehicle, so they must get it again.
+	var latest string
+	if err := pool.QueryRow(t.Context(), "SELECT kind FROM sync_changes ORDER BY revision DESC LIMIT 1").Scan(&latest); err != nil || latest != "vehicle" {
+		t.Errorf("the latest change is to a %s, %v, want the vehicle", latest, err)
+	}
 }

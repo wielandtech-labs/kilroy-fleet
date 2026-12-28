@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeAll, expect, test, vi } from 'vitest'
+import type { Role, Vehicle, VehicleHold } from '../../api/client.gen.ts'
+import App from '../../App.tsx'
+import { fakeServer, problem, userWith } from '../../test/server.ts'
+
+beforeAll(() => {
+  // jsdom has no dialogs that open.
+  HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  HTMLDialogElement.prototype.close = function () { this.open = false }
+})
+
+const hold: VehicleHold = {
+  id: 'hold-1', reason: 'Insurance claim', placed_by: 'mia', placed_at: '2026-12-28T10:00:00Z', released_by: null, released_at: null, release_reason: null,
+}
+const vehicle: Vehicle = {
+  id: 'truck', unit_number: 'T-1', type_id: 'tractor', site_id: 'north', vin: null, serial_number: 'S-1', plate: null, meter_unit: 'mi',
+  status: 'active', vehicle_status: 'ok', hold: null, warnings: [],
+}
+const defect = (id: string, severity: string, note: string) => ({
+  id, revision: 1, vehicle_id: 'truck', component_id: null, zone_name: null, component_name: null, status: 'open', severity, assignee_id: null,
+  reported_at: '2026-12-28T09:00:00Z', reported_by: 'dana', inspection_id: null, note, photo_ids: [],
+})
+const list = (items: unknown[]) => () => Response.json({ items, next_cursor: null })
+
+function open(role: Role, now: Partial<Vehicle>, answers: Parameters<typeof fakeServer>[1] = {}) {
+  const server = fakeServer(userWith(role), {
+    'GET /api/v1/sites': list([{ id: 'north', name: 'North yard', time_zone: 'UTC' }]),
+    'GET /api/v1/vehicle-types': list([{ id: 'tractor', name: 'Tractor', inspection_types: ['pre_trip'], rule_set: 'none' }]),
+    'GET /api/v1/people': list([{ id: 'mia', name: 'Mia Chen', roles: ['manager'], active: true }]),
+    'GET /api/v1/vehicles/truck': () => Response.json({ ...vehicle, ...now }),
+    'GET /api/v1/vehicles/truck/holds': list([]),
+    'GET /api/v1/defects': list([]),
+    ...answers,
+  })
+  window.history.pushState(null, '', '/vehicles/truck')
+  render(<App />)
+  return server
+}
+
+test('shows every reason why a vehicle must not be operated', async () => {
+  const server = open('mechanic', { vehicle_status: 'do_not_operate', hold }, {
+    'GET /api/v1/defects': list([defect('d-1', 'safety', 'Brake hose leaks'), defect('d-2', 'minor', 'Wiper squeaks')]),
+    'GET /api/v1/vehicles/truck/holds': list([hold]),
+  })
+  expect(await screen.findByText('A manager placed a hold: Insurance claim')).toBeDefined()
+  expect(await screen.findByText('1 safety-critical defect has no signed certification yet.')).toBeDefined()
+  expect(screen.getByText('Do not operate')).toBeDefined()
+  expect(screen.getByRole('rowheader', { name: 'Wiper squeaks' })).toBeDefined()
+  expect((await screen.findByText(/^Mia Chen, /)).closest('tr')!.textContent).toContain('Not released')
+  const query = new URL(server.fetch.mock.calls.map(([url]) => url).find((url) => url.startsWith('/api/v1/defects'))!, 'http://x').searchParams
+  expect(query.get('vehicle_id')).toBe('truck')
+  expect(query.toString()).not.toMatch(/resolved|closed/)
+  expect(within(screen.getByRole('main')).queryAllByRole('button')).toEqual([]) // only managers change holds
+})
+
+test('a manager places a hold with a reason and releases it with another', async () => {
+  let now: VehicleHold | null = null
+  const server = open('manager', {}, {
+    'GET /api/v1/vehicles/truck': () => Response.json({ ...vehicle, hold: now, vehicle_status: now ? 'do_not_operate' : 'ok' }),
+    'POST /api/v1/vehicles/truck/holds': () => Response.json(now = hold, { status: 201 }),
+    'POST /api/v1/vehicles/truck/holds/hold-1/release': () => {
+      now = null
+      return Response.json(hold)
+    },
+  })
+  const sent = (url: string) => JSON.parse(server.fetch.mock.calls.find(([to, init]) => to === url && init?.method === 'POST')![1]!.body as string)
+  await userEvent.click(await screen.findByRole('button', { name: 'Hold vehicle' }))
+  const dialog = () => within(screen.getByRole('dialog'))
+  await userEvent.click(dialog().getByRole('button', { name: 'Hold vehicle' }))
+  await dialog().findByText('Fill in this field.')
+  await userEvent.type(dialog().getByLabelText('Reason'), 'Insurance claim')
+  await userEvent.click(dialog().getByRole('button', { name: 'Hold vehicle' }))
+  await screen.findByText('T-1 is on hold.')
+  expect(sent('/api/v1/vehicles/truck/holds')).toEqual({ reason: 'Insurance claim' })
+  await screen.findByText('Do not operate')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Release hold' }))
+  dialog().getByText('This does not clear any defect. Only a signed certification does.')
+  await userEvent.type(dialog().getByLabelText('Reason'), 'Settled')
+  await userEvent.click(dialog().getByRole('button', { name: 'Release hold' }))
+  await screen.findByText('The hold on T-1 is released.')
+  expect(sent('/api/v1/vehicles/truck/holds/hold-1/release')).toEqual({ reason: 'Settled' })
+  await vi.waitFor(() => expect(screen.queryByText('Do not operate')).toBeNull())
+})
+
+test('shows the hold that someone else placed in the meantime', async () => {
+  let now: VehicleHold | null = null
+  open('manager', {}, {
+    'GET /api/v1/vehicles/truck': () => Response.json({ ...vehicle, hold: now, vehicle_status: now ? 'do_not_operate' : 'ok' }),
+    'POST /api/v1/vehicles/truck/holds': () => {
+      now = hold
+      return problem(409, 'already_held')
+    },
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Hold vehicle' }))
+  await userEvent.type(screen.getByLabelText('Reason'), 'Mine')
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Hold vehicle' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('There is already a hold on this vehicle. Close this to see it.')
+  await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+  await screen.findByText('A manager placed a hold: Insurance claim')
+})
+
+test('a retired vehicle cannot get a hold, and an unknown one is not found', async () => {
+  const server = open('manager', { status: 'retired' })
+  await screen.findByText('This vehicle is retired.')
+  expect(screen.queryByRole('button', { name: 'Hold vehicle' })).toBeNull()
+  server.answers['GET /api/v1/vehicles/other'] = () => problem(404, 'not_found')
+  window.history.pushState(null, '', '/vehicles/other')
+  window.dispatchEvent(new PopStateEvent('popstate'))
+  await screen.findByRole('heading', { level: 1, name: 'Page not found' })
+})
+
+test('the list shows the status of each vehicle and filters on it', async () => {
+  const server = open('mechanic', {})
+  server.answers['GET /api/v1/vehicles'] = list([vehicle, { ...vehicle, id: 'held', unit_number: 'T-2', vehicle_status: 'do_not_operate', hold }])
+  window.history.pushState(null, '', '/vehicles')
+  window.dispatchEvent(new PopStateEvent('popstate'))
+  expect((await screen.findByRole('row', { name: /^T-2 / })).textContent).toContain('Do not operate')
+  expect(screen.getByRole('row', { name: /^T-1 / }).textContent).toContain('No open defects')
+  await userEvent.selectOptions(screen.getByLabelText('Status'), 'Do not operate')
+  expect(screen.getAllByRole('rowheader').map((cell) => cell.textContent)).toEqual(['T-2'])
+  expect(screen.getByRole('link', { name: 'T-2' }).getAttribute('href')).toBe('/vehicles/held')
+})

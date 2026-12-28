@@ -21,6 +21,8 @@ export default defineConfig({
     { name: 'inspections', testMatch: 'inspections.spec.ts', dependencies: ['templates'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     // Repairs the defect that inspections.spec.ts reports.
     { name: 'defects', testMatch: 'defects.spec.ts', dependencies: ['inspections'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
+    // Reports defects that stay, which the tests before it do not expect.
+    { name: 'holds', testMatch: 'holds.spec.ts', dependencies: ['defects'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     { name: 'components', testMatch: 'components.spec.ts', use: { baseURL: galleryURL } },
   ],
 })

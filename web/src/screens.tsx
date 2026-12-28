@@ -5,6 +5,7 @@ import Defects from './pages/defects/Defects.tsx'
 import Enroll from './pages/Enroll.tsx'
 import ImportVehicles from './pages/fleet/ImportVehicles.tsx'
 import Sites from './pages/fleet/Sites.tsx'
+import VehiclePage from './pages/fleet/VehiclePage.tsx'
 import Vehicles from './pages/fleet/Vehicles.tsx'
 import VehicleTypes from './pages/fleet/VehicleTypes.tsx'
 import Home from './pages/Home.tsx'
@@ -42,6 +43,7 @@ export const screens: Screen[] = [
   { path: '/defects/:defectId', ...defectReaders, element: <DefectPage /> },
   { path: '/vehicles', roles: ['manager', 'mechanic'], menu: t('nav.vehicles'), element: <Vehicles /> },
   { path: '/vehicles/import', roles: [], element: <ImportVehicles /> },
+  { path: '/vehicles/:vehicleId', roles: ['manager', 'mechanic'], element: <VehiclePage /> },
   { path: '/tags', roles: ['manager'], menu: t('nav.tags'), element: <Tags /> },
   { path: '/tags/spare', roles: [], element: <SpareTags /> },
   { path: '/vehicle-types', roles: ['manager'], menu: t('nav.vehicle_types'), element: <VehicleTypes /> },

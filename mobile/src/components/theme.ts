@@ -10,6 +10,7 @@ export const colors = {
   onAction: '#ffffff',
   problem: '#8f1d14',
   problemBackground: '#fdecea',
+  onProblem: '#ffffff',
   noticeBackground: '#e8f0f7',
 }
 
