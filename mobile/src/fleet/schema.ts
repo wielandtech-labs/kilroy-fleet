@@ -58,4 +58,22 @@ export const migrations = [
   CREATE INDEX inspections_vehicle ON inspections (vehicle_id);
   CREATE INDEX inspections_template_version ON inspections (template_version_id);
   `,
+  `
+  -- Defects that drivers reported on this phone, until the fleet data from the server is sure to
+  -- have them. Leave out a problem that the driver only confirmed, because it is there already.
+  CREATE TABLE reported_defects (
+    id TEXT PRIMARY KEY,
+    vehicle_id TEXT NOT NULL,
+    zone_name TEXT NOT NULL,
+    component_name TEXT NOT NULL,
+    severity TEXT NOT NULL CHECK (severity IN ('safety', 'minor')),
+    note TEXT NOT NULL,
+    sent INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX reported_defects_vehicle ON reported_defects (vehicle_id);
+  -- Vehicles now have a status and their open defects. Until the next sync, nobody knows them.
+  UPDATE vehicles SET record = json_set(record,
+    '$.vehicle_status', NULL, '$.hold', NULL, '$.pending_defects', json('[]'));
+  UPDATE sync_state SET cursor = NULL;
+  `,
 ]

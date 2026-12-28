@@ -107,7 +107,7 @@ Reference: NXP application note AN12196.
 
 ## Fleet on the phone
 
-- `GET /api/v1/sync/reference` gives the app what it needs offline: sites (retired ones too), vehicle types, active vehicles, current template versions, and tags that are in a zone. Users do not belong to sites, so every phone gets the whole organization.
+- `GET /api/v1/sync/reference` gives the app what it needs offline: sites (retired ones too), vehicle types, active vehicles with their pending defects, current template versions, and tags that are in a zone. Users do not belong to sites, so every phone gets the whole organization.
 - For the app, the current template version is the latest one for each vehicle type and inspection type. The vehicle type says which inspection types it still uses.
 - Database triggers give every change to one of these records a revision, in `sync_changes`. Changes to one org are committed in the order of their revisions. A new kind of record in this feed needs its own trigger, and existing records need a revision in the migration that adds it.
 - A cursor holds the org's `sync_epoch` and the last revision that the phone has. The app never reads it. With a cursor that the server does not know, the phone gets everything again.
@@ -212,6 +212,17 @@ An inspection's verification level is the weakest verdict among its required zon
 | `resolved`, `closed` | `open` | mechanic, manager, admin, with a reason |
 
 `vehicle_status` is always calculated: `do_not_operate` if a `safety` defect is `open`, `in_progress` or `waiting_parts`, or if a manager placed a hold; else `open_defects` if any defect is in one of those statuses; else `ok`.
+
+## Vehicle status and holds
+
+- The rule is in the database function `vehicle_status`. No table keeps the result, so it changes in the transaction of the event that caused it. Use the function wherever the server needs the status.
+- A hold belongs to a vehicle, and has a reason. Managers and admins place and release it, and releasing needs a reason too. A vehicle has at most one hold at a time. The earlier ones are kept.
+- Holds and defects are separate. Certifying a defect never releases a hold, and releasing a hold never changes a defect.
+- A retired vehicle cannot get a hold. It keeps the one it has, which can still be released.
+- The status never stops an inspection, and nobody is locked out of a vehicle.
+- In the feed for phones, a vehicle holds its status, its hold and its pending defects. A change to any of them is a change to the vehicle.
+- The app adds the defects reported on that phone. They can only make the status worse. A report leaves the phone's own list with the first sync that starts after the server has accepted it. Whoever writes answers in the app must save, take back and mark these reports with `FleetDatabase`.
+- For `do_not_operate`, the app covers the screen with the reasons and the age of its data until the driver confirms having read them. A new reason brings this back.
 
 ## Signatures
 

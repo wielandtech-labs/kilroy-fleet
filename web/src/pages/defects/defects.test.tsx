@@ -39,10 +39,10 @@ const signed: Certification = {
 }
 
 function open(path: string, user: User, answers: Parameters<typeof fakeServer>[1] = {}) {
-  const vehicle = { type_id: 'tractor', site_id: 'north', vin: null, serial_number: 'S', plate: null, meter_unit: 'mi', status: 'active', warnings: [] }
+  const vehicle = { type_id: 'tractor', site_id: 'north', vin: null, serial_number: 'S', plate: null, meter_unit: 'mi', status: 'active', warnings: [], vehicle_status: 'open_defects', hold: null }
   const server = fakeServer(user, {
     'GET /api/v1/sites': list([{ id: 'north', name: 'North yard', time_zone: 'America/Chicago', status: 'active' }]),
-    'GET /api/v1/vehicles': list([{ ...vehicle, id: 't1', unit_number: 'T-1' }, { ...vehicle, id: 't2', unit_number: 'T-2' }]),
+    'GET /api/v1/vehicles': list([{ ...vehicle, id: 't1', unit_number: 'T-1', vehicle_status: 'do_not_operate' }, { ...vehicle, id: 't2', unit_number: 'T-2' }]),
     'GET /api/v1/people': list([
       { id: 'robin', name: 'Robin Diaz', roles: ['driver'], active: true }, { id: 'mia', name: 'Mia Chen', roles: ['manager'], active: true },
       { id: 'kim', name: 'Kim Park', roles: ['mechanic'], active: true },
@@ -71,6 +71,8 @@ test('the queue keeps the order of the server and asks for what is not resolved'
   expect(cards[0].textContent).toContain('Safety-critical')
   expect(cards[0].textContent.replaceAll('\u202f', ' ')).toContain('Reported Dec 28, 2026, 7:05 AM CST · At North yard')
   expect(cards[1].textContent).toContain('Assigned to you')
+  expect(cards[0].textContent).toContain('Vehicle status: Do not operate')
+  expect(cards[1].textContent).toContain('Vehicle status: Open defects')
   expect(asked(server)).toEqual(['?status=open&status=in_progress&status=waiting_parts'])
 })
 
@@ -257,6 +259,26 @@ test('certifying shows the statement in full, asks for the password and resolves
   expect(screen.queryByLabelText('Work done')).toBeNull()
   expect(bodies(server, '/api/v1/defects/d1/certifications').at(-1)).toEqual({ revision: 1, kind: 'repair_unnecessary', statement_version: 2, reason: 'Only dirt' })
   expect(localStorage).toHaveLength(0)
+})
+
+test('the status of the vehicle is read again after its defect changed', async () => {
+  let current = detail()
+  const vehicle = { id: 't1', unit_number: 'T-1', type_id: 'tractor', site_id: 'north', vin: null, serial_number: 'S', plate: null, meter_unit: 'mi', status: 'active', warnings: [], hold: null }
+  open('/defects/d1', mechanic, {
+    'GET /api/v1/vehicles': () => list([{ ...vehicle, vehicle_status: current.defect.severity === 'safety' ? 'do_not_operate' : 'open_defects' }])(),
+    'GET /api/v1/defects/d1': () => Response.json(current),
+    'POST /api/v1/defects/d1/status': () => problem(409, 'defect_changed'),
+    'POST /api/v1/defects/d1/assignee': () => Response.json(current),
+  })
+  await screen.findByText('Do not operate')
+  expect(screen.getByRole('link', { name: 'Open the vehicle' }).getAttribute('href')).toBe('/vehicles/t1')
+  current = detail({ severity: 'minor', revision: 2 })
+  await userEvent.click(button('Start work'))
+  await screen.findByText('Open defects')
+
+  current = detail({ severity: 'safety', revision: 3 })
+  await userEvent.click(button('Assign to me')) // any answer from the server counts
+  await screen.findByText('Do not operate')
 })
 
 test('a new wording is shown before anyone signs it', async () => {

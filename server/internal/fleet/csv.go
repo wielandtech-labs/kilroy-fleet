@@ -203,7 +203,7 @@ func planImport(ctx context.Context, q *db.Queries, orgID uuid.UUID, rows []row)
 		if len(v.Warnings()) > 0 {
 			plan.result.Warnings = append(plan.result.Warnings, RowIssue{r.number, "vin", "the VIN does not match its check digit, so it may have a typing mistake"})
 		}
-		v.ID = before.ID
+		v.ID, v.Condition = before.ID, before.Condition
 		switch {
 		case !exists:
 			plan.created = append(plan.created, v)

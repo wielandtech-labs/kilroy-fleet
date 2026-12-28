@@ -2,6 +2,7 @@
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite'
 import type { SyncReference } from '../../api/client.gen'
 import { migrations } from './schema'
+import { withReports, type KnownVehicle, type ReportedDefect, type SavedVehicle } from './status'
 
 export interface FleetSummary {
   vehicles: number
@@ -15,6 +16,8 @@ async function connect(name: string, options?: { useNewConnection: boolean }): P
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 10000; PRAGMA foreign_keys = ON')
   return db
 }
+
+const selectReports = 'SELECT id, vehicle_id, zone_name, component_name, severity, note FROM reported_defects'
 
 /**
  * What the phone knows about one fleet. Each server has its own file, so that work for one
@@ -63,14 +66,69 @@ export class FleetDatabase {
     return row?.cursor ?? undefined
   }
 
-  /** Saves all pages of one sync, or nothing if it fails. */
-  async apply(pages: SyncReference[], syncedAt: Date): Promise<void> {
+  /** The vehicles that can be inspected, by unit number: T-9 comes before T-10. */
+  async vehicles(): Promise<KnownVehicle[]> {
+    const rows = await this.db.getAllAsync<{ record: string }>('SELECT record FROM vehicles WHERE NOT removed')
+    const reports = new Map<string, ReportedDefect[]>()
+    for (const report of await this.db.getAllAsync<ReportedDefect>(selectReports)) {
+      reports.set(report.vehicle_id, [...(reports.get(report.vehicle_id) ?? []), report])
+    }
+    return rows
+      .map(({ record }) => JSON.parse(record) as SavedVehicle)
+      .map((vehicle) => withReports(vehicle, reports.get(vehicle.id) ?? []))
+      .sort((a, b) => a.unit_number.localeCompare(b.unit_number, undefined, { numeric: true }))
+  }
+
+  /** One vehicle, or null if it is not on the phone. */
+  async vehicle(id: string): Promise<KnownVehicle | null> {
+    const row = await this.db.getFirstAsync<{ record: string; removed: number }>('SELECT record, removed FROM vehicles WHERE id = ?', id)
+    if (row === null) return null
+    const reports = await this.db.getAllAsync<ReportedDefect>(`${selectReports} WHERE vehicle_id = ?`, id)
+    return withReports(JSON.parse(row.record) as SavedVehicle, reports, row.removed === 1)
+  }
+
+  /** Adds a defect that the driver just reported, or changes one that is not sent yet. */
+  async saveReport({ id, vehicle_id, zone_name, component_name, severity, note }: ReportedDefect): Promise<void> {
+    await this.db.runAsync(
+      `INSERT INTO reported_defects (id, vehicle_id, zone_name, component_name, severity, note) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET severity = excluded.severity, note = excluded.note`,
+      id,
+      vehicle_id,
+      zone_name,
+      component_name,
+      severity,
+      note,
+    )
+  }
+
+  /** Takes back a defect that is not sent, such as when the driver changes the answer. */
+  async removeReport(id: string): Promise<void> {
+    await this.db.runAsync('DELETE FROM reported_defects WHERE id = ? AND NOT sent', id)
+  }
+
+  /** Notes that the server has these defects. They stay until a sync that starts later is saved. */
+  async markSent(ids: string[]): Promise<void> {
+    await this.db.runAsync('UPDATE reported_defects SET sent = 1 WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(ids))
+  }
+
+  /** The defects that the server has. Read them before a sync, and give them to `apply`. */
+  async sentReports(): Promise<string[]> {
+    const rows = await this.db.getAllAsync<{ id: string }>('SELECT id FROM reported_defects WHERE sent')
+    return rows.map(({ id }) => id)
+  }
+
+  /**
+   * Saves all pages of one sync, or nothing if it fails. The defects in `sent` are part of the
+   * pages, unless someone has already dealt with them, so the phone's own copy goes.
+   */
+  async apply(pages: SyncReference[], syncedAt: Date, sent: string[] = []): Promise<void> {
     await this.transaction(async (db) => {
       for (const page of pages) {
         if (page.reset) await removeAll(db)
         await save(db, page)
       }
       await dropUnused(db)
+      await db.runAsync('DELETE FROM reported_defects WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(sent))
       await db.runAsync(
         `INSERT INTO sync_state (id, cursor, synced_at) VALUES (1, ?, ?)
         ON CONFLICT (id) DO UPDATE SET cursor = excluded.cursor, synced_at = excluded.synced_at`,
@@ -85,7 +143,7 @@ export class FleetDatabase {
     await this.transaction(async (db) => {
       await removeAll(db)
       await dropUnused(db)
-      await db.execAsync('DELETE FROM sync_state')
+      await db.execAsync('DELETE FROM sync_state; DELETE FROM reported_defects WHERE sent')
     })
   }
 }

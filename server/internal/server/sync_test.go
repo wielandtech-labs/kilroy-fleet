@@ -21,6 +21,7 @@ func TestSyncReferenceHoldsNoSecrets(t *testing.T) {
 	}
 	answer := doc.Paths.Find("/api/v1/sync/reference").Get.Responses.Status(200).Value.Content["application/json"].Schema
 
+	const hold, defect = "vehicles.hold.", "vehicles.pending_defects."
 	const version = "template_versions."
 	const component = version + "zones.components."
 	want := []string{
@@ -29,6 +30,10 @@ func TestSyncReferenceHoldsNoSecrets(t *testing.T) {
 		"vehicle_types", "vehicle_types.id", "vehicle_types.name", "vehicle_types.inspection_types", "vehicle_types.rule_set",
 		"vehicles", "vehicles.id", "vehicles.unit_number", "vehicles.type_id", "vehicles.site_id", "vehicles.vin",
 		"vehicles.serial_number", "vehicles.plate", "vehicles.meter_unit", "vehicles.status", "vehicles.warnings",
+		"vehicles.vehicle_status", "vehicles.hold", hold + "id", hold + "reason", hold + "placed_by", hold + "placed_at",
+		hold + "released_by", hold + "released_at", hold + "release_reason",
+		"vehicles.pending_defects", defect + "id", defect + "component_id", defect + "zone_name", defect + "component_name",
+		defect + "status", defect + "severity", defect + "reported_at", defect + "note",
 		"template_versions", version + "id", version + "vehicle_type_id", version + "inspection_type", version + "number",
 		version + "rule_set", version + "published_at",
 		version + "not_applicable_items", version + "not_applicable_items.item", version + "not_applicable_items.reason",

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { useRouter } from 'expo-router'
 import { Button, Heading, Paragraph, Problem, Screen } from '../components/ui'
 import { FleetStatus } from '../components/FleetStatus'
 import { SyncStatus } from '../components/SyncStatus'
@@ -11,7 +12,8 @@ import { text } from '../text'
 
 export default function Home() {
   const { session, state } = useSession()
-  const { fleet } = useFleet()
+  const router = useRouter()
+  const { fleet, state: fleetState } = useFleet()
   const { busy, problem, run } = useTask()
   const refresh = async () => {
     await Promise.all([session.check(), fleet.sync()])
@@ -21,6 +23,7 @@ export default function Home() {
       <SyncStatus />
       <Heading>{text('home.title')}</Heading>
       <FleetStatus />
+      {fleetState.vehicles > 0 && <Button label={text('vehicles.open')} onPress={() => router.push('/vehicles')} />}
       <Paragraph>{text('home.empty')}</Paragraph>
       <Paragraph quiet>{text('home.signed_in', { name: state.account?.user.name ?? '' })}</Paragraph>
       {problem !== null && <Problem>{problem}</Problem>}

@@ -178,3 +178,29 @@ test('another driver does not wait for a sync of the one before', async () => {
   await first
   expect(fleet.getState()).toMatchObject({ vehicles: 3, syncing: false, failed: false })
 })
+
+test('screens are told when the phone changes a report, and a sync drops only those it can contain', async () => {
+  const { server, fleet } = await signedIn()
+  const report = { vehicle_id: 'vehicle-1', zone_name: 'Front', component_name: 'Lights', severity: 'safety' as const, note: 'Out' }
+  const { revision } = fleet.getState()
+  await fleet.write((database) => database.saveReport({ ...report, id: 'early' }))
+  await fleet.write((database) => database.saveReport({ ...report, id: 'late' }))
+  await fleet.write((database) => database.markSent(['early']))
+  expect(fleet.getState().revision).toBe(revision + 3)
+
+  let answer = () => {}
+  server.routes[syncRoute] = async () => {
+    await new Promise<void>((resolve) => (answer = resolve))
+    return json(200, changes('2'))
+  }
+  const syncing = fleet.sync()
+  await settle()
+  await fleet.write((database) => database.markSent(['late']))
+  answer()
+  await syncing
+  const reports = async () => (await fleet.read((database) => database.vehicle('vehicle-1')))!.reports.map(({ id }) => id)
+  expect(await reports()).toEqual(['late'])
+  server.routes[syncRoute] = () => json(200, changes('3'))
+  await fleet.sync()
+  expect(await reports()).toEqual([])
+})

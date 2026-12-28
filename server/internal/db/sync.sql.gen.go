@@ -71,6 +71,61 @@ func (q *Queries) ListSyncChanges(ctx context.Context, arg ListSyncChangesParams
 	return items, nil
 }
 
+const syncPendingDefects = `-- name: SyncPendingDefects :many
+SELECT d.id, d.vehicle_id, d.component_id, d.zone_name, d.component_name, d.status, d.severity, d.reported_at, e.text AS note
+FROM defects d JOIN defect_events e ON e.org_id = d.org_id AND e.defect_id = d.id AND e.number = 1
+WHERE d.org_id = $1 AND d.vehicle_id = ANY($2::uuid[]) AND d.status IN ('open', 'in_progress', 'waiting_parts')
+ORDER BY d.severity <> 'safety', d.reported_at, d.id
+`
+
+type SyncPendingDefectsParams struct {
+	OrgID      uuid.UUID
+	VehicleIds []uuid.UUID
+}
+
+type SyncPendingDefectsRow struct {
+	ID            uuid.UUID
+	VehicleID     uuid.UUID
+	ComponentID   *uuid.UUID
+	ZoneName      *string
+	ComponentName *string
+	Status        string
+	Severity      string
+	ReportedAt    time.Time
+	Note          *string
+}
+
+// The defects that still have to be dealt with, in the order of the mechanics' queue.
+func (q *Queries) SyncPendingDefects(ctx context.Context, arg SyncPendingDefectsParams) ([]SyncPendingDefectsRow, error) {
+	rows, err := q.db.Query(ctx, syncPendingDefects, arg.OrgID, arg.VehicleIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SyncPendingDefectsRow
+	for rows.Next() {
+		var i SyncPendingDefectsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VehicleID,
+			&i.ComponentID,
+			&i.ZoneName,
+			&i.ComponentName,
+			&i.Status,
+			&i.Severity,
+			&i.ReportedAt,
+			&i.Note,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const syncSites = `-- name: SyncSites :many
 SELECT id, name, time_zone, status FROM sites WHERE org_id = $1 AND id = ANY($2::uuid[]) ORDER BY id
 `
@@ -210,11 +265,12 @@ func (q *Queries) SyncVehicleTypes(ctx context.Context, arg SyncVehicleTypesPara
 }
 
 const syncVehicles = `-- name: SyncVehicles :many
-SELECT id, unit_number, type_id, site_id, coalesce(vin, '')::text AS vin,
-  coalesce(serial_number, '')::text AS serial_number, coalesce(plate, '')::text AS plate, meter_unit, status
-FROM vehicles
-WHERE org_id = $1 AND id = ANY($2::uuid[]) AND status = 'active'
-ORDER BY id
+SELECT v.id, v.unit_number, v.type_id, v.site_id, coalesce(v.vin, '')::text AS vin,
+  coalesce(v.serial_number, '')::text AS serial_number, coalesce(v.plate, '')::text AS plate, v.meter_unit, v.status,
+  vehicle_status(v.org_id, v.id)::text AS vehicle_status, h.id AS hold_id, h.reason, h.placed_by, h.placed_at
+FROM vehicles v LEFT JOIN vehicle_holds h ON h.org_id = v.org_id AND h.vehicle_id = v.id AND h.released_at IS NULL
+WHERE v.org_id = $1 AND v.id = ANY($2::uuid[]) AND v.status = 'active'
+ORDER BY v.id
 `
 
 type SyncVehiclesParams struct {
@@ -223,15 +279,20 @@ type SyncVehiclesParams struct {
 }
 
 type SyncVehiclesRow struct {
-	ID           uuid.UUID
-	UnitNumber   string
-	TypeID       uuid.UUID
-	SiteID       uuid.UUID
-	Vin          string
-	SerialNumber string
-	Plate        string
-	MeterUnit    string
-	Status       string
+	ID            uuid.UUID
+	UnitNumber    string
+	TypeID        uuid.UUID
+	SiteID        uuid.UUID
+	Vin           string
+	SerialNumber  string
+	Plate         string
+	MeterUnit     string
+	Status        string
+	VehicleStatus string
+	HoldID        *uuid.UUID
+	Reason        *string
+	PlacedBy      *uuid.UUID
+	PlacedAt      *time.Time
 }
 
 // Leaves out retired vehicles.
@@ -254,6 +315,11 @@ func (q *Queries) SyncVehicles(ctx context.Context, arg SyncVehiclesParams) ([]S
 			&i.Plate,
 			&i.MeterUnit,
 			&i.Status,
+			&i.VehicleStatus,
+			&i.HoldID,
+			&i.Reason,
+			&i.PlacedBy,
+			&i.PlacedAt,
 		); err != nil {
 			return nil, err
 		}

@@ -1087,6 +1087,12 @@ type FmcsaItem string
 // FmcsaItems The FMCSA items that this component covers. Left out if there are none.
 type FmcsaItems = []FmcsaItem
 
+// HoldReason defines model for HoldReason.
+type HoldReason struct {
+	// Reason Everyone in the organization can read it.
+	Reason string `json:"reason"`
+}
+
 // Id A UUIDv7.
 //
 // Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
@@ -1868,6 +1874,23 @@ type StarterImportResult struct {
 // StarterName defines model for StarterName.
 type StarterName string
 
+// SyncDefect defines model for SyncDefect.
+type SyncDefect struct {
+	// ComponentId Null if the manager who reported the defect did not name one.
+	ComponentId   *openapi_types.UUID `json:"component_id"`
+	ComponentName *string             `json:"component_name"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id         Id             `json:"id"`
+	Note       string         `json:"note"`
+	ReportedAt time.Time      `json:"reported_at"`
+	Severity   DefectSeverity `json:"severity"`
+	Status     DefectStatus   `json:"status"`
+	ZoneName   *string        `json:"zone_name"`
+}
+
 // SyncReference defines model for SyncReference.
 type SyncReference struct {
 	// Cursor Send this to get the next page, or the next time to get later changes.
@@ -1893,7 +1916,7 @@ type SyncReference struct {
 	VehicleTypes     []VehicleType     `json:"vehicle_types"`
 
 	// Vehicles Active vehicles only.
-	Vehicles []Vehicle `json:"vehicles"`
+	Vehicles []SyncVehicle `json:"vehicles"`
 }
 
 // SyncTag defines model for SyncTag.
@@ -1915,6 +1938,48 @@ type SyncTag struct {
 	//
 	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
 	ZoneId Id `json:"zone_id"`
+}
+
+// SyncVehicle defines model for SyncVehicle.
+type SyncVehicle struct {
+	// Hold Null if no manager holds the vehicle now.
+	Hold *VehicleHold `json:"hold"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id        Id        `json:"id"`
+	MeterUnit MeterUnit `json:"meter_unit"`
+
+	// PendingDefects Those that are open, in progress or waiting for parts. Safety defects come first.
+	PendingDefects []SyncDefect `json:"pending_defects"`
+	Plate          *string      `json:"plate"`
+	SerialNumber   *string      `json:"serial_number"`
+
+	// SiteId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	SiteId Id `json:"site_id"`
+
+	// Status Whether the fleet still has the vehicle. This says nothing about its condition.
+	Status VehicleLifecycle `json:"status"`
+
+	// TypeId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	TypeId Id `json:"type_id"`
+
+	// UnitNumber The fleet's own name for the vehicle. No two active vehicles share one, ignoring case.
+	//
+	// Example: T-104
+	UnitNumber    UnitNumber    `json:"unit_number"`
+	VehicleStatus VehicleStatus `json:"vehicle_status"`
+
+	// Vin 17 letters and digits, without I, O and Q.
+	//
+	// Example: 1M8GDM9AXKP042788
+	Vin      *string          `json:"vin"`
+	Warnings []VehicleWarning `json:"warnings"`
 }
 
 // Tag defines model for Tag.
@@ -2379,6 +2444,9 @@ type UserRoles = []Role
 
 // Vehicle It has a VIN, a serial number or both.
 type Vehicle struct {
+	// Hold Null if no manager holds the vehicle now.
+	Hold *VehicleHold `json:"hold"`
+
 	// Id A UUIDv7.
 	//
 	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
@@ -2403,7 +2471,8 @@ type Vehicle struct {
 	// UnitNumber The fleet's own name for the vehicle. No two active vehicles share one, ignoring case.
 	//
 	// Example: T-104
-	UnitNumber UnitNumber `json:"unit_number"`
+	UnitNumber    UnitNumber    `json:"unit_number"`
+	VehicleStatus VehicleStatus `json:"vehicle_status"`
 
 	// Vin 17 letters and digits, without I, O and Q.
 	//
@@ -2444,6 +2513,34 @@ type VehicleChanges struct {
 	//
 	// Example: 1M8GDM9AXKP042788
 	Vin *string `json:"vin,omitempty"`
+}
+
+// VehicleHold A manager's decision that a vehicle must not be operated. It is separate from the vehicle's defects: neither a hold nor a certification of a defect ends the other. The last three are null until someone releases it.
+type VehicleHold struct {
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id       Id        `json:"id"`
+	PlacedAt time.Time `json:"placed_at"`
+
+	// PlacedBy A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	PlacedBy Id `json:"placed_by"`
+
+	// Reason Example: Waiting for the insurance inspector
+	Reason        string              `json:"reason"`
+	ReleaseReason *string             `json:"release_reason"`
+	ReleasedAt    *time.Time          `json:"released_at"`
+	ReleasedBy    *openapi_types.UUID `json:"released_by"`
+}
+
+// VehicleHoldList defines model for VehicleHoldList.
+type VehicleHoldList struct {
+	Items []VehicleHold `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
 }
 
 // VehicleImport defines model for VehicleImport.
@@ -2921,6 +3018,15 @@ type ImportVehiclesParams struct {
 	DryRun *bool `form:"dry_run,omitempty" json:"dry_run,omitempty"`
 }
 
+// ListVehicleHoldsParams defines parameters for ListVehicleHolds.
+type ListVehicleHoldsParams struct {
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // SignInAppJSONRequestBody defines body for SignInApp for application/json ContentType.
 type SignInAppJSONRequestBody = AppCredentials
 
@@ -3031,6 +3137,12 @@ type CreateVehicleJSONRequestBody = NewVehicle
 
 // UpdateVehicleJSONRequestBody defines body for UpdateVehicle for application/json ContentType.
 type UpdateVehicleJSONRequestBody = VehicleChanges
+
+// PlaceVehicleHoldJSONRequestBody defines body for PlaceVehicleHold for application/json ContentType.
+type PlaceVehicleHoldJSONRequestBody = HoldReason
+
+// ReleaseVehicleHoldJSONRequestBody defines body for ReleaseVehicleHold for application/json ContentType.
+type ReleaseVehicleHoldJSONRequestBody = HoldReason
 
 // SetVehicleScheduleJSONRequestBody defines body for SetVehicleSchedule for application/json ContentType.
 type SetVehicleScheduleJSONRequestBody = ScheduleContent
@@ -3271,6 +3383,15 @@ type ServerInterface interface {
 	// UpdateVehicle Edit, retire or reactivate a vehicle
 	// (PATCH /api/v1/vehicles/{vehicle_id})
 	UpdateVehicle(w http.ResponseWriter, r *http.Request, vehicleId Id)
+	// ListVehicleHolds List the holds that a vehicle has had
+	// (GET /api/v1/vehicles/{vehicle_id}/holds)
+	ListVehicleHolds(w http.ResponseWriter, r *http.Request, vehicleId Id, params ListVehicleHoldsParams)
+	// PlaceVehicleHold Hold a vehicle
+	// (POST /api/v1/vehicles/{vehicle_id}/holds)
+	PlaceVehicleHold(w http.ResponseWriter, r *http.Request, vehicleId Id)
+	// ReleaseVehicleHold Release a hold
+	// (POST /api/v1/vehicles/{vehicle_id}/holds/{hold_id}/release)
+	ReleaseVehicleHold(w http.ResponseWriter, r *http.Request, vehicleId Id, holdId Id)
 	// DeleteVehicleSchedule Remove the schedule of a vehicle
 	// (DELETE /api/v1/vehicles/{vehicle_id}/schedule)
 	DeleteVehicleSchedule(w http.ResponseWriter, r *http.Request, vehicleId Id)
@@ -3747,6 +3868,24 @@ func (_ Unimplemented) GetVehicle(w http.ResponseWriter, r *http.Request, vehicl
 // UpdateVehicle Edit, retire or reactivate a vehicle
 // (PATCH /api/v1/vehicles/{vehicle_id})
 func (_ Unimplemented) UpdateVehicle(w http.ResponseWriter, r *http.Request, vehicleId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListVehicleHolds List the holds that a vehicle has had
+// (GET /api/v1/vehicles/{vehicle_id}/holds)
+func (_ Unimplemented) ListVehicleHolds(w http.ResponseWriter, r *http.Request, vehicleId Id, params ListVehicleHoldsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PlaceVehicleHold Hold a vehicle
+// (POST /api/v1/vehicles/{vehicle_id}/holds)
+func (_ Unimplemented) PlaceVehicleHold(w http.ResponseWriter, r *http.Request, vehicleId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ReleaseVehicleHold Release a hold
+// (POST /api/v1/vehicles/{vehicle_id}/holds/{hold_id}/release)
+func (_ Unimplemented) ReleaseVehicleHold(w http.ResponseWriter, r *http.Request, vehicleId Id, holdId Id) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -6455,6 +6594,122 @@ func (siw *ServerInterfaceWrapper) UpdateVehicle(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListVehicleHolds operation middleware
+func (siw *ServerInterfaceWrapper) ListVehicleHolds(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "vehicle_id" -------------
+	var vehicleId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "vehicle_id", chi.URLParam(r, "vehicle_id"), &vehicleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListVehicleHoldsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListVehicleHolds(w, r, vehicleId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PlaceVehicleHold operation middleware
+func (siw *ServerInterfaceWrapper) PlaceVehicleHold(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "vehicle_id" -------------
+	var vehicleId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "vehicle_id", chi.URLParam(r, "vehicle_id"), &vehicleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PlaceVehicleHold(w, r, vehicleId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReleaseVehicleHold operation middleware
+func (siw *ServerInterfaceWrapper) ReleaseVehicleHold(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "vehicle_id" -------------
+	var vehicleId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "vehicle_id", chi.URLParam(r, "vehicle_id"), &vehicleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "hold_id" -------------
+	var holdId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "hold_id", chi.URLParam(r, "hold_id"), &holdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hold_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReleaseVehicleHold(w, r, vehicleId, holdId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteVehicleSchedule operation middleware
 func (siw *ServerInterfaceWrapper) DeleteVehicleSchedule(w http.ResponseWriter, r *http.Request) {
 
@@ -6854,6 +7109,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/vehicles/{vehicle_id}", wrapper.UpdateVehicle)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/vehicles/{vehicle_id}/holds", wrapper.ListVehicleHolds)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/vehicles/{vehicle_id}/holds", wrapper.PlaceVehicleHold)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/vehicles/{vehicle_id}/holds/{hold_id}/release", wrapper.ReleaseVehicleHold)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/vehicles/{vehicle_id}/schedule", wrapper.DeleteVehicleSchedule)
@@ -9979,6 +10243,127 @@ func (response UpdateVehicledefaultApplicationProblemPlusJSONResponse) VisitUpda
 	return err
 }
 
+type ListVehicleHoldsRequestObject struct {
+	VehicleId Id `json:"vehicle_id"`
+	Params    ListVehicleHoldsParams
+}
+
+type ListVehicleHoldsResponseObject interface {
+	VisitListVehicleHoldsResponse(w http.ResponseWriter) error
+}
+
+type ListVehicleHolds200JSONResponse VehicleHoldList
+
+func (response ListVehicleHolds200JSONResponse) VisitListVehicleHoldsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListVehicleHoldsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListVehicleHoldsdefaultApplicationProblemPlusJSONResponse) VisitListVehicleHoldsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlaceVehicleHoldRequestObject struct {
+	VehicleId Id `json:"vehicle_id"`
+	Body      *PlaceVehicleHoldJSONRequestBody
+}
+
+type PlaceVehicleHoldResponseObject interface {
+	VisitPlaceVehicleHoldResponse(w http.ResponseWriter) error
+}
+
+type PlaceVehicleHold201JSONResponse VehicleHold
+
+func (response PlaceVehicleHold201JSONResponse) VisitPlaceVehicleHoldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlaceVehicleHolddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PlaceVehicleHolddefaultApplicationProblemPlusJSONResponse) VisitPlaceVehicleHoldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReleaseVehicleHoldRequestObject struct {
+	VehicleId Id `json:"vehicle_id"`
+	HoldId    Id `json:"hold_id"`
+	Body      *ReleaseVehicleHoldJSONRequestBody
+}
+
+type ReleaseVehicleHoldResponseObject interface {
+	VisitReleaseVehicleHoldResponse(w http.ResponseWriter) error
+}
+
+type ReleaseVehicleHold200JSONResponse VehicleHold
+
+func (response ReleaseVehicleHold200JSONResponse) VisitReleaseVehicleHoldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReleaseVehicleHolddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReleaseVehicleHolddefaultApplicationProblemPlusJSONResponse) VisitReleaseVehicleHoldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteVehicleScheduleRequestObject struct {
 	VehicleId Id `json:"vehicle_id"`
 }
@@ -10288,6 +10673,15 @@ type StrictServerInterface interface {
 	// UpdateVehicle Edit, retire or reactivate a vehicle
 	// (PATCH /api/v1/vehicles/{vehicle_id})
 	UpdateVehicle(ctx context.Context, request UpdateVehicleRequestObject) (UpdateVehicleResponseObject, error)
+	// ListVehicleHolds List the holds that a vehicle has had
+	// (GET /api/v1/vehicles/{vehicle_id}/holds)
+	ListVehicleHolds(ctx context.Context, request ListVehicleHoldsRequestObject) (ListVehicleHoldsResponseObject, error)
+	// PlaceVehicleHold Hold a vehicle
+	// (POST /api/v1/vehicles/{vehicle_id}/holds)
+	PlaceVehicleHold(ctx context.Context, request PlaceVehicleHoldRequestObject) (PlaceVehicleHoldResponseObject, error)
+	// ReleaseVehicleHold Release a hold
+	// (POST /api/v1/vehicles/{vehicle_id}/holds/{hold_id}/release)
+	ReleaseVehicleHold(ctx context.Context, request ReleaseVehicleHoldRequestObject) (ReleaseVehicleHoldResponseObject, error)
 	// DeleteVehicleSchedule Remove the schedule of a vehicle
 	// (DELETE /api/v1/vehicles/{vehicle_id}/schedule)
 	DeleteVehicleSchedule(ctx context.Context, request DeleteVehicleScheduleRequestObject) (DeleteVehicleScheduleResponseObject, error)
@@ -12578,6 +12972,100 @@ func (sh *strictHandler) UpdateVehicle(w http.ResponseWriter, r *http.Request, v
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateVehicleResponseObject); ok {
 		if err := validResponse.VisitUpdateVehicleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListVehicleHolds operation middleware
+func (sh *strictHandler) ListVehicleHolds(w http.ResponseWriter, r *http.Request, vehicleId Id, params ListVehicleHoldsParams) {
+	var request ListVehicleHoldsRequestObject
+
+	request.VehicleId = vehicleId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListVehicleHolds(ctx, request.(ListVehicleHoldsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListVehicleHolds")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListVehicleHoldsResponseObject); ok {
+		if err := validResponse.VisitListVehicleHoldsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PlaceVehicleHold operation middleware
+func (sh *strictHandler) PlaceVehicleHold(w http.ResponseWriter, r *http.Request, vehicleId Id) {
+	var request PlaceVehicleHoldRequestObject
+
+	request.VehicleId = vehicleId
+
+	var body PlaceVehicleHoldJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PlaceVehicleHold(ctx, request.(PlaceVehicleHoldRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PlaceVehicleHold")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PlaceVehicleHoldResponseObject); ok {
+		if err := validResponse.VisitPlaceVehicleHoldResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReleaseVehicleHold operation middleware
+func (sh *strictHandler) ReleaseVehicleHold(w http.ResponseWriter, r *http.Request, vehicleId Id, holdId Id) {
+	var request ReleaseVehicleHoldRequestObject
+
+	request.VehicleId = vehicleId
+	request.HoldId = holdId
+
+	var body ReleaseVehicleHoldJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReleaseVehicleHold(ctx, request.(ReleaseVehicleHoldRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReleaseVehicleHold")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReleaseVehicleHoldResponseObject); ok {
+		if err := validResponse.VisitReleaseVehicleHoldResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -37,9 +37,33 @@ export const vehicle = (number: number, more: object = {}) => ({
   plate: null,
   meter_unit: 'mi' as const,
   status: 'active' as const,
+  vehicle_status: 'ok' as const,
+  hold: null,
   warnings: [],
+  pending_defects: [],
   ...more,
 })
+
+export const defect = (id: string, severity: 'safety' | 'minor' = 'safety') => ({
+  id,
+  component_id: 'component-1',
+  zone_name: 'Front',
+  component_name: 'Lights',
+  status: 'open' as const,
+  severity,
+  reported_at: '2026-12-28T06:00:00Z',
+  note: `Note of ${id}`,
+})
+
+export const hold = {
+  id: 'hold-1',
+  reason: 'Insurance claim',
+  placed_by: 'mia',
+  placed_at: '2026-12-28T06:00:00Z',
+  released_by: null,
+  released_at: null,
+  release_reason: null,
+}
 
 export const templateVersion = (number: number) => ({
   id: id('version', number),

@@ -27,6 +27,9 @@ var (
 	ErrNameTaken       = errors.New("another one has this name")
 	ErrUnitNumberTaken = errors.New("another active vehicle has this unit number")
 	ErrSiteRetired     = errors.New("this site is retired; reactivate it first, or choose another one")
+	ErrVehicleRetired  = errors.New("this vehicle is retired")
+	ErrAlreadyHeld     = errors.New("there is already a hold on this vehicle")
+	ErrHoldReleased    = errors.New("someone has already released this hold")
 )
 
 // allRows is a limit for reading a whole list.

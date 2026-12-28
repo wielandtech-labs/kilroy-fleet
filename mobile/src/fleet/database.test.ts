@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { SyncReference } from '../../api/client.gen'
-import { changes, kilroyUrl, tag, templateVersion, vehicle, wholeFleet } from '../test/server'
+import { changes, defect, hold, kilroyUrl, tag, templateVersion, vehicle, wholeFleet } from '../test/server'
 import { FleetDatabase } from './database'
+import { migrations } from './schema'
 
 const at = new Date('2026-12-28T10:42:00Z')
 
@@ -127,4 +128,112 @@ test('servers do not share a database', async () => {
   for (const url of ['https://kilroy.example.org', `${kilroyUrl}:8443`]) {
     expect(await (await FleetDatabase.open(url)).summary()).toEqual({ vehicles: 0, syncedAt: null })
   }
+})
+
+describe('the status of a vehicle', () => {
+  const report = (id: string, severity: 'safety' | 'minor' = 'safety') => ({
+    id,
+    vehicle_id: 'vehicle-1',
+    zone_name: 'Front',
+    component_name: 'Lights',
+    severity,
+    note: `Note of ${id}`,
+  })
+  const statusOf = async (fleet: FleetDatabase, id = 'vehicle-1') => {
+    const one = await fleet.vehicle(id)
+    // The list and the single vehicle always agree.
+    expect((await fleet.vehicles()).find((vehicle) => vehicle.id === id)).toEqual(one)
+    return one!.vehicle_status
+  }
+
+  test('is the one from the server, with its reasons', async () => {
+    const fleet = await filled()
+    expect(await statusOf(fleet)).toBe('ok')
+    const held = vehicle(1, { vehicle_status: 'do_not_operate', hold, pending_defects: [defect('d-1')] })
+    await fleet.apply([changes('2', { vehicles: [held] })], at)
+    expect(await fleet.vehicle('vehicle-1')).toEqual({ ...held, reports: [], removed: false })
+    await fleet.apply([changes('3', { vehicles: [vehicle(1)] })], at)
+    expect(await statusOf(fleet)).toBe('ok')
+  })
+
+  test('counts what was reported on this phone, and never gets better by it', async () => {
+    const fleet = await filled()
+    await fleet.saveReport(report('d-1', 'minor'))
+    expect(await statusOf(fleet)).toBe('open_defects')
+    expect(await statusOf(fleet, 'vehicle-2')).toBe('ok')
+    await fleet.saveReport(report('d-2'))
+    expect(await statusOf(fleet)).toBe('do_not_operate')
+    expect((await fleet.vehicle('vehicle-1'))!.reports).toEqual([report('d-1', 'minor'), report('d-2')])
+    await fleet.saveReport(report('d-2', 'minor'))
+    expect(await statusOf(fleet)).toBe('open_defects')
+    await fleet.removeReport('d-1')
+    await fleet.removeReport('d-2')
+    expect(await statusOf(fleet)).toBe('ok')
+
+    await fleet.apply([changes('2', { vehicles: [vehicle(1, { vehicle_status: 'do_not_operate', hold })] })], at)
+    await fleet.saveReport(report('d-3', 'minor'))
+    expect(await statusOf(fleet)).toBe('do_not_operate')
+  })
+
+  test('keeps an unsent report through a sync, a full download and leaving the server', async () => {
+    const fleet = await filled()
+    await fleet.saveReport(report('d-1'))
+    await fleet.apply([changes('2')], at, await fleet.sentReports())
+    await fleet.apply([wholeFleet], at, await fleet.sentReports())
+    expect(await statusOf(fleet)).toBe('do_not_operate')
+    await fleet.clear()
+    await fleet.apply([wholeFleet], at)
+    expect(await statusOf(fleet)).toBe('do_not_operate')
+  })
+
+  test('has no gap between sending a report and the next sync', async () => {
+    const fleet = await filled()
+    await fleet.saveReport(report('d-1'))
+    const before = await fleet.sentReports() // of a sync that started before the report was sent
+    await fleet.markSent(['d-1'])
+    await fleet.removeReport('d-1') // too late: the server has it
+    await fleet.apply([changes('2')], at, before)
+    expect(await statusOf(fleet)).toBe('do_not_operate')
+
+    // The server's copy replaces the phone's, and no defect is there twice.
+    const known = vehicle(1, { vehicle_status: 'do_not_operate', pending_defects: [defect('d-1')] })
+    await fleet.apply([changes('3', { vehicles: [known] })], at, before)
+    expect((await fleet.vehicle('vehicle-1'))!.reports).toEqual([])
+    await fleet.apply([changes('4')], at, await fleet.sentReports())
+    await fleet.apply([changes('5', { vehicles: [vehicle(1)] })], at) // certified
+    expect(await statusOf(fleet)).toBe('ok')
+  })
+})
+
+test('a removed vehicle that an inspection still needs is marked, because its status is not updated', async () => {
+  const fleet = await filled()
+  await startInspection(fleet)
+  await fleet.apply([changes('2', { removed_ids: ['vehicle-1'] })], at)
+  expect((await fleet.vehicle('vehicle-1'))!.removed).toBe(true)
+  expect((await fleet.vehicles()).map(({ id }) => id)).toEqual(['vehicle-2'])
+})
+
+test('vehicles are in the order of their numbers', async () => {
+  const fleet = await filled()
+  await fleet.apply([changes('2', { vehicles: [vehicle(10), vehicle(9)], removed_ids: ['vehicle-1'] })], at)
+  expect((await fleet.vehicles()).map((one) => one.unit_number)).toEqual(['T-2', 'T-9', 'T-10'])
+  expect(await fleet.vehicle('never-had')).toBeNull()
+})
+
+test('a phone with an earlier version of the database gets everything again', async () => {
+  const later = migrations.splice(1)
+  const { db } = await FleetDatabase.open(kilroyUrl)
+  migrations.push(...later)
+  const { vehicle_status: _status, hold: _hold, pending_defects: _defects, ...old } = vehicle(1)
+  await db.runAsync('INSERT INTO vehicles (id, unit_number, record) VALUES (?, ?, ?)', old.id, old.unit_number, JSON.stringify(old))
+  await db.runAsync('INSERT INTO sync_state VALUES (1, ?, ?)', '7', at.toISOString())
+  const fleet = await FleetDatabase.open(kilroyUrl)
+  expect(await fleet.cursor()).toBeUndefined()
+  expect((await fleet.summary()).syncedAt).toEqual(at)
+
+  // Until then, its vehicles are there, but the phone does not claim to know their status.
+  const known = { ...vehicle(1), vehicle_status: null, reports: [], removed: false }
+  expect(await fleet.vehicles()).toEqual([known])
+  await fleet.apply([wholeFleet], at)
+  expect((await fleet.vehicle('vehicle-1'))!.vehicle_status).toBe('ok')
 })

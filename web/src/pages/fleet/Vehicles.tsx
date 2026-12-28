@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link } from 'react-router'
 import {
-  createVehicle, getExportVehiclesUrl, MeterUnit, SiteLifecycle, updateVehicle, VehicleLifecycle,
+  createVehicle, getExportVehiclesUrl, MeterUnit, SiteLifecycle, updateVehicle, VehicleLifecycle, VehicleStatus,
   type NewVehicle, type Site, type Vehicle, type VehicleType,
 } from '../../api/client.gen.ts'
 import { call } from '../../api/errors.ts'
@@ -13,6 +13,7 @@ import EmptyState from '../../components/EmptyState.tsx'
 import { Filters, useFilters } from '../../components/Filters.tsx'
 import { Form, isFilled, SelectField, TextField, type Option } from '../../components/Form.tsx'
 import { useNotify } from '../../components/Notifications.tsx'
+import StatusBadge from '../../components/StatusBadge.tsx'
 import { Table, useLocalList, type Column } from '../../components/Table.tsx'
 import { contains, siteOptions, useSites, useVehicles, useVehicleTypes, vehiclesKey } from '../../lists.ts'
 import { useSave } from '../../save.ts'
@@ -25,7 +26,7 @@ type Open = { dialog: 'add' } | { dialog: 'edit' | 'status'; vehicle: Vehicle }
 export default function Vehicles() {
   const isAdmin = useIsAdmin()
   const [open, setOpen] = useState<Open | null>(null)
-  const [filters, setFilters] = useFilters(['q', 'type', 'site', 'status'])
+  const [filters, setFilters] = useFilters(['q', 'type', 'site', 'condition', 'status'])
   const vehicles = useVehicles()
   const types = useVehicleTypes()
   const sites = useSites()
@@ -39,10 +40,12 @@ export default function Vehicles() {
     contains(filters.q, vehicle.unit_number, vehicle.vin, vehicle.serial_number, vehicle.plate)
     && (!filters.type || vehicle.type_id === filters.type)
     && (!filters.site || vehicle.site_id === filters.site)
+    && (!filters.condition || vehicle.vehicle_status === filters.condition)
     && (filters.status === 'all' || vehicle.status === (filters.status || VehicleLifecycle.active)))
 
   const columns: Column<Vehicle>[] = [
-    { header: t('vehicles.unit_number'), cell: (vehicle) => vehicle.unit_number },
+    { header: t('vehicles.unit_number'), cell: (vehicle) => <Link to={`/vehicles/${vehicle.id}`}>{vehicle.unit_number}</Link> },
+    { header: t('vehicles.condition'), cell: (vehicle) => <StatusBadge kind="vehicle" value={vehicle.vehicle_status} /> },
     { header: t('vehicles.type'), cell: (vehicle) => nameOf(types.data, vehicle.type_id) },
     { header: t('vehicles.site'), cell: (vehicle) => nameOf(sites.data, vehicle.site_id) },
     {
@@ -100,6 +103,10 @@ export default function Vehicles() {
           { name: 'type', label: t('vehicles.type'), type: 'select', options: named(types.data) },
           { name: 'site', label: t('vehicles.site'), type: 'select', options: siteOptions(sites.data) },
           {
+            name: 'condition', label: t('vehicles.condition'), type: 'select',
+            options: Object.values(VehicleStatus).map((value) => ({ value, label: t(`status.vehicle.${value}`) })),
+          },
+          {
             name: 'status', label: t('vehicles.status'), type: 'select', unset: t('vehicles.active'),
             options: [{ value: 'retired', label: t('vehicles.retired') }, { value: 'all', label: t('vehicles.active_and_retired') }],
           },
@@ -121,7 +128,7 @@ export default function Vehicles() {
   )
 }
 
-function nameOf(rows: { id: string; name: string }[] | undefined, id: string): string | undefined {
+export function nameOf(rows: { id: string; name: string }[] | undefined, id: string): string | undefined {
   return rows?.find((row) => row.id === id)?.name
 }
 

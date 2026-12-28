@@ -21,7 +21,7 @@ VehicleWarning:
 Vehicle:
   description: It has a VIN, a serial number or both.
   type: object
-  required: [id, unit_number, type_id, site_id, vin, serial_number, plate, meter_unit, status, warnings]
+  required: [id, unit_number, type_id, site_id, vin, serial_number, plate, meter_unit, status, vehicle_status, hold, warnings]
   properties:
     id:
       $ref: common.yaml#/Id
@@ -48,10 +48,68 @@ Vehicle:
       $ref: enums.yaml#/MeterUnit
     status:
       $ref: "#/VehicleLifecycle"
+    vehicle_status:
+      $ref: enums.yaml#/VehicleStatus
+    hold:
+      description: Null if no manager holds the vehicle now.
+      nullable: true
+      allOf:
+        - $ref: "#/VehicleHold"
     warnings:
       type: array
       items:
         $ref: "#/VehicleWarning"
+
+VehicleHold:
+  description: >-
+    A manager's decision that a vehicle must not be operated. It is separate from the vehicle's
+    defects: neither a hold nor a certification of a defect ends the other. The last three are
+    null until someone releases it.
+  type: object
+  required: [id, reason, placed_by, placed_at, released_by, released_at, release_reason]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    reason:
+      type: string
+      example: Waiting for the insurance inspector
+    placed_by:
+      $ref: common.yaml#/Id
+    placed_at:
+      type: string
+      format: date-time
+    released_by:
+      type: string
+      format: uuid
+      nullable: true
+    released_at:
+      type: string
+      format: date-time
+      nullable: true
+    release_reason:
+      type: string
+      nullable: true
+
+VehicleHoldList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/VehicleHold"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+HoldReason:
+  type: object
+  required: [reason]
+  properties:
+    reason:
+      type: string
+      minLength: 1
+      maxLength: 2000
+      description: Everyone in the organization can read it.
 
 VehicleList:
   type: object

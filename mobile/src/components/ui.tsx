@@ -35,15 +35,23 @@ function useCoveredHeight(): number {
   return height
 }
 
+interface ScreenProps {
+  children: ReactNode
+  onRefresh?: () => Promise<void>
+  /** Fills a page without a header in the color for problems. */
+  danger?: boolean
+}
+
 /** A page that scrolls when the text is large or the keyboard is open. Pulling it down runs `onRefresh`. */
-export function Screen({ children, onRefresh }: { children: ReactNode; onRefresh?: () => Promise<void> }) {
+export function Screen({ children, onRefresh, danger = false }: ScreenProps) {
   const insets = useSafeAreaInsets()
   const keyboard = useCoveredHeight()
   return (
-    <View style={[styles.screen, { paddingBottom: keyboard === 0 ? 0 : keyboard + insets.bottom }]}>
+    <View style={[styles.screen, danger && styles.danger, { paddingBottom: keyboard === 0 ? 0 : keyboard + insets.bottom }]}>
       <ScrollView
         contentContainerStyle={[
           styles.content,
+          danger && { paddingTop: 24 + insets.top },
           { paddingBottom: 24 + insets.bottom, paddingLeft: 20 + insets.left, paddingRight: 20 + insets.right },
         ]}
         keyboardShouldPersistTaps="handled"
@@ -135,6 +143,7 @@ export function Loading() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  danger: { backgroundColor: colors.problem },
   content: { paddingTop: 24, gap: 20, width: '100%', maxWidth: 640, alignSelf: 'center' },
   text: { fontSize: 18, lineHeight: 26, color: colors.text },
   quiet: { color: colors.quiet },

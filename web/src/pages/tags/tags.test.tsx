@@ -23,7 +23,7 @@ function zone(name: string, changes: Partial<VehicleZone> = {}): VehicleZone {
   return { zone_id: name.toLowerCase(), name, in_use: true, requires_scan: true, ...changes }
 }
 const vehicle = (unit: string) => ({
-  id: unit, unit_number: unit, type_id: 'tractor', site_id: 'north', vin: null, serial_number: 'S', plate: null, meter_unit: 'mi', status: 'active', warnings: [],
+  id: unit, unit_number: unit, type_id: 'tractor', site_id: 'north', vin: null, serial_number: 'S', plate: null, meter_unit: 'mi', status: 'active', vehicle_status: 'ok', hold: null, warnings: [],
 })
 
 const spare = tag('sparetag', { status: 'unassigned' })

@@ -57,10 +57,11 @@ func (q *Queries) GetSite(ctx context.Context, arg GetSiteParams) (GetSiteRow, e
 }
 
 const getVehicle = `-- name: GetVehicle :one
-SELECT id, unit_number, type_id, site_id, coalesce(vin, '')::text AS vin,
-  coalesce(serial_number, '')::text AS serial_number, coalesce(plate, '')::text AS plate, meter_unit, status
-FROM vehicles
-WHERE org_id = $1 AND id = $2
+SELECT v.id, v.unit_number, v.type_id, v.site_id, coalesce(v.vin, '')::text AS vin,
+  coalesce(v.serial_number, '')::text AS serial_number, coalesce(v.plate, '')::text AS plate, v.meter_unit, v.status,
+  vehicle_status(v.org_id, v.id)::text AS vehicle_status, h.id AS hold_id, h.reason, h.placed_by, h.placed_at
+FROM vehicles v LEFT JOIN vehicle_holds h ON h.org_id = v.org_id AND h.vehicle_id = v.id AND h.released_at IS NULL
+WHERE v.org_id = $1 AND v.id = $2
 `
 
 type GetVehicleParams struct {
@@ -69,15 +70,20 @@ type GetVehicleParams struct {
 }
 
 type GetVehicleRow struct {
-	ID           uuid.UUID
-	UnitNumber   string
-	TypeID       uuid.UUID
-	SiteID       uuid.UUID
-	Vin          string
-	SerialNumber string
-	Plate        string
-	MeterUnit    string
-	Status       string
+	ID            uuid.UUID
+	UnitNumber    string
+	TypeID        uuid.UUID
+	SiteID        uuid.UUID
+	Vin           string
+	SerialNumber  string
+	Plate         string
+	MeterUnit     string
+	Status        string
+	VehicleStatus string
+	HoldID        *uuid.UUID
+	Reason        *string
+	PlacedBy      *uuid.UUID
+	PlacedAt      *time.Time
 }
 
 func (q *Queries) GetVehicle(ctx context.Context, arg GetVehicleParams) (GetVehicleRow, error) {
@@ -93,6 +99,49 @@ func (q *Queries) GetVehicle(ctx context.Context, arg GetVehicleParams) (GetVehi
 		&i.Plate,
 		&i.MeterUnit,
 		&i.Status,
+		&i.VehicleStatus,
+		&i.HoldID,
+		&i.Reason,
+		&i.PlacedBy,
+		&i.PlacedAt,
+	)
+	return i, err
+}
+
+const getVehicleHold = `-- name: GetVehicleHold :one
+SELECT id, vehicle_id, reason, placed_by, placed_at, released_by, released_at, release_reason FROM vehicle_holds
+WHERE org_id = $1 AND vehicle_id = $2 AND id = $3
+`
+
+type GetVehicleHoldParams struct {
+	OrgID     uuid.UUID
+	VehicleID uuid.UUID
+	ID        uuid.UUID
+}
+
+type GetVehicleHoldRow struct {
+	ID            uuid.UUID
+	VehicleID     uuid.UUID
+	Reason        string
+	PlacedBy      uuid.UUID
+	PlacedAt      time.Time
+	ReleasedBy    *uuid.UUID
+	ReleasedAt    *time.Time
+	ReleaseReason *string
+}
+
+func (q *Queries) GetVehicleHold(ctx context.Context, arg GetVehicleHoldParams) (GetVehicleHoldRow, error) {
+	row := q.db.QueryRow(ctx, getVehicleHold, arg.OrgID, arg.VehicleID, arg.ID)
+	var i GetVehicleHoldRow
+	err := row.Scan(
+		&i.ID,
+		&i.VehicleID,
+		&i.Reason,
+		&i.PlacedBy,
+		&i.PlacedAt,
+		&i.ReleasedBy,
+		&i.ReleasedAt,
+		&i.ReleaseReason,
 	)
 	return i, err
 }
@@ -213,6 +262,32 @@ func (q *Queries) InsertVehicle(ctx context.Context, arg InsertVehicleParams) er
 	return err
 }
 
+const insertVehicleHold = `-- name: InsertVehicleHold :exec
+INSERT INTO vehicle_holds (id, org_id, vehicle_id, reason, placed_by, placed_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertVehicleHoldParams struct {
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+	VehicleID uuid.UUID
+	Reason    string
+	PlacedBy  uuid.UUID
+	PlacedAt  time.Time
+}
+
+func (q *Queries) InsertVehicleHold(ctx context.Context, arg InsertVehicleHoldParams) error {
+	_, err := q.db.Exec(ctx, insertVehicleHold,
+		arg.ID,
+		arg.OrgID,
+		arg.VehicleID,
+		arg.Reason,
+		arg.PlacedBy,
+		arg.PlacedAt,
+	)
+	return err
+}
+
 const insertVehicleType = `-- name: InsertVehicleType :exec
 INSERT INTO vehicle_types (id, org_id, name, inspection_types, rule_set, created_at) VALUES ($1, $2, $3, $4, $5, $6)
 `
@@ -285,6 +360,66 @@ func (q *Queries) ListSites(ctx context.Context, arg ListSitesParams) ([]ListSit
 	return items, nil
 }
 
+const listVehicleHolds = `-- name: ListVehicleHolds :many
+SELECT id, vehicle_id, reason, placed_by, placed_at, released_by, released_at, release_reason FROM vehicle_holds
+WHERE org_id = $1 AND vehicle_id = $2 AND ($3::uuid IS NULL OR id < $3)
+ORDER BY id DESC
+LIMIT $4
+`
+
+type ListVehicleHoldsParams struct {
+	OrgID     uuid.UUID
+	VehicleID uuid.UUID
+	BeforeID  *uuid.UUID
+	MaxRows   int32
+}
+
+type ListVehicleHoldsRow struct {
+	ID            uuid.UUID
+	VehicleID     uuid.UUID
+	Reason        string
+	PlacedBy      uuid.UUID
+	PlacedAt      time.Time
+	ReleasedBy    *uuid.UUID
+	ReleasedAt    *time.Time
+	ReleaseReason *string
+}
+
+// The latest first. After the first page, before_id is the last hold on the previous page.
+func (q *Queries) ListVehicleHolds(ctx context.Context, arg ListVehicleHoldsParams) ([]ListVehicleHoldsRow, error) {
+	rows, err := q.db.Query(ctx, listVehicleHolds,
+		arg.OrgID,
+		arg.VehicleID,
+		arg.BeforeID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListVehicleHoldsRow
+	for rows.Next() {
+		var i ListVehicleHoldsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VehicleID,
+			&i.Reason,
+			&i.PlacedBy,
+			&i.PlacedAt,
+			&i.ReleasedBy,
+			&i.ReleasedAt,
+			&i.ReleaseReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVehicleTypes = `-- name: ListVehicleTypes :many
 SELECT id, name, inspection_types, rule_set FROM vehicle_types
 WHERE org_id = $1 AND id > $2
@@ -331,11 +466,12 @@ func (q *Queries) ListVehicleTypes(ctx context.Context, arg ListVehicleTypesPara
 }
 
 const listVehicles = `-- name: ListVehicles :many
-SELECT id, unit_number, type_id, site_id, coalesce(vin, '')::text AS vin,
-  coalesce(serial_number, '')::text AS serial_number, coalesce(plate, '')::text AS plate, meter_unit, status
-FROM vehicles
-WHERE org_id = $1 AND id > $2
-ORDER BY id
+SELECT v.id, v.unit_number, v.type_id, v.site_id, coalesce(v.vin, '')::text AS vin,
+  coalesce(v.serial_number, '')::text AS serial_number, coalesce(v.plate, '')::text AS plate, v.meter_unit, v.status,
+  vehicle_status(v.org_id, v.id)::text AS vehicle_status, h.id AS hold_id, h.reason, h.placed_by, h.placed_at
+FROM vehicles v LEFT JOIN vehicle_holds h ON h.org_id = v.org_id AND h.vehicle_id = v.id AND h.released_at IS NULL
+WHERE v.org_id = $1 AND v.id > $2
+ORDER BY v.id
 LIMIT $3
 `
 
@@ -346,15 +482,20 @@ type ListVehiclesParams struct {
 }
 
 type ListVehiclesRow struct {
-	ID           uuid.UUID
-	UnitNumber   string
-	TypeID       uuid.UUID
-	SiteID       uuid.UUID
-	Vin          string
-	SerialNumber string
-	Plate        string
-	MeterUnit    string
-	Status       string
+	ID            uuid.UUID
+	UnitNumber    string
+	TypeID        uuid.UUID
+	SiteID        uuid.UUID
+	Vin           string
+	SerialNumber  string
+	Plate         string
+	MeterUnit     string
+	Status        string
+	VehicleStatus string
+	HoldID        *uuid.UUID
+	Reason        *string
+	PlacedBy      *uuid.UUID
+	PlacedAt      *time.Time
 }
 
 func (q *Queries) ListVehicles(ctx context.Context, arg ListVehiclesParams) ([]ListVehiclesRow, error) {
@@ -376,6 +517,11 @@ func (q *Queries) ListVehicles(ctx context.Context, arg ListVehiclesParams) ([]L
 			&i.Plate,
 			&i.MeterUnit,
 			&i.Status,
+			&i.VehicleStatus,
+			&i.HoldID,
+			&i.Reason,
+			&i.PlacedBy,
+			&i.PlacedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -385,6 +531,30 @@ func (q *Queries) ListVehicles(ctx context.Context, arg ListVehiclesParams) ([]L
 		return nil, err
 	}
 	return items, nil
+}
+
+const releaseVehicleHold = `-- name: ReleaseVehicleHold :exec
+UPDATE vehicle_holds SET released_by = $1, released_at = $2, release_reason = $3
+WHERE org_id = $4 AND id = $5
+`
+
+type ReleaseVehicleHoldParams struct {
+	ReleasedBy    *uuid.UUID
+	ReleasedAt    *time.Time
+	ReleaseReason *string
+	OrgID         uuid.UUID
+	ID            uuid.UUID
+}
+
+func (q *Queries) ReleaseVehicleHold(ctx context.Context, arg ReleaseVehicleHoldParams) error {
+	_, err := q.db.Exec(ctx, releaseVehicleHold,
+		arg.ReleasedBy,
+		arg.ReleasedAt,
+		arg.ReleaseReason,
+		arg.OrgID,
+		arg.ID,
+	)
+	return err
 }
 
 const updateSite = `-- name: UpdateSite :exec

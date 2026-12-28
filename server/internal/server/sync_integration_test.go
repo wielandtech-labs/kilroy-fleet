@@ -95,6 +95,15 @@ func (p *phone) want(what string, records map[uuid.UUID]any) {
 	}
 }
 
+// syncVehicle is what phones get for a vehicle without defects.
+func syncVehicle(v api.Vehicle) api.SyncVehicle {
+	return api.SyncVehicle{
+		Id: v.Id, UnitNumber: v.UnitNumber, TypeId: v.TypeId, SiteId: v.SiteId, Vin: v.Vin, SerialNumber: v.SerialNumber, Plate: v.Plate,
+		MeterUnit: v.MeterUnit, Status: v.Status, VehicleStatus: v.VehicleStatus, Hold: v.Hold, Warnings: v.Warnings,
+		PendingDefects: []api.SyncDefect{},
+	}
+}
+
 func syncTag(tag api.Tag, v api.Vehicle, zone uuid.UUID) api.SyncTag {
 	hash := sha256.Sum256([]byte(tag.PublicId))
 	return api.SyncTag{Id: tag.Id, PublicIdSha256: hex.EncodeToString(hash[:]), VehicleId: v.Id, ZoneId: zone}
@@ -110,7 +119,7 @@ func TestSyncFollowsTheFleet(t *testing.T) {
 
 	d := y.save(y.draft(y.kind, "pre_trip", nil), zones(newZone("Front", newComponent("Truck", allItems...)), newZone("Rear", newComponent("Doors"))))
 	truck, spare := y.add("T-1", ""), y.add("T-2", "")
-	want[truck.Id], want[spare.Id] = truck, spare
+	want[truck.Id], want[spare.Id] = syncVehicle(truck), syncVehicle(spare)
 	p.want("a draft is not for phones", want)
 	first := y.publish(d)
 	want[first.Id] = first
@@ -139,7 +148,7 @@ func TestSyncFollowsTheFleet(t *testing.T) {
 	p.want("a replaced tag", want)
 
 	truck = y.change(truck, `{"plate":"ABC 123"}`)
-	want[truck.Id] = truck
+	want[truck.Id] = syncVehicle(truck)
 	y.site = decode[api.Site](t, send(t, s, y.admin, http.MethodPatch, sitesPath+"/"+y.site.Id.String(), `{"name":"South"}`), http.StatusOK)
 	want[y.site.Id] = y.site
 	y.kind = decode[api.VehicleType](t, send(t, s, y.admin, http.MethodPatch, typesPath+"/"+y.kind.Id.String(), `{"inspection_types":["pre_trip"]}`), http.StatusOK)
@@ -154,7 +163,7 @@ func TestSyncFollowsTheFleet(t *testing.T) {
 	y.change(truck, `{"status":"retired"}`)
 	delete(want, truck.Id)
 	p.want("a retired vehicle", want)
-	want[truck.Id] = y.change(truck, `{"status":"active"}`)
+	want[truck.Id] = syncVehicle(y.change(truck, `{"status":"active"}`))
 	p.want("a reactivated vehicle", want)
 
 	// Nothing new gives an empty page and the same cursor.
@@ -193,7 +202,7 @@ func TestSyncInPages(t *testing.T) {
 	p.sync()
 	count := 0
 	for record := range maps.Values(p.records) {
-		if v, ok := record.(api.Vehicle); ok {
+		if v, ok := record.(api.SyncVehicle); ok {
 			count++
 			if orEmpty(v.Plate) != "NEW" {
 				t.Fatalf("%s has the plate %q", v.UnitNumber, orEmpty(v.Plate))
@@ -268,7 +277,7 @@ func TestSyncAfterARestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	truck := y.add("T-1", "")
-	p.want("a phone from before the restore", map[uuid.UUID]any{y.site.Id: y.site, y.kind.Id: y.kind, truck.Id: truck})
+	p.want("a phone from before the restore", map[uuid.UUID]any{y.site.Id: y.site, y.kind.Id: y.kind, truck.Id: syncVehicle(truck)})
 }
 
 func TestSyncOfAnotherOrg(t *testing.T) {
@@ -277,7 +286,7 @@ func TestSyncOfAnotherOrg(t *testing.T) {
 	dana, olga := newYard(t, s, newFleet(t, s)), newYard(t, s, newOtherFleet(t, s))
 	dana.add("T-1", "")
 	hers := olga.add("T-1", "")
-	p, own := dana.phone(), map[uuid.UUID]any{olga.site.Id: olga.site, olga.kind.Id: olga.kind, hers.Id: hers}
+	p, own := dana.phone(), map[uuid.UUID]any{olga.site.Id: olga.site, olga.kind.Id: olga.kind, hers.Id: syncVehicle(hers)}
 	p.sync()
 	stranger := olga.phone()
 	stranger.cursor = p.cursor

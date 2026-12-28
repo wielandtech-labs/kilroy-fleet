@@ -5,7 +5,7 @@ reference:
     summary: Get what changed since the last sync
     description: >-
       Every role. Holds what the driver app needs to inspect a vehicle without a connection:
-      sites, vehicle types, active vehicles, the current template versions, and tags that are
+      sites, vehicle types, active vehicles with their open defects, the current template versions, and tags that are
       in a zone. Get pages until `more` is false, then apply all of them at once. A record
       that changes meanwhile can come more than once, and the last one counts.
     security:

@@ -239,7 +239,7 @@ func TestMachineWithoutVINOrPlate(t *testing.T) {
 	got := decode[api.Vehicle](t, send(t, s, y.admin, http.MethodPost, vehiclesPath, body), http.StatusCreated)
 	want := api.Vehicle{
 		Id: got.Id, UnitNumber: "EX-1", TypeId: y.kind.Id, SiteId: y.site.Id, SerialNumber: text("CAT0320"),
-		MeterUnit: api.MeterUnitH, Status: api.VehicleLifecycleActive, Warnings: []api.VehicleWarning{},
+		MeterUnit: api.MeterUnitH, Status: api.VehicleLifecycleActive, VehicleStatus: api.VehicleStatusOk, Warnings: []api.VehicleWarning{},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("created %+v, want %+v", got, want)
@@ -416,7 +416,7 @@ func TestImport(t *testing.T) {
 	}
 	updated := api.Vehicle{
 		Id: old.Id, UnitNumber: "t-1", TypeId: y.kind.Id, SiteId: y.site.Id, Vin: text("1M8GDM9AXKP042788"), Plate: text("NEW"),
-		MeterUnit: api.MeterUnitMi, Status: api.VehicleLifecycleActive, Warnings: []api.VehicleWarning{},
+		MeterUnit: api.MeterUnitMi, Status: api.VehicleLifecycleActive, VehicleStatus: api.VehicleStatusOk, Warnings: []api.VehicleWarning{},
 	}
 	if !reflect.DeepEqual(saved[0], updated) {
 		t.Errorf("updated to %+v, want %+v", saved[0], updated)
