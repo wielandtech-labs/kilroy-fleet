@@ -196,6 +196,7 @@ const useStyles = themed((colors) =>
       fontSize: 18,
       color: colors.text,
       paddingHorizontal: 14,
+      paddingVertical: 12,
       borderRadius: 8,
       borderWidth: 1,
       borderColor: colors.border,
