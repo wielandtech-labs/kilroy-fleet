@@ -539,6 +539,39 @@ func (e VehicleWarning) Valid() bool {
 	}
 }
 
+// Defines values for Weekday.
+const (
+	WeekdayFriday    Weekday = "friday"
+	WeekdayMonday    Weekday = "monday"
+	WeekdaySaturday  Weekday = "saturday"
+	WeekdaySunday    Weekday = "sunday"
+	WeekdayThursday  Weekday = "thursday"
+	WeekdayTuesday   Weekday = "tuesday"
+	WeekdayWednesday Weekday = "wednesday"
+)
+
+// Valid indicates whether the value is a known member of the Weekday enum.
+func (e Weekday) Valid() bool {
+	switch e {
+	case WeekdayFriday:
+		return true
+	case WeekdayMonday:
+		return true
+	case WeekdaySaturday:
+		return true
+	case WeekdaySunday:
+		return true
+	case WeekdayThursday:
+		return true
+	case WeekdayTuesday:
+		return true
+	case WeekdayWednesday:
+		return true
+	default:
+		return false
+	}
+}
+
 // AllowedAnswers Always has `ok` and `defect`. `not_applicable` is optional.
 type AllowedAnswers = []AnswerResult
 
@@ -688,6 +721,11 @@ type Credentials struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
 }
+
+// Day A calendar day in the site's time zone.
+//
+// Example: 2027-01-01
+type Day = openapi_types.Date
 
 // Defect defines model for Defect.
 type Defect struct {
@@ -1214,6 +1252,20 @@ type NewSite struct {
 	TimeZone TimeZone `json:"time_zone"`
 }
 
+// NewSiteHoliday defines model for NewSiteHoliday.
+type NewSiteHoliday struct {
+	// Day A calendar day in the site's time zone.
+	//
+	// Example: 2027-01-01
+	Day  Day    `json:"day"`
+	Name string `json:"name"`
+
+	// SiteId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	SiteId Id `json:"site_id"`
+}
+
 // NewTags defines model for NewTags.
 type NewTags struct {
 	// Count How many tags to create.
@@ -1230,6 +1282,20 @@ type NewTemplateDraft struct {
 	//
 	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
 	VehicleTypeId Id `json:"vehicle_type_id"`
+}
+
+// NewUnusedDay defines model for NewUnusedDay.
+type NewUnusedDay struct {
+	// Day A calendar day in the site's time zone.
+	//
+	// Example: 2027-01-01
+	Day    Day    `json:"day"`
+	Reason string `json:"reason"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id `json:"vehicle_id"`
 }
 
 // NewUser defines model for NewUser.
@@ -1403,6 +1469,47 @@ type ScanVerdictDetail struct {
 	Verdict ScanVerdict `json:"verdict"`
 }
 
+// Schedule Belongs to either a site or a vehicle.
+type Schedule struct {
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id          Id                    `json:"id"`
+	Inspections []ScheduledInspection `json:"inspections"`
+	SiteId      *openapi_types.UUID   `json:"site_id"`
+	VehicleId   *openapi_types.UUID   `json:"vehicle_id"`
+	Weekdays    []Weekday             `json:"weekdays"`
+}
+
+// ScheduleContent defines model for ScheduleContent.
+type ScheduleContent struct {
+	// Inspections What to expect on each of these days, with each inspection type at most once. A vehicle is only expected to have the inspection types that its vehicle type uses.
+	Inspections []ScheduledInspection `json:"inspections"`
+
+	// Weekdays The days in service.
+	Weekdays []Weekday `json:"weekdays"`
+}
+
+// ScheduleList defines model for ScheduleList.
+type ScheduleList struct {
+	Items []Schedule `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// ScheduledInspection defines model for ScheduledInspection.
+type ScheduledInspection struct {
+	// Deadline The local time by which the inspection must be finished, on the same day.
+	//
+	// Example: 08:00
+	Deadline string `json:"deadline"`
+
+	// GraceMinutes How long after the deadline the server waits before it counts the inspection as missed.
+	GraceMinutes   *int           `json:"grace_minutes"`
+	InspectionType InspectionType `json:"inspection_type"`
+}
+
 // Session defines model for Session.
 type Session struct {
 	User User `json:"user"`
@@ -1433,6 +1540,35 @@ type SiteChanges struct {
 	//
 	// Example: America/Chicago
 	TimeZone *TimeZone `json:"time_zone,omitempty"`
+}
+
+// SiteHoliday defines model for SiteHoliday.
+type SiteHoliday struct {
+	// Day A calendar day in the site's time zone.
+	//
+	// Example: 2027-01-01
+	Day Day `json:"day"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// Name Example: New Year's Day
+	Name string `json:"name"`
+
+	// SiteId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	SiteId Id `json:"site_id"`
+}
+
+// SiteHolidayList defines model for SiteHolidayList.
+type SiteHolidayList struct {
+	Items []SiteHoliday `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
 }
 
 // SiteList defines model for SiteList.
@@ -1826,6 +1962,35 @@ type UncoveredItems = []FmcsaItem
 // Example: T-104
 type UnitNumber = string
 
+// UnusedDay A day on which a vehicle is not used.
+type UnusedDay struct {
+	// Day A calendar day in the site's time zone.
+	//
+	// Example: 2027-01-01
+	Day Day `json:"day"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// Reason Example: In the body shop
+	Reason string `json:"reason"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id `json:"vehicle_id"`
+}
+
+// UnusedDayList defines model for UnusedDayList.
+type UnusedDayList struct {
+	Items []UnusedDay `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
 // User defines model for User.
 type User struct {
 	// Active False once the user is deactivated. Users are never deleted, because records name them.
@@ -2095,6 +2260,9 @@ type VehicleZonesList struct {
 	NextCursor *NextCursor `json:"next_cursor"`
 }
 
+// Weekday defines model for Weekday.
+type Weekday string
+
 // ZoneScan defines model for ZoneScan.
 type ZoneScan struct {
 	// Id A UUIDv7.
@@ -2202,6 +2370,33 @@ type ListInspectionsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListSchedulesParams defines parameters for ListSchedules.
+type ListSchedulesParams struct {
+	// SiteId Leave out other sites.
+	SiteId *Id `form:"site_id,omitempty" json:"site_id,omitempty"`
+
+	// VehicleId Leave out other vehicles.
+	VehicleId *Id `form:"vehicle_id,omitempty" json:"vehicle_id,omitempty"`
+
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListSiteHolidaysParams defines parameters for ListSiteHolidays.
+type ListSiteHolidaysParams struct {
+	// SiteId Leave out other sites.
+	SiteId *Id `form:"site_id,omitempty" json:"site_id,omitempty"`
+
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListSitesParams defines parameters for ListSites.
 type ListSitesParams struct {
 	// Limit The most items to return.
@@ -2266,6 +2461,18 @@ type ListTemplateVersionsParams struct {
 
 	// InspectionType Leave out the templates for other inspection types.
 	InspectionType *InspectionType `form:"inspection_type,omitempty" json:"inspection_type,omitempty"`
+
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListUnusedDaysParams defines parameters for ListUnusedDays.
+type ListUnusedDaysParams struct {
+	// VehicleId Leave out other vehicles.
+	VehicleId *Id `form:"vehicle_id,omitempty" json:"vehicle_id,omitempty"`
 
 	// Limit The most items to return.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
@@ -2364,11 +2571,17 @@ type ResetPasswordJSONRequestBody = PasswordReset
 // SignInJSONRequestBody defines body for SignIn for application/json ContentType.
 type SignInJSONRequestBody = Credentials
 
+// CreateSiteHolidayJSONRequestBody defines body for CreateSiteHoliday for application/json ContentType.
+type CreateSiteHolidayJSONRequestBody = NewSiteHoliday
+
 // CreateSiteJSONRequestBody defines body for CreateSite for application/json ContentType.
 type CreateSiteJSONRequestBody = NewSite
 
 // UpdateSiteJSONRequestBody defines body for UpdateSite for application/json ContentType.
 type UpdateSiteJSONRequestBody = SiteChanges
+
+// SetSiteScheduleJSONRequestBody defines body for SetSiteSchedule for application/json ContentType.
+type SetSiteScheduleJSONRequestBody = ScheduleContent
 
 // ImportStarterTemplatesJSONRequestBody defines body for ImportStarterTemplates for application/json ContentType.
 type ImportStarterTemplatesJSONRequestBody = StarterImport
@@ -2400,6 +2613,9 @@ type SaveTemplateDraftJSONRequestBody = TemplateDraftContent
 // PublishTemplateDraftJSONRequestBody defines body for PublishTemplateDraft for application/json ContentType.
 type PublishTemplateDraftJSONRequestBody = TemplatePublication
 
+// CreateUnusedDayJSONRequestBody defines body for CreateUnusedDay for application/json ContentType.
+type CreateUnusedDayJSONRequestBody = NewUnusedDay
+
 // CreateUserJSONRequestBody defines body for CreateUser for application/json ContentType.
 type CreateUserJSONRequestBody = NewUser
 
@@ -2417,6 +2633,9 @@ type CreateVehicleJSONRequestBody = NewVehicle
 
 // UpdateVehicleJSONRequestBody defines body for UpdateVehicle for application/json ContentType.
 type UpdateVehicleJSONRequestBody = VehicleChanges
+
+// SetVehicleScheduleJSONRequestBody defines body for SetVehicleSchedule for application/json ContentType.
+type SetVehicleScheduleJSONRequestBody = ScheduleContent
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -2489,6 +2708,9 @@ type ServerInterface interface {
 	// ResetPassword Choose a password with a reset link
 	// (POST /api/v1/password/reset)
 	ResetPassword(w http.ResponseWriter, r *http.Request)
+	// ListSchedules List the schedules of sites and vehicles
+	// (GET /api/v1/schedules)
+	ListSchedules(w http.ResponseWriter, r *http.Request, params ListSchedulesParams)
 	// SignOut Sign out
 	// (DELETE /api/v1/session)
 	SignOut(w http.ResponseWriter, r *http.Request)
@@ -2498,6 +2720,15 @@ type ServerInterface interface {
 	// SignIn Sign in to the dashboard
 	// (POST /api/v1/session)
 	SignIn(w http.ResponseWriter, r *http.Request)
+	// ListSiteHolidays List the holidays of sites
+	// (GET /api/v1/site-holidays)
+	ListSiteHolidays(w http.ResponseWriter, r *http.Request, params ListSiteHolidaysParams)
+	// CreateSiteHoliday Add a holiday to a site
+	// (POST /api/v1/site-holidays)
+	CreateSiteHoliday(w http.ResponseWriter, r *http.Request)
+	// DeleteSiteHoliday Remove a holiday from a site
+	// (DELETE /api/v1/site-holidays/{site_holiday_id})
+	DeleteSiteHoliday(w http.ResponseWriter, r *http.Request, siteHolidayId Id)
 	// ListSites List the organization's sites
 	// (GET /api/v1/sites)
 	ListSites(w http.ResponseWriter, r *http.Request, params ListSitesParams)
@@ -2507,6 +2738,12 @@ type ServerInterface interface {
 	// UpdateSite Edit a site
 	// (PATCH /api/v1/sites/{site_id})
 	UpdateSite(w http.ResponseWriter, r *http.Request, siteId Id)
+	// DeleteSiteSchedule Remove the schedule of a site
+	// (DELETE /api/v1/sites/{site_id}/schedule)
+	DeleteSiteSchedule(w http.ResponseWriter, r *http.Request, siteId Id)
+	// SetSiteSchedule Set the schedule of a site
+	// (PUT /api/v1/sites/{site_id}/schedule)
+	SetSiteSchedule(w http.ResponseWriter, r *http.Request, siteId Id)
 	// ImportStarterTemplates Add the starter templates for a vehicle type
 	// (POST /api/v1/starter-templates/import)
 	ImportStarterTemplates(w http.ResponseWriter, r *http.Request)
@@ -2558,6 +2795,15 @@ type ServerInterface interface {
 	// GetTemplateVersion Read a published version
 	// (GET /api/v1/template-versions/{template_version_id})
 	GetTemplateVersion(w http.ResponseWriter, r *http.Request, templateVersionId Id)
+	// ListUnusedDays List the days on which vehicles are not used
+	// (GET /api/v1/unused-days)
+	ListUnusedDays(w http.ResponseWriter, r *http.Request, params ListUnusedDaysParams)
+	// CreateUnusedDay Mark a vehicle as not used on a day
+	// (POST /api/v1/unused-days)
+	CreateUnusedDay(w http.ResponseWriter, r *http.Request)
+	// DeleteUnusedDay Expect a vehicle to be used after all
+	// (DELETE /api/v1/unused-days/{unused_day_id})
+	DeleteUnusedDay(w http.ResponseWriter, r *http.Request, unusedDayId Id)
 	// ListUsers List the organization's users
 	// (GET /api/v1/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -2600,6 +2846,12 @@ type ServerInterface interface {
 	// UpdateVehicle Edit, retire or reactivate a vehicle
 	// (PATCH /api/v1/vehicles/{vehicle_id})
 	UpdateVehicle(w http.ResponseWriter, r *http.Request, vehicleId Id)
+	// DeleteVehicleSchedule Remove the schedule of a vehicle
+	// (DELETE /api/v1/vehicles/{vehicle_id}/schedule)
+	DeleteVehicleSchedule(w http.ResponseWriter, r *http.Request, vehicleId Id)
+	// SetVehicleSchedule Set the schedule of a vehicle
+	// (PUT /api/v1/vehicles/{vehicle_id}/schedule)
+	SetVehicleSchedule(w http.ResponseWriter, r *http.Request, vehicleId Id)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -2743,6 +2995,12 @@ func (_ Unimplemented) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListSchedules List the schedules of sites and vehicles
+// (GET /api/v1/schedules)
+func (_ Unimplemented) ListSchedules(w http.ResponseWriter, r *http.Request, params ListSchedulesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // SignOut Sign out
 // (DELETE /api/v1/session)
 func (_ Unimplemented) SignOut(w http.ResponseWriter, r *http.Request) {
@@ -2761,6 +3019,24 @@ func (_ Unimplemented) SignIn(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListSiteHolidays List the holidays of sites
+// (GET /api/v1/site-holidays)
+func (_ Unimplemented) ListSiteHolidays(w http.ResponseWriter, r *http.Request, params ListSiteHolidaysParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateSiteHoliday Add a holiday to a site
+// (POST /api/v1/site-holidays)
+func (_ Unimplemented) CreateSiteHoliday(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteSiteHoliday Remove a holiday from a site
+// (DELETE /api/v1/site-holidays/{site_holiday_id})
+func (_ Unimplemented) DeleteSiteHoliday(w http.ResponseWriter, r *http.Request, siteHolidayId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListSites List the organization's sites
 // (GET /api/v1/sites)
 func (_ Unimplemented) ListSites(w http.ResponseWriter, r *http.Request, params ListSitesParams) {
@@ -2776,6 +3052,18 @@ func (_ Unimplemented) CreateSite(w http.ResponseWriter, r *http.Request) {
 // UpdateSite Edit a site
 // (PATCH /api/v1/sites/{site_id})
 func (_ Unimplemented) UpdateSite(w http.ResponseWriter, r *http.Request, siteId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteSiteSchedule Remove the schedule of a site
+// (DELETE /api/v1/sites/{site_id}/schedule)
+func (_ Unimplemented) DeleteSiteSchedule(w http.ResponseWriter, r *http.Request, siteId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SetSiteSchedule Set the schedule of a site
+// (PUT /api/v1/sites/{site_id}/schedule)
+func (_ Unimplemented) SetSiteSchedule(w http.ResponseWriter, r *http.Request, siteId Id) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2881,6 +3169,24 @@ func (_ Unimplemented) GetTemplateVersion(w http.ResponseWriter, r *http.Request
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListUnusedDays List the days on which vehicles are not used
+// (GET /api/v1/unused-days)
+func (_ Unimplemented) ListUnusedDays(w http.ResponseWriter, r *http.Request, params ListUnusedDaysParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateUnusedDay Mark a vehicle as not used on a day
+// (POST /api/v1/unused-days)
+func (_ Unimplemented) CreateUnusedDay(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteUnusedDay Expect a vehicle to be used after all
+// (DELETE /api/v1/unused-days/{unused_day_id})
+func (_ Unimplemented) DeleteUnusedDay(w http.ResponseWriter, r *http.Request, unusedDayId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListUsers List the organization's users
 // (GET /api/v1/users)
 func (_ Unimplemented) ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams) {
@@ -2962,6 +3268,18 @@ func (_ Unimplemented) GetVehicle(w http.ResponseWriter, r *http.Request, vehicl
 // UpdateVehicle Edit, retire or reactivate a vehicle
 // (PATCH /api/v1/vehicles/{vehicle_id})
 func (_ Unimplemented) UpdateVehicle(w http.ResponseWriter, r *http.Request, vehicleId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteVehicleSchedule Remove the schedule of a vehicle
+// (DELETE /api/v1/vehicles/{vehicle_id}/schedule)
+func (_ Unimplemented) DeleteVehicleSchedule(w http.ResponseWriter, r *http.Request, vehicleId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SetVehicleSchedule Set the schedule of a vehicle
+// (PUT /api/v1/vehicles/{vehicle_id}/schedule)
+func (_ Unimplemented) SetVehicleSchedule(w http.ResponseWriter, r *http.Request, vehicleId Id) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3740,6 +4058,78 @@ func (siw *ServerInterfaceWrapper) ResetPassword(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListSchedules operation middleware
+func (siw *ServerInterfaceWrapper) ListSchedules(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSchedulesParams
+
+	// ------------- Optional query parameter "site_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "site_id", r.URL.Query(), &params.SiteId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "site_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "site_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "vehicle_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "vehicle_id", r.URL.Query(), &params.VehicleId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "vehicle_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSchedules(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SignOut operation middleware
 func (siw *ServerInterfaceWrapper) SignOut(w http.ResponseWriter, r *http.Request) {
 
@@ -3773,6 +4163,105 @@ func (siw *ServerInterfaceWrapper) SignIn(w http.ResponseWriter, r *http.Request
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SignIn(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListSiteHolidays operation middleware
+func (siw *ServerInterfaceWrapper) ListSiteHolidays(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSiteHolidaysParams
+
+	// ------------- Optional query parameter "site_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "site_id", r.URL.Query(), &params.SiteId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "site_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "site_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSiteHolidays(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateSiteHoliday operation middleware
+func (siw *ServerInterfaceWrapper) CreateSiteHoliday(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateSiteHoliday(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteSiteHoliday operation middleware
+func (siw *ServerInterfaceWrapper) DeleteSiteHoliday(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "site_holiday_id" -------------
+	var siteHolidayId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "site_holiday_id", chi.URLParam(r, "site_holiday_id"), &siteHolidayId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "site_holiday_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteSiteHoliday(w, r, siteHolidayId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3859,6 +4348,58 @@ func (siw *ServerInterfaceWrapper) UpdateSite(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateSite(w, r, siteId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteSiteSchedule operation middleware
+func (siw *ServerInterfaceWrapper) DeleteSiteSchedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "site_id" -------------
+	var siteId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "site_id", chi.URLParam(r, "site_id"), &siteId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "site_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteSiteSchedule(w, r, siteId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetSiteSchedule operation middleware
+func (siw *ServerInterfaceWrapper) SetSiteSchedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "site_id" -------------
+	var siteId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "site_id", chi.URLParam(r, "site_id"), &siteId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "site_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetSiteSchedule(w, r, siteId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4447,6 +4988,105 @@ func (siw *ServerInterfaceWrapper) GetTemplateVersion(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListUnusedDays operation middleware
+func (siw *ServerInterfaceWrapper) ListUnusedDays(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListUnusedDaysParams
+
+	// ------------- Optional query parameter "vehicle_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "vehicle_id", r.URL.Query(), &params.VehicleId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "vehicle_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListUnusedDays(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateUnusedDay operation middleware
+func (siw *ServerInterfaceWrapper) CreateUnusedDay(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateUnusedDay(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteUnusedDay operation middleware
+func (siw *ServerInterfaceWrapper) DeleteUnusedDay(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "unused_day_id" -------------
+	var unusedDayId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "unused_day_id", chi.URLParam(r, "unused_day_id"), &unusedDayId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "unused_day_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteUnusedDay(w, r, unusedDayId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListUsers operation middleware
 func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Request) {
 
@@ -4863,6 +5503,58 @@ func (siw *ServerInterfaceWrapper) UpdateVehicle(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteVehicleSchedule operation middleware
+func (siw *ServerInterfaceWrapper) DeleteVehicleSchedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "vehicle_id" -------------
+	var vehicleId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "vehicle_id", chi.URLParam(r, "vehicle_id"), &vehicleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteVehicleSchedule(w, r, vehicleId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetVehicleSchedule operation middleware
+func (siw *ServerInterfaceWrapper) SetVehicleSchedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "vehicle_id" -------------
+	var vehicleId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "vehicle_id", chi.URLParam(r, "vehicle_id"), &vehicleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetVehicleSchedule(w, r, vehicleId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -5047,6 +5739,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v1/password/reset", wrapper.ResetPassword)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/schedules", wrapper.ListSchedules)
+	})
+	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/session", wrapper.SignOut)
 	})
 	r.Group(func(r chi.Router) {
@@ -5056,6 +5751,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v1/session", wrapper.SignIn)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/site-holidays", wrapper.ListSiteHolidays)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/site-holidays", wrapper.CreateSiteHoliday)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/site-holidays/{site_holiday_id}", wrapper.DeleteSiteHoliday)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/sites", wrapper.ListSites)
 	})
 	r.Group(func(r chi.Router) {
@@ -5063,6 +5767,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/sites/{site_id}", wrapper.UpdateSite)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/sites/{site_id}/schedule", wrapper.DeleteSiteSchedule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/sites/{site_id}/schedule", wrapper.SetSiteSchedule)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/starter-templates/import", wrapper.ImportStarterTemplates)
@@ -5116,6 +5826,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/api/v1/template-versions/{template_version_id}", wrapper.GetTemplateVersion)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/unused-days", wrapper.ListUnusedDays)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/unused-days", wrapper.CreateUnusedDay)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/unused-days/{unused_day_id}", wrapper.DeleteUnusedDay)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/users", wrapper.ListUsers)
 	})
 	r.Group(func(r chi.Router) {
@@ -5156,6 +5875,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/vehicles/{vehicle_id}", wrapper.UpdateVehicle)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/vehicles/{vehicle_id}/schedule", wrapper.DeleteVehicleSchedule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/vehicles/{vehicle_id}/schedule", wrapper.SetVehicleSchedule)
 	})
 
 	return r
@@ -6057,6 +6782,45 @@ func (response ResetPassworddefaultApplicationProblemPlusJSONResponse) VisitRese
 	return err
 }
 
+type ListSchedulesRequestObject struct {
+	Params ListSchedulesParams
+}
+
+type ListSchedulesResponseObject interface {
+	VisitListSchedulesResponse(w http.ResponseWriter) error
+}
+
+type ListSchedules200JSONResponse ScheduleList
+
+func (response ListSchedules200JSONResponse) VisitListSchedulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSchedulesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListSchedulesdefaultApplicationProblemPlusJSONResponse) VisitListSchedulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SignOutRequestObject struct {
 }
 
@@ -6192,6 +6956,117 @@ func (response SignIndefaultApplicationProblemPlusJSONResponse) VisitSignInRespo
 	return err
 }
 
+type ListSiteHolidaysRequestObject struct {
+	Params ListSiteHolidaysParams
+}
+
+type ListSiteHolidaysResponseObject interface {
+	VisitListSiteHolidaysResponse(w http.ResponseWriter) error
+}
+
+type ListSiteHolidays200JSONResponse SiteHolidayList
+
+func (response ListSiteHolidays200JSONResponse) VisitListSiteHolidaysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSiteHolidaysdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListSiteHolidaysdefaultApplicationProblemPlusJSONResponse) VisitListSiteHolidaysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSiteHolidayRequestObject struct {
+	Body *CreateSiteHolidayJSONRequestBody
+}
+
+type CreateSiteHolidayResponseObject interface {
+	VisitCreateSiteHolidayResponse(w http.ResponseWriter) error
+}
+
+type CreateSiteHoliday201JSONResponse SiteHoliday
+
+func (response CreateSiteHoliday201JSONResponse) VisitCreateSiteHolidayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSiteHolidaydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateSiteHolidaydefaultApplicationProblemPlusJSONResponse) VisitCreateSiteHolidayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSiteHolidayRequestObject struct {
+	SiteHolidayId Id `json:"site_holiday_id"`
+}
+
+type DeleteSiteHolidayResponseObject interface {
+	VisitDeleteSiteHolidayResponse(w http.ResponseWriter) error
+}
+
+type DeleteSiteHoliday204Response struct {
+}
+
+func (response DeleteSiteHoliday204Response) VisitDeleteSiteHolidayResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteSiteHolidaydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteSiteHolidaydefaultApplicationProblemPlusJSONResponse) VisitDeleteSiteHolidayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListSitesRequestObject struct {
 	Params ListSitesParams
 }
@@ -6299,6 +7174,79 @@ type UpdateSitedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateSitedefaultApplicationProblemPlusJSONResponse) VisitUpdateSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSiteScheduleRequestObject struct {
+	SiteId Id `json:"site_id"`
+}
+
+type DeleteSiteScheduleResponseObject interface {
+	VisitDeleteSiteScheduleResponse(w http.ResponseWriter) error
+}
+
+type DeleteSiteSchedule204Response struct {
+}
+
+func (response DeleteSiteSchedule204Response) VisitDeleteSiteScheduleResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteSiteScheduledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteSiteScheduledefaultApplicationProblemPlusJSONResponse) VisitDeleteSiteScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSiteScheduleRequestObject struct {
+	SiteId Id `json:"site_id"`
+	Body   *SetSiteScheduleJSONRequestBody
+}
+
+type SetSiteScheduleResponseObject interface {
+	VisitSetSiteScheduleResponse(w http.ResponseWriter) error
+}
+
+type SetSiteSchedule200JSONResponse Schedule
+
+func (response SetSiteSchedule200JSONResponse) VisitSetSiteScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSiteScheduledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetSiteScheduledefaultApplicationProblemPlusJSONResponse) VisitSetSiteScheduleResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -6998,6 +7946,117 @@ func (response GetTemplateVersiondefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ListUnusedDaysRequestObject struct {
+	Params ListUnusedDaysParams
+}
+
+type ListUnusedDaysResponseObject interface {
+	VisitListUnusedDaysResponse(w http.ResponseWriter) error
+}
+
+type ListUnusedDays200JSONResponse UnusedDayList
+
+func (response ListUnusedDays200JSONResponse) VisitListUnusedDaysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUnusedDaysdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListUnusedDaysdefaultApplicationProblemPlusJSONResponse) VisitListUnusedDaysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateUnusedDayRequestObject struct {
+	Body *CreateUnusedDayJSONRequestBody
+}
+
+type CreateUnusedDayResponseObject interface {
+	VisitCreateUnusedDayResponse(w http.ResponseWriter) error
+}
+
+type CreateUnusedDay201JSONResponse UnusedDay
+
+func (response CreateUnusedDay201JSONResponse) VisitCreateUnusedDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateUnusedDaydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateUnusedDaydefaultApplicationProblemPlusJSONResponse) VisitCreateUnusedDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteUnusedDayRequestObject struct {
+	UnusedDayId Id `json:"unused_day_id"`
+}
+
+type DeleteUnusedDayResponseObject interface {
+	VisitDeleteUnusedDayResponse(w http.ResponseWriter) error
+}
+
+type DeleteUnusedDay204Response struct {
+}
+
+func (response DeleteUnusedDay204Response) VisitDeleteUnusedDayResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteUnusedDaydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteUnusedDaydefaultApplicationProblemPlusJSONResponse) VisitDeleteUnusedDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListUsersRequestObject struct {
 	Params ListUsersParams
 }
@@ -7579,6 +8638,79 @@ func (response UpdateVehicledefaultApplicationProblemPlusJSONResponse) VisitUpda
 	return err
 }
 
+type DeleteVehicleScheduleRequestObject struct {
+	VehicleId Id `json:"vehicle_id"`
+}
+
+type DeleteVehicleScheduleResponseObject interface {
+	VisitDeleteVehicleScheduleResponse(w http.ResponseWriter) error
+}
+
+type DeleteVehicleSchedule204Response struct {
+}
+
+func (response DeleteVehicleSchedule204Response) VisitDeleteVehicleScheduleResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteVehicleScheduledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteVehicleScheduledefaultApplicationProblemPlusJSONResponse) VisitDeleteVehicleScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetVehicleScheduleRequestObject struct {
+	VehicleId Id `json:"vehicle_id"`
+	Body      *SetVehicleScheduleJSONRequestBody
+}
+
+type SetVehicleScheduleResponseObject interface {
+	VisitSetVehicleScheduleResponse(w http.ResponseWriter) error
+}
+
+type SetVehicleSchedule200JSONResponse Schedule
+
+func (response SetVehicleSchedule200JSONResponse) VisitSetVehicleScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetVehicleScheduledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetVehicleScheduledefaultApplicationProblemPlusJSONResponse) VisitSetVehicleScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// SignInApp Sign in to the driver app
@@ -7650,6 +8782,9 @@ type StrictServerInterface interface {
 	// ResetPassword Choose a password with a reset link
 	// (POST /api/v1/password/reset)
 	ResetPassword(ctx context.Context, request ResetPasswordRequestObject) (ResetPasswordResponseObject, error)
+	// ListSchedules List the schedules of sites and vehicles
+	// (GET /api/v1/schedules)
+	ListSchedules(ctx context.Context, request ListSchedulesRequestObject) (ListSchedulesResponseObject, error)
 	// SignOut Sign out
 	// (DELETE /api/v1/session)
 	SignOut(ctx context.Context, request SignOutRequestObject) (SignOutResponseObject, error)
@@ -7659,6 +8794,15 @@ type StrictServerInterface interface {
 	// SignIn Sign in to the dashboard
 	// (POST /api/v1/session)
 	SignIn(ctx context.Context, request SignInRequestObject) (SignInResponseObject, error)
+	// ListSiteHolidays List the holidays of sites
+	// (GET /api/v1/site-holidays)
+	ListSiteHolidays(ctx context.Context, request ListSiteHolidaysRequestObject) (ListSiteHolidaysResponseObject, error)
+	// CreateSiteHoliday Add a holiday to a site
+	// (POST /api/v1/site-holidays)
+	CreateSiteHoliday(ctx context.Context, request CreateSiteHolidayRequestObject) (CreateSiteHolidayResponseObject, error)
+	// DeleteSiteHoliday Remove a holiday from a site
+	// (DELETE /api/v1/site-holidays/{site_holiday_id})
+	DeleteSiteHoliday(ctx context.Context, request DeleteSiteHolidayRequestObject) (DeleteSiteHolidayResponseObject, error)
 	// ListSites List the organization's sites
 	// (GET /api/v1/sites)
 	ListSites(ctx context.Context, request ListSitesRequestObject) (ListSitesResponseObject, error)
@@ -7668,6 +8812,12 @@ type StrictServerInterface interface {
 	// UpdateSite Edit a site
 	// (PATCH /api/v1/sites/{site_id})
 	UpdateSite(ctx context.Context, request UpdateSiteRequestObject) (UpdateSiteResponseObject, error)
+	// DeleteSiteSchedule Remove the schedule of a site
+	// (DELETE /api/v1/sites/{site_id}/schedule)
+	DeleteSiteSchedule(ctx context.Context, request DeleteSiteScheduleRequestObject) (DeleteSiteScheduleResponseObject, error)
+	// SetSiteSchedule Set the schedule of a site
+	// (PUT /api/v1/sites/{site_id}/schedule)
+	SetSiteSchedule(ctx context.Context, request SetSiteScheduleRequestObject) (SetSiteScheduleResponseObject, error)
 	// ImportStarterTemplates Add the starter templates for a vehicle type
 	// (POST /api/v1/starter-templates/import)
 	ImportStarterTemplates(ctx context.Context, request ImportStarterTemplatesRequestObject) (ImportStarterTemplatesResponseObject, error)
@@ -7719,6 +8869,15 @@ type StrictServerInterface interface {
 	// GetTemplateVersion Read a published version
 	// (GET /api/v1/template-versions/{template_version_id})
 	GetTemplateVersion(ctx context.Context, request GetTemplateVersionRequestObject) (GetTemplateVersionResponseObject, error)
+	// ListUnusedDays List the days on which vehicles are not used
+	// (GET /api/v1/unused-days)
+	ListUnusedDays(ctx context.Context, request ListUnusedDaysRequestObject) (ListUnusedDaysResponseObject, error)
+	// CreateUnusedDay Mark a vehicle as not used on a day
+	// (POST /api/v1/unused-days)
+	CreateUnusedDay(ctx context.Context, request CreateUnusedDayRequestObject) (CreateUnusedDayResponseObject, error)
+	// DeleteUnusedDay Expect a vehicle to be used after all
+	// (DELETE /api/v1/unused-days/{unused_day_id})
+	DeleteUnusedDay(ctx context.Context, request DeleteUnusedDayRequestObject) (DeleteUnusedDayResponseObject, error)
 	// ListUsers List the organization's users
 	// (GET /api/v1/users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -7761,6 +8920,12 @@ type StrictServerInterface interface {
 	// UpdateVehicle Edit, retire or reactivate a vehicle
 	// (PATCH /api/v1/vehicles/{vehicle_id})
 	UpdateVehicle(ctx context.Context, request UpdateVehicleRequestObject) (UpdateVehicleResponseObject, error)
+	// DeleteVehicleSchedule Remove the schedule of a vehicle
+	// (DELETE /api/v1/vehicles/{vehicle_id}/schedule)
+	DeleteVehicleSchedule(ctx context.Context, request DeleteVehicleScheduleRequestObject) (DeleteVehicleScheduleResponseObject, error)
+	// SetVehicleSchedule Set the schedule of a vehicle
+	// (PUT /api/v1/vehicles/{vehicle_id}/schedule)
+	SetVehicleSchedule(ctx context.Context, request SetVehicleScheduleRequestObject) (SetVehicleScheduleResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -8486,6 +9651,32 @@ func (sh *strictHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListSchedules operation middleware
+func (sh *strictHandler) ListSchedules(w http.ResponseWriter, r *http.Request, params ListSchedulesParams) {
+	var request ListSchedulesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSchedules(ctx, request.(ListSchedulesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSchedules")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSchedulesResponseObject); ok {
+		if err := validResponse.VisitListSchedulesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // SignOut operation middleware
 func (sh *strictHandler) SignOut(w http.ResponseWriter, r *http.Request) {
 	var request SignOutRequestObject
@@ -8558,6 +9749,89 @@ func (sh *strictHandler) SignIn(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SignInResponseObject); ok {
 		if err := validResponse.VisitSignInResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSiteHolidays operation middleware
+func (sh *strictHandler) ListSiteHolidays(w http.ResponseWriter, r *http.Request, params ListSiteHolidaysParams) {
+	var request ListSiteHolidaysRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSiteHolidays(ctx, request.(ListSiteHolidaysRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSiteHolidays")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSiteHolidaysResponseObject); ok {
+		if err := validResponse.VisitListSiteHolidaysResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateSiteHoliday operation middleware
+func (sh *strictHandler) CreateSiteHoliday(w http.ResponseWriter, r *http.Request) {
+	var request CreateSiteHolidayRequestObject
+
+	var body CreateSiteHolidayJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateSiteHoliday(ctx, request.(CreateSiteHolidayRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateSiteHoliday")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateSiteHolidayResponseObject); ok {
+		if err := validResponse.VisitCreateSiteHolidayResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteSiteHoliday operation middleware
+func (sh *strictHandler) DeleteSiteHoliday(w http.ResponseWriter, r *http.Request, siteHolidayId Id) {
+	var request DeleteSiteHolidayRequestObject
+
+	request.SiteHolidayId = siteHolidayId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteSiteHoliday(ctx, request.(DeleteSiteHolidayRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteSiteHoliday")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteSiteHolidayResponseObject); ok {
+		if err := validResponse.VisitDeleteSiteHolidayResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -8648,6 +9922,65 @@ func (sh *strictHandler) UpdateSite(w http.ResponseWriter, r *http.Request, site
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateSiteResponseObject); ok {
 		if err := validResponse.VisitUpdateSiteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteSiteSchedule operation middleware
+func (sh *strictHandler) DeleteSiteSchedule(w http.ResponseWriter, r *http.Request, siteId Id) {
+	var request DeleteSiteScheduleRequestObject
+
+	request.SiteId = siteId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteSiteSchedule(ctx, request.(DeleteSiteScheduleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteSiteSchedule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteSiteScheduleResponseObject); ok {
+		if err := validResponse.VisitDeleteSiteScheduleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetSiteSchedule operation middleware
+func (sh *strictHandler) SetSiteSchedule(w http.ResponseWriter, r *http.Request, siteId Id) {
+	var request SetSiteScheduleRequestObject
+
+	request.SiteId = siteId
+
+	var body SetSiteScheduleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetSiteSchedule(ctx, request.(SetSiteScheduleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetSiteSchedule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetSiteScheduleResponseObject); ok {
+		if err := validResponse.VisitSetSiteScheduleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -9157,6 +10490,89 @@ func (sh *strictHandler) GetTemplateVersion(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// ListUnusedDays operation middleware
+func (sh *strictHandler) ListUnusedDays(w http.ResponseWriter, r *http.Request, params ListUnusedDaysParams) {
+	var request ListUnusedDaysRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListUnusedDays(ctx, request.(ListUnusedDaysRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListUnusedDays")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListUnusedDaysResponseObject); ok {
+		if err := validResponse.VisitListUnusedDaysResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateUnusedDay operation middleware
+func (sh *strictHandler) CreateUnusedDay(w http.ResponseWriter, r *http.Request) {
+	var request CreateUnusedDayRequestObject
+
+	var body CreateUnusedDayJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateUnusedDay(ctx, request.(CreateUnusedDayRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateUnusedDay")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateUnusedDayResponseObject); ok {
+		if err := validResponse.VisitCreateUnusedDayResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteUnusedDay operation middleware
+func (sh *strictHandler) DeleteUnusedDay(w http.ResponseWriter, r *http.Request, unusedDayId Id) {
+	var request DeleteUnusedDayRequestObject
+
+	request.UnusedDayId = unusedDayId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteUnusedDay(ctx, request.(DeleteUnusedDayRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteUnusedDay")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteUnusedDayResponseObject); ok {
+		if err := validResponse.VisitDeleteUnusedDayResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListUsers operation middleware
 func (sh *strictHandler) ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams) {
 	var request ListUsersRequestObject
@@ -9550,6 +10966,65 @@ func (sh *strictHandler) UpdateVehicle(w http.ResponseWriter, r *http.Request, v
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateVehicleResponseObject); ok {
 		if err := validResponse.VisitUpdateVehicleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteVehicleSchedule operation middleware
+func (sh *strictHandler) DeleteVehicleSchedule(w http.ResponseWriter, r *http.Request, vehicleId Id) {
+	var request DeleteVehicleScheduleRequestObject
+
+	request.VehicleId = vehicleId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteVehicleSchedule(ctx, request.(DeleteVehicleScheduleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteVehicleSchedule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteVehicleScheduleResponseObject); ok {
+		if err := validResponse.VisitDeleteVehicleScheduleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetVehicleSchedule operation middleware
+func (sh *strictHandler) SetVehicleSchedule(w http.ResponseWriter, r *http.Request, vehicleId Id) {
+	var request SetVehicleScheduleRequestObject
+
+	request.VehicleId = vehicleId
+
+	var body SetVehicleScheduleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetVehicleSchedule(ctx, request.(SetVehicleScheduleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetVehicleSchedule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetVehicleScheduleResponseObject); ok {
+		if err := validResponse.VisitSetVehicleScheduleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

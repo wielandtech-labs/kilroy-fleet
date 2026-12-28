@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -15,6 +16,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/audit"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/schedules"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
 )
 
@@ -110,6 +112,11 @@ func (s Store) UpdateType(ctx context.Context, actor access.Actor, id uuid.UUID,
 		})
 		if err != nil {
 			return refused(err)
+		}
+		if !slices.Equal(before.InspectionTypes, after.InspectionTypes) {
+			if err := schedules.Refresh(ctx, tx, actor.OrgID, nil, s.Clock.Now()); err != nil {
+				return err
+			}
 		}
 		return s.log(ctx, tx, actor, "vehicle_type", "updated", id, before.audited(), after.audited())
 	})

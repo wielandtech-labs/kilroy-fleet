@@ -84,6 +84,70 @@ func (b *InsertAnswerBatchResults) Close() error {
 	return b.br.Close()
 }
 
+const insertExpectedInspection = `-- name: InsertExpectedInspection :batchexec
+INSERT INTO expected_inspections (id, org_id, vehicle_id, inspection_type, day, site_id, time_zone, deadline_at, grace_ends_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
+
+type InsertExpectedInspectionBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type InsertExpectedInspectionParams struct {
+	ID             uuid.UUID
+	OrgID          uuid.UUID
+	VehicleID      uuid.UUID
+	InspectionType string
+	Day            time.Time
+	SiteID         uuid.UUID
+	TimeZone       string
+	DeadlineAt     time.Time
+	GraceEndsAt    time.Time
+}
+
+func (q *Queries) InsertExpectedInspection(ctx context.Context, arg []InsertExpectedInspectionParams) *InsertExpectedInspectionBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []any{
+			a.ID,
+			a.OrgID,
+			a.VehicleID,
+			a.InspectionType,
+			a.Day,
+			a.SiteID,
+			a.TimeZone,
+			a.DeadlineAt,
+			a.GraceEndsAt,
+		}
+		batch.Queue(insertExpectedInspection, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &InsertExpectedInspectionBatchResults{br, len(arg), false}
+}
+
+func (b *InsertExpectedInspectionBatchResults) Exec(f func(int, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		if b.closed {
+			if f != nil {
+				f(t, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		_, err := b.br.Exec()
+		if f != nil {
+			f(t, err)
+		}
+	}
+}
+
+func (b *InsertExpectedInspectionBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
 const insertScanVerdict = `-- name: InsertScanVerdict :batchexec
 INSERT INTO scan_verdicts (org_id, scan_id, number, verdict, reasons, flags, judged_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7)

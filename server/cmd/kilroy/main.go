@@ -28,6 +28,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/jobs"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/logs"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/migrate"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/schedules"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/server"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/starters"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
@@ -130,7 +131,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 }
 
 func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) error {
-	client, err := jobs.New(pool, logger)
+	client, err := jobs.New(pool, logger, jobs.Daily(schedules.Worker{
+		Store: schedules.Store{Pool: pool, Clock: clock.System{}}, Logger: logger,
+	}, schedules.Args{}))
 	if err != nil {
 		return err
 	}
