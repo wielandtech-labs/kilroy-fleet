@@ -4,7 +4,6 @@ import { renderRouter, testRouter } from 'expo-router/testing-library'
 import { Alert, AppState } from 'react-native'
 import { failureOf } from '../modules/server-check'
 import { FleetDatabase } from './fleet/database'
-import { unsentWork } from './session/unsent'
 import { text } from './text'
 import en from './text/en.json'
 import { changes, defect, FakeServer, hold, json, kilroyUrl, meta, refuse, vehicle } from './test/server'
@@ -62,6 +61,19 @@ async function openHome() {
   await enroll()
   await signIn()
   await screen.findByText('Signed in as Dana Reyes')
+}
+
+/** Puts signed inspections in the queue, which the server fails to take. */
+async function addUnsent(count: number) {
+  server.routes['PUT /api/v1/inspections/{id}'] = () => refuse(500, 'internal')
+  const { db } = await FleetDatabase.open(kilroyUrl)
+  for (let i = 0; i < count; i++) {
+    await db.runAsync(
+      `INSERT INTO submissions (id, user_id, walkaround_id, inspection_type, unit_number, signed_at, record)
+      VALUES (?, '01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3', 'walkaround', 'pre_trip', 'T-1', '2026-12-28T06:00:00Z', '{"answers":[]}')`,
+      `inspection-${i}`,
+    )
+  }
 }
 
 test('connects by address, confirms the organization, signs in and signs out', async () => {
@@ -162,9 +174,10 @@ describe('with unsent work', () => {
     (alert.mock.calls[0][2] as { text: string; onPress?: () => void }[]).find((one) => one.text === name)!
 
   test('signing out warns the driver first', async () => {
-    jest.spyOn(unsentWork, 'count').mockResolvedValue(2)
+    await addUnsent(2)
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
     await openHome()
+    await button('2 items are waiting to be sent.')
     await press('Sign out')
     await waitFor(() => expect(alert).toHaveBeenCalledTimes(1))
     expect(alert.mock.calls[0][1]).toMatch(/^2 items have not been sent\. .* stay on this phone/)
@@ -176,9 +189,10 @@ describe('with unsent work', () => {
   })
 
   test('changing the server warns the driver first', async () => {
-    jest.spyOn(unsentWork, 'count').mockResolvedValue(1)
+    await addUnsent(1)
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {})
     await enroll()
+    await button('1 item is waiting to be sent.')
     await press('Use a different server')
     await waitFor(() => expect(alert).toHaveBeenCalledTimes(1))
     expect(alert.mock.calls[0][1]).toMatch(/^1 item has not been sent to Example Freight\./)
@@ -196,12 +210,10 @@ test('signing out without unsent work does not warn', async () => {
 })
 
 test('the indicator shows the connection and the unsent work', async () => {
-  const count = jest.spyOn(unsentWork, 'count').mockResolvedValue(0)
+  await addUnsent(3)
   await openHome()
-  await press('Connected. Nothing is waiting to be sent.')
-  count.mockResolvedValue(3)
   server.online = false
-  await press('Connected. Nothing is waiting to be sent.')
+  await press('3 items are waiting to be sent.')
   server.online = true
   await press('No connection to the server. 3 items are waiting to be sent.')
   expect(await button('3 items are waiting to be sent.')).toBeTruthy()

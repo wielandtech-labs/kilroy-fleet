@@ -32,6 +32,8 @@ const signedIn: [string, ...string[]] = [
   'walkaround',
   'zone',
   'photo',
+  'review',
+  'outbox',
 ]
 const adminOnly = ['tag-pick', 'tag-vehicle', 'tag-zone']
 
@@ -67,6 +69,8 @@ function Screens() {
     walkaround: '',
     zone: '',
     photo: text('photo.title'),
+    review: text('review.title'),
+    outbox: text('sending.title'),
     'tag-pick': text('tagging.title'),
     'tag-vehicle': text('tagging.title'),
     'tag-zone': '',

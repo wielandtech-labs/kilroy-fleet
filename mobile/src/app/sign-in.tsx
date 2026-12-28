@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useState } from 'react'
 import { Button, Field, Heading, Notice, Paragraph, Problem, Screen } from '../components/ui'
+import { useUnsent } from '../components/Outbox'
 import { SyncStatus } from '../components/SyncStatus'
 import { useTask } from '../components/useTask'
 import { ApiError, NoAnswerError } from '../server/send'
@@ -21,11 +22,12 @@ export default function SignIn() {
   const { session, state } = useSession()
   const [email, setEmail] = useState(state.account?.user.email ?? '')
   const [password, setPassword] = useState('')
+  const { waiting, attention } = useUnsent()
   const { busy, problem, run } = useTask(describe)
 
   const signIn = () => void run(() => session.signIn(email.trim(), password))
   const useOtherServer = () =>
-    void confirmOtherServer(state.server?.organizationName ?? '', () => void run(() => session.forgetServer()))
+    confirmOtherServer(waiting + attention, state.server?.organizationName ?? '', () => void run(() => session.forgetServer()))
 
   return (
     <Screen>

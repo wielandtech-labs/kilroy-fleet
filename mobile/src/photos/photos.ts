@@ -26,6 +26,12 @@ export function photoFile(id: string): File {
   return new File(folder(), `${id}.jpg`)
 }
 
+/** Deletes the file of a photo that nothing on the phone needs any more. */
+export function deletePhotoFile(id: string): void {
+  const file = photoFile(id)
+  if (file.exists) file.delete()
+}
+
 /**
  * Saves a picture from the camera under a new ID: upright, at most 2048 pixels long, and without
  * the location or other metadata. Then deletes the camera's own file, which can have a location.

@@ -6,7 +6,6 @@ import { readMeta, type ServerProblem } from '../server/meta'
 import { ApiError, NoAnswerError, send, type Reply, type SendOptions, type Success } from '../server/send'
 import { isOlder } from '../server/version'
 import { forgetEarlierInstallation, load, store } from './storage'
-import { unsentWork } from './unsent'
 
 export const appVersion = Constants.expoConfig?.version ?? '0.0.0'
 
@@ -35,7 +34,6 @@ export interface State {
   account: Account | null
   updateRequired: boolean
   connection: 'unknown' | 'connected' | 'offline'
-  unsent: number
 }
 
 /** A refresh token works once, so a lost answer signs the phone out. Wait longer for it. */
@@ -50,7 +48,6 @@ export class Session {
     account: null,
     updateRequired: false,
     connection: 'unknown',
-    unsent: 0,
   }
   private listeners = new Set<() => void>()
   /** Changes with every sign-in and sign-out, so that an old request cannot touch a new session. */
@@ -212,7 +209,7 @@ export class Session {
   }
 
   /**
-   * Looks whether the server answers, still accepts this version, and how much is unsent.
+   * Looks whether the server answers, and still accepts this version.
    * If a newer check starts meanwhile, this one ends with it.
    */
   check(): Promise<void> {
@@ -224,18 +221,15 @@ export class Session {
     const { server } = this.state
     if (server === null) return
     const checking = ++this.checking
-    const [result, unsent] = await Promise.all([
-      readMeta(server.url, { diagnose: false }),
-      unsentWork.count().catch(() => this.state.unsent),
-    ])
+    const result = await readMeta(server.url, { diagnose: false })
     if (this.checking !== checking) return this.latestCheck
     if (this.state.server?.url !== server.url) return
     if ('problem' in result) {
-      this.set({ connection: 'offline', unsent })
+      this.set({ connection: 'offline' })
       return
     }
     const { organization_name: organizationName, minimum_app_version: minimum } = result.meta
-    this.set({ connection: 'connected', unsent, updateRequired: isOlder(appVersion, minimum) })
+    this.set({ connection: 'connected', updateRequired: isOlder(appVersion, minimum) })
     if (organizationName !== '' && organizationName !== server.organizationName) {
       const renamed = { ...server, organizationName }
       this.set({ server: renamed })
