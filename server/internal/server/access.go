@@ -105,6 +105,7 @@ var rules = map[string]access.Rule{
 	// Lowering the severity of a safety defect needs a manager, which the operation checks.
 	"GET /api/v1/defects":                       defectReaders,
 	"POST /api/v1/defects":                      managers,
+	"GET /api/v1/defect-counts":                 defectReaders,
 	"GET /api/v1/defects/{defect_id}":           defectReaders,
 	"POST /api/v1/defects/{defect_id}/status":   shop,
 	"POST /api/v1/defects/{defect_id}/severity": shop,

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useParams } from 'react-router'
 import {
-  getVehicle, listDefects, listVehicleHolds, placeVehicleHold, releaseVehicleHold, type Defect, type Vehicle, type VehicleHold,
+  DefectOrder, getVehicle, InspectionResult, listDefects, listInspectionLog, listVehicleHolds, placeVehicleHold, releaseVehicleHold, type Defect, type Vehicle, type VehicleHold,
 } from '../../api/client.gen.ts'
 import { call, hasCode } from '../../api/errors.ts'
 import Dialog from '../../components/Dialog.tsx'
@@ -18,12 +18,14 @@ import { limit, readAll, usePeople, useSites, useVehicleTypes, vehiclesKey } fro
 import { useSave } from '../../save.ts'
 import { hasRole, useSession } from '../../session.ts'
 import Page from '../../shell/Page.tsx'
-import { dateTime } from '../../text/dates.ts'
+import RoleGate from '../../shell/RoleGate.tsx'
+import { dateTime, siteTime } from '../../text/dates.ts'
 import { t } from '../../text/index.ts'
+import { statusesIn } from '../defects/defects.ts'
 import { NotFound } from '../NotFound.tsx'
 import { nameOf } from './Vehicles.tsx'
 
-/** One vehicle: whether it can be used and why not, its open defects and its holds. */
+/** One vehicle: whether it can be used and why not, its open defects, its holds and its history. */
 export default function VehiclePage() {
   const { vehicleId = '' } = useParams()
   const vehicle = useQuery({ queryKey: [...vehiclesKey, vehicleId], queryFn: () => call(getVehicle(vehicleId)) })
@@ -43,7 +45,7 @@ function Details({ vehicle }: { vehicle: Vehicle }) {
   const sites = useSites()
   const defects = useQuery({
     queryKey: [...vehiclesKey, vehicle.id, 'defects'],
-    queryFn: () => readAll((cursor) => call(listDefects({ vehicle_id: vehicle.id, status: ['open', 'in_progress', 'waiting_parts'], limit, cursor }))),
+    queryFn: () => readAll((cursor) => call(listDefects({ vehicle_id: vehicle.id, status: statusesIn.pending, limit, cursor }))),
   })
   const [dialog, setDialog] = useState<{ release?: VehicleHold } | null>(null)
   const { hold } = vehicle
@@ -78,10 +80,14 @@ function Details({ vehicle }: { vehicle: Vehicle }) {
       </div>
       <OpenDefects defects={defects} />
       <Holds vehicle={vehicle} />
+      <RoleGate roles={['manager']}><Inspections vehicle={vehicle} /></RoleGate>
+      <Repairs vehicle={vehicle} />
       {dialog && <HoldDialog vehicle={vehicle} release={dialog.release} onClose={() => setDialog(null)} />}
     </Page>
   )
 }
+
+const componentOf = ({ zone_name: zone, component_name: component }: Defect) => zone && component && t('vehicle.component_in', { zone, component })
 
 function OpenDefects({ defects }: { defects: Parameters<typeof useLocalList<Defect>>[0] }) {
   const list = useLocalList(defects, {}, () => true)
@@ -93,10 +99,7 @@ function OpenDefects({ defects }: { defects: Parameters<typeof useLocalList<Defe
         empty={<EmptyState title={t('vehicle.defects_empty')}>{t('vehicle.defects_empty_text')}</EmptyState>}
         columns={[
           { header: t('vehicle.problem'), cell: (defect) => <Link to={`/defects/${defect.id}`}>{defect.note}</Link> },
-          {
-            header: t('vehicle.component'),
-            cell: ({ zone_name: zone, component_name: component }) => zone && component && t('vehicle.component_in', { zone, component }),
-          },
+          { header: t('vehicle.component'), cell: componentOf },
           { header: t('vehicle.severity'), cell: (defect) => t(`severity.${defect.severity}`) },
           { header: t('vehicle.defect_status'), cell: (defect) => <StatusBadge kind="defect" value={defect.status} /> },
           { header: t('vehicle.reported'), cell: (defect) => dateTime(defect.reported_at) },
@@ -125,6 +128,63 @@ function Holds({ vehicle }: { vehicle: Vehicle }) {
               ? <>{by(hold.released_by, hold.released_at)}<p className="hint">{hold.release_reason}</p></>
               : t('holds.current'),
           },
+        ]}
+      />
+    </section>
+  )
+}
+
+/** Submitted inspections and those that never came, the latest first. */
+function Inspections({ vehicle }: { vehicle: Vehicle }) {
+  const people = usePeople()
+  const list = useList([...vehiclesKey, vehicle.id, 'inspections'], (cursor) => call(listInspectionLog({ vehicle_id: vehicle.id, cursor })))
+  return (
+    <section>
+      <h2>{t('vehicle.inspections')}</h2>
+      <p className="table-hint"><Link to={`/inspections?vehicle=${vehicle.id}`}>{t('vehicle.inspections_all')}</Link></p>
+      <Table
+        caption={t('vehicle.inspections')} list={list}
+        empty={<EmptyState title={t('vehicle.inspections_empty')}>{t('vehicle.inspections_empty_text')}</EmptyState>}
+        columns={[
+          {
+            header: t('inspections.at'),
+            cell: ({ id, at, time_zone, result }) => {
+              const time = siteTime(at, time_zone)
+              return result === InspectionResult.missed ? t('inspections.due', { time }) : <Link to={`/inspections/${id}`}>{time}</Link>
+            },
+          },
+          { header: t('inspections.type'), cell: (entry) => t(`inspection_type.${entry.inspection_type}`) },
+          { header: t('inspections.result'), cell: ({ result }) => <StatusBadge kind="result" value={result} /> },
+          { header: t('inspections.driver'), cell: ({ driver_id: driver }) => driver && nameOf(people.data, driver) },
+        ]}
+      />
+    </section>
+  )
+}
+
+/** The defects that someone certified, with who did and what they signed. */
+function Repairs({ vehicle }: { vehicle: Vehicle }) {
+  const people = usePeople()
+  const list = useList(
+    [...vehiclesKey, vehicle.id, 'repairs'],
+    (cursor) => call(listDefects({ vehicle_id: vehicle.id, status: statusesIn.fixed, order: DefectOrder.newest, cursor })),
+  )
+  return (
+    <section>
+      <h2>{t('vehicle.repairs')}</h2>
+      <p className="hint table-hint">{t('vehicle.repairs_text')}</p>
+      <Table
+        caption={t('vehicle.repairs')} list={list}
+        empty={<EmptyState title={t('vehicle.repairs_empty')}>{t('vehicle.repairs_empty_text')}</EmptyState>}
+        columns={[
+          { header: t('vehicle.problem'), cell: (defect) => <Link to={`/defects/${defect.id}`}>{defect.note}</Link> },
+          { header: t('vehicle.component'), cell: componentOf },
+          { header: t('vehicle.reported'), cell: (defect) => dateTime(defect.reported_at) },
+          {
+            header: t('vehicle.certified'),
+            cell: ({ last_certification: signed }) => signed && t('holds.by', { name: nameOf(people.data, signed.signer_id) ?? t('holds.someone'), time: dateTime(signed.signed_at) }),
+          },
+          { header: t('vehicle.statement'), cell: ({ last_certification: signed }) => signed?.statement },
         ]}
       />
     </section>

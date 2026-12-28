@@ -174,6 +174,16 @@ func (d Detail) signed(c Certification) api.CertificationRecord {
 	return r
 }
 
+// certifications returns those of each of the defects, the oldest first.
+func certifications(ctx context.Context, q *db.Queries, orgID uuid.UUID, defects ...uuid.UUID) (map[uuid.UUID][]Certification, error) {
+	rows, err := q.ListCertifications(ctx, db.ListCertificationsParams{OrgID: orgID, DefectIds: defects})
+	signed := map[uuid.UUID][]Certification{}
+	for _, row := range rows {
+		signed[row.DefectID] = append(signed[row.DefectID], certification(row))
+	}
+	return signed, err
+}
+
 func certification(row db.ListCertificationsRow) Certification {
 	return Certification{
 		ID: row.ID, Revision: row.EventNumber - 1, Kind: api.CertificationKind(row.Kind), Reason: row.Reason,

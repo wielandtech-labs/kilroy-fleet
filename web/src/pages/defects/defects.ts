@@ -9,19 +9,20 @@ import { usePeople, vehiclesKey } from '../../lists.ts'
 import { hasRole, useSession } from '../../session.ts'
 import { t } from '../../text/index.ts'
 
-const defectsKey = ['defects']
+export const defectsKey = ['defects']
 export const listKey = [...defectsKey, 'list']
 export const defectKey = (id?: string) => [...defectsKey, 'one', id]
 
-const pending: DefectStatus[] = [DefectStatus.open, DefectStatus.in_progress, DefectStatus.waiting_parts]
+export type Tab = 'pending' | 'fixed'
 
-/** The statuses to show: the chosen one, or all those of defects that still have to be dealt with. */
-export function statusesOf(chosen: string): DefectStatus[] {
-  return chosen ? [chosen as DefectStatus] : pending
+/** The statuses of the defects that still have to be dealt with, and of the others. */
+export const statusesIn: Record<Tab, DefectStatus[]> = {
+  pending: [DefectStatus.open, DefectStatus.in_progress, DefectStatus.waiting_parts],
+  fixed: [DefectStatus.resolved, DefectStatus.closed],
 }
 
 export function isPending({ status }: Defect): boolean {
-  return pending.includes(status)
+  return statusesIn.pending.includes(status)
 }
 
 /** Names a defect by its vehicle and component, which not every defect has. */

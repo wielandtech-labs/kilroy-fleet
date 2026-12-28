@@ -24,7 +24,10 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/defects"
 )
 
-const defectsPath = "/api/v1/defects"
+const (
+	defectsPath      = "/api/v1/defects"
+	defectCountsPath = "/api/v1/defect-counts"
+)
 
 var allStatuses = []api.DefectStatus{"open", "in_progress", "waiting_parts", "resolved", "closed"}
 
@@ -508,6 +511,27 @@ func TestCreateDefect(t *testing.T) {
 	}
 }
 
+// paged reads the list with one defect on each page.
+func (g garage) paged(order string) []uuid.UUID {
+	g.Helper()
+	var paged []uuid.UUID
+	query := url.Values{"limit": {"1"}, "order": {order}}
+	for len(paged) < 10 {
+		page := decode[api.DefectList](g.T, send(g.T, g.s, g.manager, http.MethodGet, defectsPath+"?"+query.Encode(), ""), http.StatusOK)
+		for _, item := range page.Items {
+			if want := g.read(item.Id).Defect; !reflect.DeepEqual(item, want) {
+				g.Errorf("listed %+v, want %+v", item, want)
+			}
+			paged = append(paged, item.Id)
+		}
+		if page.NextCursor == nil {
+			break
+		}
+		query.Set("cursor", *page.NextCursor)
+	}
+	return paged
+}
+
 func TestListDefects(t *testing.T) {
 	t.Parallel()
 	s := newUserServer(t)
@@ -531,41 +555,40 @@ func TestListDefects(t *testing.T) {
 	g.apply(g.mechanic, oldMinor, "assignee", fmt.Sprintf(`,"assignee_id":%q`, g.mechanic.UserID))
 	g.force(newMinor, "resolved")
 
+	component := g.version.Zones[0].Components[0]
 	for query, want := range map[string][]uuid.UUID{
-		"":                                  {oldSafety, newSafety, d.Id, oldMinor, newMinor},
-		"status=resolved&status=closed":     {newMinor},
-		"status=open&status=in_progress":    {oldSafety, newSafety, d.Id, oldMinor},
-		"severity=minor":                    {oldMinor, newMinor},
-		"site_id=" + south.Id.String():      {oldSafety, newMinor},
-		"vehicle_id=" + g.truck.Id.String(): {newSafety, d.Id, oldMinor},
-		"component_id=" + g.version.Zones[0].Components[0].Id.String(): {d.Id},
-		"assignee_id=" + g.mechanic.UserID.String():                    {oldMinor},
-		"from=" + start.Add(2*time.Hour).Format(time.RFC3339):          {newSafety, d.Id, newMinor},
-		"to=" + start.Add(2*time.Hour).Format(time.RFC3339):            {oldSafety, oldMinor},
-		"severity=minor&status=open":                                   {},
+		"":                                                      {oldSafety, newSafety, d.Id, oldMinor, newMinor},
+		"status=resolved&status=closed":                         {newMinor},
+		"status=open&status=in_progress":                        {oldSafety, newSafety, d.Id, oldMinor},
+		"severity=minor":                                        {oldMinor, newMinor},
+		"site_id=" + south.Id.String():                          {oldSafety, newMinor},
+		"vehicle_id=" + g.truck.Id.String():                     {newSafety, d.Id, oldMinor},
+		"component_id=" + component.Id.String():                 {d.Id},
+		"assignee_id=" + g.mechanic.UserID.String():             {oldMinor},
+		"from=" + start.Add(2*time.Hour).Format(time.RFC3339):   {newSafety, d.Id, newMinor},
+		"to=" + start.Add(2*time.Hour).Format(time.RFC3339):     {oldSafety, oldMinor},
+		"severity=minor&status=open":                            {},
+		"component_name=" + strings.ToUpper(component.Name[1:]): {d.Id},
+		"component_name=%25":                                    {},
+		"order=most_urgent":                                     {oldSafety, newSafety, d.Id, oldMinor, newMinor},
+		"order=newest":                                          {d.Id, newMinor, newSafety, oldSafety, oldMinor},
 	} {
 		if got := g.queue(query); !slices.Equal(got, want) {
 			t.Errorf("%s: %v, want %v", query, got, want)
 		}
+		if !strings.Contains(query, "status=") {
+			counts := decode[api.DefectCounts](t, send(t, s, g.mechanic, http.MethodGet, defectCountsPath+"?"+query, ""), http.StatusOK)
+			want := api.DefectCounts{Pending: len(g.queue(query + "&status=open&status=in_progress&status=waiting_parts")), Fixed: len(g.queue(query + "&status=resolved&status=closed"))}
+			if counts != want {
+				t.Errorf("%s: counted %+v, want %+v", query, counts, want)
+			}
+		}
 	}
 
-	var paged []uuid.UUID
-	query := url.Values{"limit": {"1"}}
-	for len(paged) < 10 {
-		page := decode[api.DefectList](t, send(t, s, g.manager, http.MethodGet, defectsPath+"?"+query.Encode(), ""), http.StatusOK)
-		for _, item := range page.Items {
-			if want := g.read(item.Id).Defect; !reflect.DeepEqual(item, want) {
-				t.Errorf("listed %+v, want %+v", item, want)
-			}
-			paged = append(paged, item.Id)
+	for _, order := range []string{"most_urgent", "newest"} {
+		if paged, want := g.paged(order), g.queue("order="+order); !slices.Equal(paged, want) {
+			t.Errorf("%s, page by page: %v, want %v", order, paged, want)
 		}
-		if page.NextCursor == nil {
-			break
-		}
-		query.Set("cursor", *page.NextCursor)
-	}
-	if want := g.queue(""); !slices.Equal(paged, want) {
-		t.Errorf("page by page: %v, want %v", paged, want)
 	}
 	// Lowering the last defect of a page must not hide those after it.
 	page := decode[api.DefectList](t, send(t, s, g.manager, http.MethodGet, defectsPath+"?limit=1", ""), http.StatusOK)
@@ -577,9 +600,30 @@ func TestListDefects(t *testing.T) {
 	some := newID().String()
 	for _, query := range []string{
 		"cursor=" + some, "cursor=safety_x_" + some, "cursor=tiny_1_" + some, "cursor=safety_1_x",
-		"cursor=safety_9223372036854775807_" + some, "status=lost", "severity=tiny", "limit=0",
+		"cursor=safety_9223372036854775807_" + some, "status=lost", "severity=tiny", "limit=0", "order=random",
 	} {
 		wantProblem(t, send(t, s, g.manager, http.MethodGet, defectsPath+"?"+query, ""), http.StatusBadRequest, "bad_request")
+	}
+}
+
+// The list says who certified a defect last, also after someone reopened it.
+func TestListLastCertification(t *testing.T) {
+	t.Parallel()
+	s := newUserServer(t)
+	g := newGarage(t, s, newFleet(t, s))
+	never := g.report(g.truck, "safety").Id
+	id := g.report(g.truck, "minor").Id
+	g.apply(g.certifier(), id, "certifications", repaired)
+	g.apply(g.manager, id, "status", `,"status":"open","reason":"Out again"`)
+	last := g.apply(g.certifier(), id, "certifications", unnecessary+`,"reason":"Only dirt"`).Certifications[1]
+	for range 2 {
+		items := decode[api.DefectList](t, send(t, s, g.mechanic, http.MethodGet, defectsPath, ""), http.StatusOK).Items
+		if len(items) != 2 || items[0].Id != never || items[0].LastCertification != nil || !reflect.DeepEqual(items[1].LastCertification, &last) {
+			t.Fatalf("listed %+v, want %+v on the last one", items, last)
+		}
+		if items[1].Status == api.DefectStatusResolved {
+			g.apply(g.manager, id, "status", `,"status":"open","reason":"Out again"`)
+		}
 	}
 }
 
@@ -606,6 +650,7 @@ func defectCalls(v api.Vehicle, id uuid.UUID) [][3]string {
 	return [][3]string{
 		{http.MethodPost, defectsPath, fmt.Sprintf(`{"vehicle_id":%q,"severity":"minor","note":"Leak"}`, v.Id)},
 		{http.MethodGet, defectsPath, ""},
+		{http.MethodGet, defectCountsPath, ""},
 		{http.MethodGet, defectPath(id, ""), ""},
 		{http.MethodPost, defectPath(id, "status"), `{"revision":1,"status":"in_progress"}`},
 		{http.MethodPost, defectPath(id, "severity"), `{"revision":1,"severity":"safety"}`},
@@ -647,7 +692,10 @@ func TestDefectsOfAnotherOrg(t *testing.T) {
 	if got := olga.queue(""); len(got) != 0 {
 		t.Errorf("another org sees %v", got)
 	}
-	for _, c := range calls[2:] {
+	if got := decode[api.DefectCounts](t, send(t, s, olga.admin, http.MethodGet, defectCountsPath+"?vehicle_id="+dana.truck.Id.String(), ""), http.StatusOK); got != (api.DefectCounts{}) {
+		t.Errorf("another org counts %+v", got)
+	}
+	for _, c := range calls[3:] {
 		wantProblem(t, send(t, s, olga.admin, c[0], c[1], c[2]), http.StatusNotFound, "not_found")
 	}
 	if after := dana.read(id); !reflect.DeepEqual(after, before) {

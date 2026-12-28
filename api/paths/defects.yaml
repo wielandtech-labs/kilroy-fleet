@@ -5,7 +5,7 @@ collection:
     summary: List defects
     description: >-
       Mechanics, managers, admins, and anyone with the permission `certify_repairs`. Safety
-      defects come first, and then the one reported first.
+      defects come first, and then the one reported first, unless `order` says otherwise.
     security:
       - session: []
       - bearer: []
@@ -17,43 +17,67 @@ collection:
           type: array
           items:
             $ref: ../schemas/enums.yaml#/DefectStatus
-      - name: severity
+      - &severity
+        name: severity
         in: query
         description: Leave out defects with another severity.
         schema:
           $ref: ../schemas/enums.yaml#/DefectSeverity
-      - name: site_id
+      - &site_id
+        name: site_id
         in: query
         description: Leave out defects of vehicles that are now at another site.
         schema:
           $ref: ../schemas/common.yaml#/Id
-      - name: vehicle_id
+      - &vehicle_id
+        name: vehicle_id
         in: query
         description: Leave out defects of other vehicles.
         schema:
           $ref: ../schemas/common.yaml#/Id
-      - name: component_id
+      - &component_id
+        name: component_id
         in: query
         description: Leave out defects of other components.
         schema:
           $ref: ../schemas/common.yaml#/Id
-      - name: assignee_id
+      - &component_name
+        name: component_name
+        in: query
+        description: >-
+          Leave out defects whose component's name does not contain this text, ignoring case.
+          Components with the same name have another ID on each type of vehicle.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+      - &assignee_id
+        name: assignee_id
         in: query
         description: Leave out defects that are not assigned to this user.
         schema:
           $ref: ../schemas/common.yaml#/Id
-      - name: from
+      - &from
+        name: from
         in: query
         description: Leave out defects reported before this time.
         schema:
           type: string
           format: date-time
-      - name: to
+      - &to
+        name: to
         in: query
         description: Leave out defects reported at or after this time.
         schema:
           type: string
           format: date-time
+      - name: order
+        in: query
+        description: >-
+          `most_urgent` is safety defects first, and then the one reported first. `newest` is the one
+          reported last first, whatever its severity. Use the same for every page.
+        schema:
+          $ref: ../schemas/defects.yaml#/DefectOrder
       - $ref: ../openapi.yaml#/components/parameters/Limit
       - $ref: ../openapi.yaml#/components/parameters/Cursor
     responses:
@@ -86,6 +110,35 @@ collection:
           application/json:
             schema:
               $ref: ../schemas/defects.yaml#/DefectDetail
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+counts:
+  get:
+    operationId: countDefects
+    summary: Count the pending and the fixed defects
+    description: >-
+      Mechanics, managers, admins, and anyone with the permission `certify_repairs`. Counts what
+      the list of defects holds with the same filters.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - *severity
+      - *site_id
+      - *vehicle_id
+      - *component_id
+      - *component_name
+      - *assignee_id
+      - *from
+      - *to
+    responses:
+      "200":
+        description: The counts.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/defects.yaml#/DefectCounts
       default:
         $ref: ../openapi.yaml#/components/responses/Error
 

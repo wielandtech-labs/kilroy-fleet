@@ -289,6 +289,8 @@ export interface Defect {
   component_name?: string;
   id: Id;
   inspection_id?: Id;
+  /** The latest one, if anyone ever certified the defect. It counts only while the defect is resolved or closed; otherwise the defect was reopened after it. */
+  last_certification?: Certification;
   /** What the first report said. */
   note: string;
   photo_ids: PhotoIds;
@@ -309,6 +311,13 @@ export interface DefectAssignment {
   revision: DefectRevision;
 }
 
+export interface DefectCounts {
+  /** Those that are `resolved` or `closed`. */
+  fixed: number;
+  /** Those that are `open`, `in_progress` or `waiting_parts`. */
+  pending: number;
+}
+
 export interface DefectDetail {
   /** The oldest first. If the defect was reopened, the earlier ones stay here but no longer count. */
   certifications: Certification[];
@@ -327,6 +336,14 @@ export interface DefectList {
   items: Defect[];
   next_cursor: NextCursor | null;
 }
+
+export type DefectOrder = typeof DefectOrder[keyof typeof DefectOrder];
+
+
+export const DefectOrder = {
+  most_urgent: 'most_urgent',
+  newest: 'newest',
+} as const;
 
 export interface DefectSeverityChange {
   /** @maxLength 2000 */
@@ -1573,6 +1590,29 @@ export type CursorParameter = string;
  */
 export type LimitParameter = number;
 
+export type CountDefectsParams = {
+  /** Leave out defects with another severity. */
+  severity?: DefectSeverity;
+  /** Leave out defects of vehicles that are now at another site. */
+  site_id?: Id;
+  /** Leave out defects of other vehicles. */
+  vehicle_id?: Id;
+  /** Leave out defects of other components. */
+  component_id?: Id;
+  /**
+   * Leave out defects whose component's name does not contain this text, ignoring case. Components with the same name have another ID on each type of vehicle.
+   * @minLength 1
+   * @maxLength 200
+   */
+  component_name?: string;
+  /** Leave out defects that are not assigned to this user. */
+  assignee_id?: Id;
+  /** Leave out defects reported before this time. */
+  from?: string;
+  /** Leave out defects reported at or after this time. */
+  to?: string;
+};
+
 export type ListDefectsParams = {
   /** Leave out defects with another status. Repeat it to allow several. */
   status?: DefectStatus[];
@@ -1584,12 +1624,20 @@ export type ListDefectsParams = {
   vehicle_id?: Id;
   /** Leave out defects of other components. */
   component_id?: Id;
+  /**
+   * Leave out defects whose component's name does not contain this text, ignoring case. Components with the same name have another ID on each type of vehicle.
+   * @minLength 1
+   * @maxLength 200
+   */
+  component_name?: string;
   /** Leave out defects that are not assigned to this user. */
   assignee_id?: Id;
   /** Leave out defects reported before this time. */
   from?: string;
   /** Leave out defects reported at or after this time. */
   to?: string;
+  /** `most_urgent` is safety defects first, and then the one reported first. `newest` is the one reported last first, whatever its severity. Use the same for every page. */
+  order?: DefectOrder;
   /**
    * The most items to return.
    * @minimum 1
@@ -2066,6 +2114,64 @@ export const listCertificationStatements = async ( options?: RequestInit): Promi
 
 
 
+export type countDefectsResponse200 = {
+  data: DefectCounts
+  status: 200
+}
+
+export type countDefectsResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type countDefectsResponseSuccess = (countDefectsResponse200) & {
+  headers: Headers;
+};
+export type countDefectsResponseError = (countDefectsResponseDefault) & {
+  headers: Headers;
+};
+
+export type countDefectsResponse = (countDefectsResponseSuccess | countDefectsResponseError)
+
+export const getCountDefectsUrl = (params?: CountDefectsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/defect-counts?${stringifiedParams}` : `/api/v1/defect-counts`
+}
+
+/**
+ * Mechanics, managers, admins, and anyone with the permission `certify_repairs`. Counts what the list of defects holds with the same filters.
+ * @summary Count the pending and the fixed defects
+ */
+export const countDefects = async (params?: CountDefectsParams, options?: RequestInit): Promise<countDefectsResponse> => {
+
+  const res = await fetch(getCountDefectsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: countDefectsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as countDefectsResponse
+}
+
+
+
 export type listDefectsResponse200 = {
   data: DefectList
   status: 200
@@ -2109,7 +2215,7 @@ export const getListDefectsUrl = (params?: ListDefectsParams,) => {
 }
 
 /**
- * Mechanics, managers, admins, and anyone with the permission `certify_repairs`. Safety defects come first, and then the one reported first.
+ * Mechanics, managers, admins, and anyone with the permission `certify_repairs`. Safety defects come first, and then the one reported first, unless `order` says otherwise.
  * @summary List defects
  */
 export const listDefects = async (params?: ListDefectsParams, options?: RequestInit): Promise<listDefectsResponse> => {
