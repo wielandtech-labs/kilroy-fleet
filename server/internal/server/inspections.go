@@ -67,6 +67,7 @@ func (s *Server) ListInspectionLog(ctx context.Context, req api.ListInspectionLo
 	filter := inspections.LogFilter{
 		SiteID: p.SiteId, VehicleID: p.VehicleId, DriverID: p.DriverId,
 		InspectionType: p.InspectionType, Result: p.Result, Level: p.VerificationLevel,
+		OnlyLate: p.Late != nil && *p.Late,
 	}
 	if p.FromDay != nil {
 		filter.FromDay = &p.FromDay.Time
@@ -82,7 +83,7 @@ func (s *Server) ListInspectionLog(ctx context.Context, req api.ListInspectionLo
 	return api.ListInspectionLog200JSONResponse{NextCursor: next, Items: each(found, func(e inspections.LogEntry) api.InspectionLogEntry {
 		return api.InspectionLogEntry{
 			Id: e.ID, VehicleId: e.VehicleID, SiteId: e.SiteID, InspectionType: api.InspectionType(e.Type), At: e.At.UTC(),
-			TimeZone: e.TimeZone, Result: e.Result, DriverId: e.DriverID, VerificationLevel: e.Level,
+			TimeZone: e.TimeZone, Result: e.Result, Late: e.Late, DriverId: e.DriverID, VerificationLevel: e.Level,
 		}
 	})}, nil
 }

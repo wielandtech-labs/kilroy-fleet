@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+Today:
+  type: object
+  required:
+    - as_of
+    - from_day
+    - to_day
+    - missed_inspections
+    - late_inspections
+    - do_not_operate_vehicles
+    - safety_defects
+    - unverified_inspections
+    - rejected_inspections
+  properties:
+    as_of:
+      type: string
+      format: date-time
+      description: The server's time when it counted.
+    from_day:
+      allOf:
+        - $ref: schedules.yaml#/Day
+      description: >-
+        Today at the site. Without a site, today at the site with vehicles where it is still the
+        earliest day.
+    to_day:
+      allOf:
+        - $ref: schedules.yaml#/Day
+      description: The same as `from_day`, unless it is already the next day at another site.
+    missed_inspections:
+      type: integer
+      description: In the inspection log, with the result `missed`.
+    late_inspections:
+      type: integer
+      description: In the inspection log, with `late`.
+    do_not_operate_vehicles:
+      type: integer
+      description: Active vehicles with the status `do_not_operate`, whatever the day.
+    safety_defects:
+      type: integer
+      description: >-
+        In the list of defects, with the severity `safety` and the status `open`, `in_progress` or
+        `waiting_parts`, whatever the day.
+    unverified_inspections:
+      type: integer
+      description: In the inspection log, with the verification level `unverified`.
+    rejected_inspections:
+      type: integer
+      description: In the inspection log, with the verification level `rejected`.
