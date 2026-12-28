@@ -149,6 +149,9 @@ func normalizeAnswer(a *api.InspectionAnswer) error {
 	if !isPhoneID(d.Id) {
 		return users.InvalidError("the ID of the defect must be a UUIDv7")
 	}
+	if d.ExistingDefectId != nil && !isPhoneID(*d.ExistingDefectId) {
+		return users.InvalidError("existing_defect_id must be a UUIDv7")
+	}
 	if err := checkText("note", d.Note); err != nil {
 		return err
 	}

@@ -41,6 +41,7 @@ func (e InvalidError) Error() string { return string(e) }
 
 const (
 	maxName  = 200
+	maxText  = 2000
 	maxEmail = 254 // the longest address that mail servers accept
 )
 
@@ -316,6 +317,16 @@ func CleanName(field, name string) (string, error) {
 		return "", InvalidError(fmt.Sprintf("the %s must have 1 to %d characters on one line", field, maxName))
 	}
 	return name, nil
+}
+
+// CleanText returns a trimmed text that can have several lines. The field is for the error.
+func CleanText(field, text string) (string, error) {
+	text = strings.TrimSpace(text)
+	unprintable := func(r rune) bool { return unicode.IsControl(r) && !strings.ContainsRune("\r\n\t", r) }
+	if text == "" || utf8.RuneCountInString(text) > maxText || strings.ContainsFunc(text, unprintable) {
+		return "", InvalidError(fmt.Sprintf("the %s must have 1 to %d printable characters", field, maxText))
+	}
+	return text, nil
 }
 
 func cleanEmail(email string) (string, error) {

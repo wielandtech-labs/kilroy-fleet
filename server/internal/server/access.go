@@ -24,6 +24,7 @@ const maxBody = 1 << 20 // bytes
 var (
 	adminOnly = access.Role(api.RoleAdmin)
 	managers  = access.Role(api.RoleManager)
+	shop      = access.Role(api.RoleMechanic, api.RoleManager)
 )
 
 // rules says who may use each operation. One without a rule is closed to everyone, and a
@@ -81,6 +82,16 @@ var rules = map[string]access.Rule{
 	"GET /api/v1/inspections/{inspection_id}":             access.Role(api.RoleManager, api.RoleDriver),
 	"PUT /api/v1/inspections/{inspection_id}":             access.Role(api.RoleDriver),
 	"POST /api/v1/inspections/{inspection_id}/amendments": access.Role(api.RoleManager, api.RoleDriver),
+
+	// Lowering the severity of a safety defect needs a manager, which the operation checks.
+	"GET /api/v1/defects":                       shop,
+	"POST /api/v1/defects":                      managers,
+	"GET /api/v1/defects/{defect_id}":           shop,
+	"POST /api/v1/defects/{defect_id}/status":   shop,
+	"POST /api/v1/defects/{defect_id}/severity": shop,
+	"POST /api/v1/defects/{defect_id}/assignee": shop,
+	"POST /api/v1/defects/{defect_id}/comments": shop,
+	"POST /api/v1/defects/{defect_id}/work":     shop,
 
 	"GET /api/v1/template-drafts":                              adminOnly,
 	"POST /api/v1/template-drafts":                             adminOnly,

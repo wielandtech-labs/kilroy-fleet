@@ -126,6 +126,16 @@ export interface Credentials {
   password: string;
 }
 
+/**
+ * The photos do not have to be uploaded yet.
+ */
+export type PhotoIds = Id[];
+
+/**
+ * The number of the defect's latest event. Send the one that you last read with every change. The change is refused if someone else changed the defect since.
+ */
+export type DefectRevision = number;
+
 export type DefectSeverity = typeof DefectSeverity[keyof typeof DefectSeverity];
 
 
@@ -144,6 +154,129 @@ export const DefectStatus = {
   resolved: 'resolved',
   closed: 'closed',
 } as const;
+
+export interface Defect {
+  assignee_id?: Id;
+  component_id?: Id;
+  /** The component's name when the defect was reported. Set if `component_id` is. */
+  component_name?: string;
+  id: Id;
+  inspection_id?: Id;
+  /** What the first report said. */
+  note: string;
+  photo_ids: PhotoIds;
+  /** When the driver signed the inspection, corrected as `completed_at` is there, or when the manager created the defect. */
+  reported_at: string;
+  reported_by: Id;
+  revision: DefectRevision;
+  severity: DefectSeverity;
+  status: DefectStatus;
+  vehicle_id: Id;
+  /** The name of the component's zone when the defect was reported. Set if `component_id` is. */
+  zone_name?: string;
+}
+
+export interface DefectAssignment {
+  /** Leave it out to assign the defect to nobody. */
+  assignee_id?: Id;
+  revision: DefectRevision;
+}
+
+export type DefectEventKind = typeof DefectEventKind[keyof typeof DefectEventKind];
+
+
+export const DefectEventKind = {
+  reported: 'reported',
+  still_present: 'still_present',
+  status_changed: 'status_changed',
+  severity_changed: 'severity_changed',
+  assigned: 'assigned',
+  commented: 'commented',
+  work_recorded: 'work_recorded',
+} as const;
+
+export type MeterUnit = typeof MeterUnit[keyof typeof MeterUnit];
+
+
+export const MeterUnit = {
+  mi: 'mi',
+  km: 'km',
+  h: 'h',
+} as const;
+
+export interface DefectPart {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  name: string;
+  /** More than 0. It can be a fraction, such as 1.5 liters. */
+  quantity: number;
+}
+
+/**
+ * For `work_recorded`.
+ */
+export interface DefectWork {
+  labor_hours?: number;
+  meter_reading?: number;
+  /** The vehicle's unit at that time. Set if `meter_reading` is. */
+  meter_unit?: MeterUnit;
+  parts: DefectPart[];
+}
+
+export interface DefectEvent {
+  /** Who did it. Not set if the server did. */
+  actor_id?: Id;
+  /** The new assignee, for `assigned`. Not set if it is nobody. */
+  assignee_id?: Id;
+  /** When the server saved it. */
+  at: string;
+  /** The inspection that reported it, for `reported` and `still_present`. */
+  inspection_id?: Id;
+  kind: DefectEventKind;
+  /** Counts from 1 for each defect. It gives the order, even if the server's clock was set back. */
+  number: number;
+  photo_ids: PhotoIds;
+  /** The new severity, for `reported` and `severity_changed`. */
+  severity?: DefectSeverity;
+  /** The new status, for `reported` and `status_changed`. */
+  status?: DefectStatus;
+  /** The driver's note, the reason for a change, the comment, or what work was done. */
+  text?: string;
+  work?: DefectWork;
+}
+
+export interface DefectDetail {
+  defect: Defect;
+  /** The whole history, the oldest event first. Replaying it gives the defect's status, severity and assignee. */
+  events: DefectEvent[];
+}
+
+/**
+ * Send this as `cursor` to get the next page. Null on the last page.
+ * @nullable
+ */
+export type NextCursor = string | null;
+
+export interface DefectList {
+  items: Defect[];
+  next_cursor: NextCursor | null;
+}
+
+export interface DefectSeverityChange {
+  /** @maxLength 2000 */
+  reason?: string;
+  revision: DefectRevision;
+  severity: DefectSeverity;
+}
+
+export interface DefectStatusChange {
+  /** @maxLength 2000 */
+  reason?: string;
+  revision: DefectRevision;
+  status: DefectStatus;
+}
 
 export type DeviceKind = typeof DeviceKind[keyof typeof DeviceKind];
 
@@ -167,12 +300,6 @@ export interface Device {
   name: string;
   signed_in_at: string;
 }
-
-/**
- * Send this as `cursor` to get the next page. Null on the last page.
- * @nullable
- */
-export type NextCursor = string | null;
 
 export interface DeviceList {
   items: Device[];
@@ -213,14 +340,11 @@ export const FmcsaItem = {
 export type FmcsaItems = FmcsaItem[];
 
 /**
- * The photos do not have to be uploaded yet.
- */
-export type PhotoIds = Id[];
-
-/**
  * Needed for the result `defect`, and only allowed there.
  */
 export interface ReportedDefect {
+  /** Set this if the driver says that the problem was already reported as this defect. The report is then added to it. If it does not fit, for example because the defect was resolved before the inspection arrived, the report becomes a new defect with the ID in `id`, and causes no error. docs/CONTRACTS.md has the rules. */
+  existing_defect_id?: Id;
   id: Id;
   /**
      * @minLength 1
@@ -417,21 +541,50 @@ export interface Meta {
   server_version: string;
 }
 
-export type MeterUnit = typeof MeterUnit[keyof typeof MeterUnit];
-
-
-export const MeterUnit = {
-  mi: 'mi',
-  km: 'km',
-  h: 'h',
-} as const;
-
 export interface NewAmendment {
   /**
      * @minLength 1
      * @maxLength 2000
      */
   text: string;
+}
+
+export interface NewDefect {
+  /** A component from any published template of the vehicle's type. */
+  component_id?: Id;
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  note: string;
+  photo_ids?: PhotoIds;
+  severity: DefectSeverity;
+  vehicle_id: Id;
+}
+
+export interface NewDefectComment {
+  revision: DefectRevision;
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  text: string;
+}
+
+export interface NewDefectWork {
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  description: string;
+  /** From 0 to 1000. */
+  labor_hours?: number;
+  /** In the vehicle's meter unit. */
+  meter_reading?: number;
+  /** @maxItems 100 */
+  parts?: DefectPart[];
+  photo_ids?: PhotoIds;
+  revision: DefectRevision;
 }
 
 /**
@@ -1001,6 +1154,33 @@ export type CursorParameter = string;
  */
 export type LimitParameter = number;
 
+export type ListDefectsParams = {
+  /** Leave out defects with another status. Repeat it to allow several. */
+  status?: DefectStatus[];
+  /** Leave out defects with another severity. */
+  severity?: DefectSeverity;
+  /** Leave out defects of vehicles that are now at another site. */
+  site_id?: Id;
+  /** Leave out defects of other vehicles. */
+  vehicle_id?: Id;
+  /** Leave out defects of other components. */
+  component_id?: Id;
+  /** Leave out defects that are not assigned to this user. */
+  assignee_id?: Id;
+  /** Leave out defects reported before this time. */
+  from?: string;
+  /** Leave out defects reported at or after this time. */
+  to?: string;
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
 export type ListDevicesParams = {
   /** Whose devices to list. Leave it out for your own. */
   user_id?: Id;
@@ -1288,6 +1468,422 @@ export const refreshAppSession = async (refreshRequest: RefreshRequest, options?
 
   const data: refreshAppSessionResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as refreshAppSessionResponse
+}
+
+
+
+export type listDefectsResponse200 = {
+  data: DefectList
+  status: 200
+}
+
+export type listDefectsResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listDefectsResponseSuccess = (listDefectsResponse200) & {
+  headers: Headers;
+};
+export type listDefectsResponseError = (listDefectsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listDefectsResponse = (listDefectsResponseSuccess | listDefectsResponseError)
+
+export const getListDefectsUrl = (params?: ListDefectsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["status"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/defects?${stringifiedParams}` : `/api/v1/defects`
+}
+
+/**
+ * Mechanics, managers and admins. Safety defects come first, and then the one reported first.
+ * @summary List defects
+ */
+export const listDefects = async (params?: ListDefectsParams, options?: RequestInit): Promise<listDefectsResponse> => {
+
+  const res = await fetch(getListDefectsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listDefectsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listDefectsResponse
+}
+
+
+
+export type createDefectResponse201 = {
+  data: DefectDetail
+  status: 201
+}
+
+export type createDefectResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 201>
+}
+
+export type createDefectResponseSuccess = (createDefectResponse201) & {
+  headers: Headers;
+};
+export type createDefectResponseError = (createDefectResponseDefault) & {
+  headers: Headers;
+};
+
+export type createDefectResponse = (createDefectResponseSuccess | createDefectResponseError)
+
+export const getCreateDefectUrl = () => {
+
+
+
+
+  return `/api/v1/defects`
+}
+
+/**
+ * Managers and admins. Fails with `vehicle_retired` if the vehicle is retired.
+ * @summary Report a defect without an inspection
+ */
+export const createDefect = async (newDefect: NewDefect, options?: RequestInit): Promise<createDefectResponse> => {
+
+  const res = await fetch(getCreateDefectUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newDefect, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createDefectResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createDefectResponse
+}
+
+
+
+export type getDefectResponse200 = {
+  data: DefectDetail
+  status: 200
+}
+
+export type getDefectResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getDefectResponseSuccess = (getDefectResponse200) & {
+  headers: Headers;
+};
+export type getDefectResponseError = (getDefectResponseDefault) & {
+  headers: Headers;
+};
+
+export type getDefectResponse = (getDefectResponseSuccess | getDefectResponseError)
+
+export const getGetDefectUrl = (defectId: Id,) => {
+
+
+
+
+  return `/api/v1/defects/${defectId}`
+}
+
+/**
+ * Mechanics, managers and admins.
+ * @summary Get a defect with its history
+ */
+export const getDefect = async (defectId: Id, options?: RequestInit): Promise<getDefectResponse> => {
+
+  const res = await fetch(getGetDefectUrl(defectId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getDefectResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getDefectResponse
+}
+
+
+
+export type assignDefectResponse200 = {
+  data: DefectDetail
+  status: 200
+}
+
+export type assignDefectResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type assignDefectResponseSuccess = (assignDefectResponse200) & {
+  headers: Headers;
+};
+export type assignDefectResponseError = (assignDefectResponseDefault) & {
+  headers: Headers;
+};
+
+export type assignDefectResponse = (assignDefectResponseSuccess | assignDefectResponseError)
+
+export const getAssignDefectUrl = (defectId: Id,) => {
+
+
+
+
+  return `/api/v1/defects/${defectId}/assignee`
+}
+
+/**
+ * Mechanics, managers and admins. The user must be active, and a mechanic, manager or admin. Nothing changes if the defect is already theirs. Fails with `defect_not_pending` if the defect is resolved or closed. Fails with `defect_changed` if `revision` is not the latest.
+ * @summary Assign a defect to someone, or to nobody
+ */
+export const assignDefect = async (defectId: Id,
+    defectAssignment: DefectAssignment, options?: RequestInit): Promise<assignDefectResponse> => {
+
+  const res = await fetch(getAssignDefectUrl(defectId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', defectAssignment, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: assignDefectResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as assignDefectResponse
+}
+
+
+
+export type commentOnDefectResponse200 = {
+  data: DefectDetail
+  status: 200
+}
+
+export type commentOnDefectResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type commentOnDefectResponseSuccess = (commentOnDefectResponse200) & {
+  headers: Headers;
+};
+export type commentOnDefectResponseError = (commentOnDefectResponseDefault) & {
+  headers: Headers;
+};
+
+export type commentOnDefectResponse = (commentOnDefectResponseSuccess | commentOnDefectResponseError)
+
+export const getCommentOnDefectUrl = (defectId: Id,) => {
+
+
+
+
+  return `/api/v1/defects/${defectId}/comments`
+}
+
+/**
+ * Mechanics, managers and admins. Works for every status. A comment cannot be changed or removed. Fails with `defect_changed` if `revision` is not the latest.
+ * @summary Comment on a defect
+ */
+export const commentOnDefect = async (defectId: Id,
+    newDefectComment: NewDefectComment, options?: RequestInit): Promise<commentOnDefectResponse> => {
+
+  const res = await fetch(getCommentOnDefectUrl(defectId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newDefectComment, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: commentOnDefectResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as commentOnDefectResponse
+}
+
+
+
+export type changeDefectSeverityResponse200 = {
+  data: DefectDetail
+  status: 200
+}
+
+export type changeDefectSeverityResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type changeDefectSeverityResponseSuccess = (changeDefectSeverityResponse200) & {
+  headers: Headers;
+};
+export type changeDefectSeverityResponseError = (changeDefectSeverityResponseDefault) & {
+  headers: Headers;
+};
+
+export type changeDefectSeverityResponse = (changeDefectSeverityResponseSuccess | changeDefectSeverityResponseError)
+
+export const getChangeDefectSeverityUrl = (defectId: Id,) => {
+
+
+
+
+  return `/api/v1/defects/${defectId}/severity`
+}
+
+/**
+ * Mechanics, managers and admins. Lowering it from `safety` needs a manager or admin, and a reason. Nothing changes if the defect already has this severity. Fails with `defect_not_pending` if the defect is resolved or closed. Fails with `defect_changed` if `revision` is not the latest.
+ * @summary Change the severity of a defect
+ */
+export const changeDefectSeverity = async (defectId: Id,
+    defectSeverityChange: DefectSeverityChange, options?: RequestInit): Promise<changeDefectSeverityResponse> => {
+
+  const res = await fetch(getChangeDefectSeverityUrl(defectId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', defectSeverityChange, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: changeDefectSeverityResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as changeDefectSeverityResponse
+}
+
+
+
+export type changeDefectStatusResponse200 = {
+  data: DefectDetail
+  status: 200
+}
+
+export type changeDefectStatusResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type changeDefectStatusResponseSuccess = (changeDefectStatusResponse200) & {
+  headers: Headers;
+};
+export type changeDefectStatusResponseError = (changeDefectStatusResponseDefault) & {
+  headers: Headers;
+};
+
+export type changeDefectStatusResponse = (changeDefectStatusResponseSuccess | changeDefectStatusResponseError)
+
+export const getChangeDefectStatusUrl = (defectId: Id,) => {
+
+
+
+
+  return `/api/v1/defects/${defectId}/status`
+}
+
+/**
+ * Mechanics, managers and admins. Follows the table "Defect status changes" in docs/CONTRACTS.md. Fails with `status_change_not_allowed` if the table has no such change, or if the change needs a certification or a driver's review. Reopening a resolved or closed defect needs a reason. Fails with `defect_changed` if `revision` is not the latest.
+ * @summary Start, pause, stop or reopen work on a defect
+ */
+export const changeDefectStatus = async (defectId: Id,
+    defectStatusChange: DefectStatusChange, options?: RequestInit): Promise<changeDefectStatusResponse> => {
+
+  const res = await fetch(getChangeDefectStatusUrl(defectId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', defectStatusChange, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: changeDefectStatusResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as changeDefectStatusResponse
+}
+
+
+
+export type recordDefectWorkResponse200 = {
+  data: DefectDetail
+  status: 200
+}
+
+export type recordDefectWorkResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type recordDefectWorkResponseSuccess = (recordDefectWorkResponse200) & {
+  headers: Headers;
+};
+export type recordDefectWorkResponseError = (recordDefectWorkResponseDefault) & {
+  headers: Headers;
+};
+
+export type recordDefectWorkResponse = (recordDefectWorkResponseSuccess | recordDefectWorkResponseError)
+
+export const getRecordDefectWorkUrl = (defectId: Id,) => {
+
+
+
+
+  return `/api/v1/defects/${defectId}/work`
+}
+
+/**
+ * Mechanics, managers and admins. This does not change the status, and cannot be changed or removed. Fails with `defect_not_pending` if the defect is resolved or closed. Fails with `defect_changed` if `revision` is not the latest.
+ * @summary Record work on a defect
+ */
+export const recordDefectWork = async (defectId: Id,
+    newDefectWork: NewDefectWork, options?: RequestInit): Promise<recordDefectWorkResponse> => {
+
+  const res = await fetch(getRecordDefectWorkUrl(defectId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newDefectWork, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: recordDefectWorkResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as recordDefectWorkResponse
 }
 
 
