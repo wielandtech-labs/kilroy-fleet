@@ -22,12 +22,14 @@ jobs:
           cd android && JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --no-daemon -q :app:assembleRelease -PreactNativeArchitectures=x86_64
       - run: |
           sudo chmod 666 /dev/kvm
+          export ANDROID_USER_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"; pip install -q --break-system-packages pillow
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           image='system-images;android-35;google_apis;x86_64'
           yes | sdkmanager "$image" emulator platform-tools > /dev/null
           echo no | avdmanager create avd -n smoke -k "$image" -d pixel_4
           (emulator -avd smoke -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &)
-          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 /tmp/emulator.log; exit 1; }
           adb install mobile/android/app/build/outputs/apk/release/app-release.apk
           timeout 900 python3 tmp-smoke/android.py
   ios:
@@ -49,4 +51,6 @@ jobs:
           xcrun simctl launch "$device" com.wielandtech.kilroy
           sleep 30
           xcrun simctl io "$device" screenshot /tmp/shot.png
+          sips -s format jpeg -s formatOptions 60 -Z 1200 /tmp/shot.png --out /tmp/shot.jpg > /dev/null
+          echo "IMAGE ios $(base64 -i /tmp/shot.jpg | tr -d '\n')"
           swift tmp-smoke/ocr.swift /tmp/shot.png

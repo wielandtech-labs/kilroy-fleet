@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import base64
+import io
 import re
 import subprocess
 import time
@@ -17,6 +19,16 @@ def nodes():
         except ET.ParseError:
             time.sleep(1)
     return []
+
+
+def picture(name):
+    from PIL import Image
+
+    raw = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout
+    out = io.BytesIO()
+    image = Image.open(io.BytesIO(raw)).convert("RGB")
+    image.resize((image.width // 2, image.height // 2)).save(out, "JPEG", quality=60)
+    print("IMAGE", name, base64.b64encode(out.getvalue()).decode(), flush=True)
 
 
 def label(node):
@@ -51,6 +63,8 @@ for host in ["expired.badssl.com", "self-signed.badssl.com", "wrong.host.badssl.
     time.sleep(1)
     print("KEYBOARD", re.findall(r"mInputShown=\w+", adb("dumpsys", "input_method"))[:1], adb("wm", "size").strip())
     print("LAYOUT", [(label(n), n.get("bounds")) for n in nodes() if label(n)])
+    picture(host + "-keyboard")
     adb("input", "keyevent", "66")
     time.sleep(15)
+    picture(host)
     print("RESULT", host, [label(n) for n in nodes() if len(label(n)) > 60])

@@ -40,7 +40,15 @@ function Screens() {
   }
   const allowed = screensFor(state)
   return (
-    <Stack screenOptions={{ headerTintColor: colors.action, headerTitleStyle: { color: colors.text } }}>
+    <Stack
+      screenOptions={{
+        // Newer iPhones would otherwise draw the header over the top of the page.
+        headerTransparent: false,
+        headerStyle: { backgroundColor: colors.background },
+        headerTintColor: colors.action,
+        headerTitleStyle: { color: colors.text },
+      }}
+    >
       {Object.entries(titles).map(([name, title]) => (
         <Stack.Protected key={name} guard={allowed.includes(name)} redirectTo={allowed[0]}>
           <Stack.Screen name={name} options={{ title }} />
