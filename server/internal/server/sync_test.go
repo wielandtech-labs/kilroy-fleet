@@ -25,7 +25,7 @@ func TestSyncReferenceHoldsNoSecrets(t *testing.T) {
 	const component = version + "zones.components."
 	want := []string{
 		"reset", "cursor", "more", "removed_ids",
-		"sites", "sites.id", "sites.name", "sites.time_zone",
+		"sites", "sites.id", "sites.name", "sites.time_zone", "sites.status",
 		"vehicle_types", "vehicle_types.id", "vehicle_types.name", "vehicle_types.inspection_types", "vehicle_types.rule_set",
 		"vehicles", "vehicles.id", "vehicles.unit_number", "vehicles.type_id", "vehicles.site_id", "vehicles.vin",
 		"vehicles.serial_number", "vehicles.plate", "vehicles.meter_unit", "vehicles.status", "vehicles.warnings",
