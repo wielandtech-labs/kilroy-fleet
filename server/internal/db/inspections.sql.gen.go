@@ -428,6 +428,27 @@ func (q *Queries) TagAt(ctx context.Context, arg TagAtParams) (TagAtRow, error) 
 	return i, err
 }
 
+const vehicleHadType = `-- name: VehicleHadType :one
+SELECT EXISTS (
+  SELECT FROM audit_entries
+  WHERE org_id = $1 AND target_kind = 'vehicle' AND target_id = $2 AND before->>'type_id' = ($3::uuid)::text
+)
+`
+
+type VehicleHadTypeParams struct {
+	OrgID     uuid.UUID
+	VehicleID uuid.UUID
+	TypeID    uuid.UUID
+}
+
+// The audit log has every type that a vehicle was changed from.
+func (q *Queries) VehicleHadType(ctx context.Context, arg VehicleHadTypeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, vehicleHadType, arg.OrgID, arg.VehicleID, arg.TypeID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const walkaroundDriver = `-- name: WalkaroundDriver :one
 
 SELECT driver_id FROM walkarounds WHERE org_id = $1 AND id = $2

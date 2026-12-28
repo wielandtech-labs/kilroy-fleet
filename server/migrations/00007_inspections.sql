@@ -116,6 +116,8 @@ CREATE TABLE amendments (
 
 CREATE INDEX amendments_by_inspection ON amendments (org_id, inspection_id);
 
+CREATE INDEX audit_entries_by_target ON audit_entries (org_id, target_id);
+
 GRANT SELECT, INSERT ON walkarounds, inspections, zone_scans, scan_verdicts, answers, signatures, amendments TO kilroy_app;
 
 -- Submitted records are locked. The role was never granted these; revoking them also undoes

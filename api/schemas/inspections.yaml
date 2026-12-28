@@ -48,7 +48,7 @@ ZoneScan:
       $ref: enums.yaml#/ScanMethod
     raw:
       type: string
-      maxLength: 8000
+      maxLength: 65536
       description: >-
         The whole text that the phone read, whatever it is. Needed for every method except
         `none`, which cannot have it.
@@ -156,7 +156,9 @@ Inspection:
     completed_at:
       type: string
       format: date-time
-      description: When the driver signed, corrected by how far the phone's clock was off at sync.
+      description: >-
+        When the driver signed, corrected by how far the phone's clock was off at sync. Never
+        later than `received_at`.
     verdicts:
       type: array
       description: The latest verdict of each scan, in the order of `scans`.

@@ -92,7 +92,8 @@ item:
       walkaround belongs to another driver, with `id_in_use` if another record has one of the
       other IDs, with `not_signer` if the signer is not the user who sends it, and with
       `not_found` if the organization has no such vehicle or template version. A retired
-      vehicle and an older template version are accepted.
+      vehicle and an older template version are accepted, and so is a template of a type that the
+      vehicle had earlier.
     security:
       - session: []
       - bearer: []

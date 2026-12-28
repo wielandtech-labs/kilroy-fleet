@@ -104,7 +104,8 @@ Reference: NXP application note AN12196.
 - Two requests with one inspection ID are the same if their records have the same hash. The phone's time at sync differs between retries, so it does not count, and the server keeps the first one.
 - The signer is the signed-in user who sends the record.
 - A record is finished when every component of its template version has an answer, and every defect has a note, and a photo ID if the template asks for a photo. Missing scans and photos that have not arrived yet do not matter.
-- The time an inspection was completed is the time of its signature, corrected as scan times are.
+- The time an inspection was completed is the time of its signature, corrected as scan times are, but never later than when the server received it.
+- The template version must be for a vehicle type that the vehicle has or once had, because the type can change while a phone is offline. A retired vehicle and an older version are fine.
 - A walkaround has one driver, and one inspection for each vehicle.
 
 ## Verdict rules

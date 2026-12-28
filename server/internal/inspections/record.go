@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	maxRaw  = 8000 // more than any QR code can hold
+	maxRaw  = 65536 // more than any QR code or NFC text can hold
 	maxText = 2000
 )
 

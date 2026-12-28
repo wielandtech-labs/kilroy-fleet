@@ -5,6 +5,7 @@
 package server
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json/jsontext"
@@ -234,7 +235,7 @@ func TestScansNeverStopAnInspection(t *testing.T) {
 		"not an address":        {text("WIFI:S:Yard;;"), "rejected", "unknown_tag"},
 		"nothing":               {text(""), "rejected", "unknown_tag"},
 		"what text cannot hold": {text("a\x00b\u2028\U0001F69A"), "rejected", "unknown_tag"},
-		"as long as it gets":    {text(strings.Repeat("7", 7089)), "rejected", "unknown_tag"},
+		"as long as it gets":    {text(strings.Repeat("7", 65000)), "rejected", "unknown_tag"},
 	} {
 		sub := l.finished()
 		sub.Record.Scans[0].Raw = tt.raw
@@ -431,6 +432,73 @@ func TestInspectionWithOlderData(t *testing.T) {
 	}
 }
 
+// Nobody can sign off a vehicle with the checklist of another kind.
+func TestTemplateMustFitTheVehicle(t *testing.T) {
+	t.Parallel()
+	s := newUserServer(t)
+	l := newLane(t, s, newFleet(t, s))
+	trailer := addType(t, s, l.admin, "Trailer")
+	towed := l.add("T-2", "")
+	l.change(towed, fmt.Sprintf(`{"type_id":%q}`, trailer.Id))
+	never := decode[api.Vehicle](t, send(t, s, l.admin, http.MethodPost, vehiclesPath,
+		strings.Replace(l.body("T-3", ""), l.kind.Id.String(), trailer.Id.String(), 1)), http.StatusCreated)
+
+	sub := l.finished()
+	sub.Record.VehicleId = never.Id
+	wantProblem(t, l.put(l.driver, sub), http.StatusBadRequest, "bad_request")
+	sub = l.finished()
+	sub.Record.VehicleId = towed.Id // which was a tractor when the phone was last online
+	l.submit(sub)
+}
+
+func TestCompletedAtIsNeverInTheFuture(t *testing.T) {
+	t.Parallel()
+	s := newUserServer(t)
+	l := newLane(t, s, newFleet(t, s))
+	sub := l.finished()
+	signed := l.clock.Now().Add(24 * time.Hour) // before the phone's clock was set right
+	sub.Record.Signature.SignedAt = signed
+	got := l.submit(sub)
+	if !got.CompletedAt.Equal(got.ReceivedAt) || !got.Record.Signature.SignedAt.Equal(signed) {
+		t.Errorf("completed at %s, received at %s, signed at %s", got.CompletedAt, got.ReceivedAt, got.Record.Signature.SignedAt)
+	}
+}
+
+// Waiting for another change to the org must not count as an error of the phone's clock.
+func TestWaitingDoesNotShiftTimes(t *testing.T) {
+	t.Parallel()
+	s := newUserServer(t)
+	l := newLane(t, s, newFleet(t, s))
+	arrived := l.clock.Now()
+	sub := l.finished()
+	tx, err := s.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(t.Context()) //nolint:errcheck // it is over by then
+	if _, err := tx.Exec(t.Context(), "SELECT id FROM orgs WHERE id = $1 FOR UPDATE", l.admin.OrgID); err != nil {
+		t.Fatal(err)
+	}
+	reply := make(chan *httptest.ResponseRecorder, 1)
+	go func() { reply <- l.put(l.driver, sub) }()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	for waiting := false; !waiting; {
+		err := s.Pool.QueryRow(ctx, `SELECT EXISTS (
+			SELECT FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE NOT l.granted AND a.datname = current_database())`).Scan(&waiting)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	l.setClock(arrived.Add(time.Minute))
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := decode[api.Inspection](t, <-reply, http.StatusOK); !got.ReceivedAt.Equal(arrived) || !got.CompletedAt.Equal(sub.Record.Signature.SignedAt) {
+		t.Errorf("received at %s and completed at %s, want no shift from %s", got.ReceivedAt, got.CompletedAt, arrived)
+	}
+}
+
 func TestListInspections(t *testing.T) {
 	t.Parallel()
 	s := newUserServer(t)
@@ -565,6 +633,8 @@ func TestInspectionAccess(t *testing.T) {
 	for _, c := range []call{read, amend} {
 		wantProblem(t, send(t, s, jo, c.method, c.path, c.body), http.StatusNotFound, "not_found")
 	}
+	// Nor can they find out that another one exists.
+	wantProblem(t, send(t, s, jo, http.MethodGet, inspectionsPath+"?cursor="+sub.Record.Id.String(), ""), http.StatusBadRequest, "bad_request")
 	if got := l.list(l.driver, nil); len(got.Items) != 1 {
 		t.Errorf("the driver sees %+v", got)
 	}

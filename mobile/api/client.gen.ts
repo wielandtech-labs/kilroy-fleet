@@ -275,7 +275,7 @@ export interface ZoneScan {
   photo_ids: PhotoIds;
   /**
      * The whole text that the phone read, whatever it is. Needed for every method except `none`, which cannot have it.
-     * @maxLength 8000
+     * @maxLength 65536
      */
   raw?: string;
   reason?: NoScanReason;
@@ -331,7 +331,7 @@ export interface ScanVerdictDetail {
 export interface Inspection {
   /** The oldest comes first. */
   amendments: Amendment[];
-  /** When the driver signed, corrected by how far the phone's clock was off at sync. */
+  /** When the driver signed, corrected by how far the phone's clock was off at sync. Never later than `received_at`. */
   completed_at: string;
   inspection_type: InspectionType;
   phone_time_at_sync: string;
@@ -1549,7 +1549,7 @@ export const getSubmitInspectionUrl = (inspectionId: Id,) => {
 /**
  * Drivers and admins. The phone creates every ID in the record. It is safe to send the same record again: each time returns the same inspection. A submitted inspection never changes. Problems with scans never cause an error; they only affect the verdicts.
  *
- * Fails with `inspection_unfinished` if answers are missing, with `inspection_differs` if this ID was submitted with another record, with `vehicle_already_inspected` if another inspection in the same walkaround has the vehicle, with `walkaround_taken` if the walkaround belongs to another driver, with `id_in_use` if another record has one of the other IDs, with `not_signer` if the signer is not the user who sends it, and with `not_found` if the organization has no such vehicle or template version. A retired vehicle and an older template version are accepted.
+ * Fails with `inspection_unfinished` if answers are missing, with `inspection_differs` if this ID was submitted with another record, with `vehicle_already_inspected` if another inspection in the same walkaround has the vehicle, with `walkaround_taken` if the walkaround belongs to another driver, with `id_in_use` if another record has one of the other IDs, with `not_signer` if the signer is not the user who sends it, and with `not_found` if the organization has no such vehicle or template version. A retired vehicle and an older template version are accepted, and so is a template of a type that the vehicle had earlier.
  * @summary Submit a finished inspection
  */
 export const submitInspection = async (inspectionId: Id,

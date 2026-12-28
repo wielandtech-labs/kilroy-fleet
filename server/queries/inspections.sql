@@ -86,3 +86,10 @@ SELECT t.retired_at, a.vehicle_id, a.zone_id
 FROM tags t LEFT JOIN tag_assignments a ON a.org_id = t.org_id AND a.tag_id = t.id
   AND a.started_at <= @at AND (a.ended_at IS NULL OR a.ended_at > @at)
 WHERE t.org_id = @org_id AND t.public_id = @public_id;
+
+-- name: VehicleHadType :one
+-- The audit log has every type that a vehicle was changed from.
+SELECT EXISTS (
+  SELECT FROM audit_entries
+  WHERE org_id = @org_id AND target_kind = 'vehicle' AND target_id = @vehicle_id AND before->>'type_id' = (@type_id::uuid)::text
+);

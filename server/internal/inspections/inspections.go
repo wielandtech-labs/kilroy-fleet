@@ -98,6 +98,8 @@ func (s Store) Submit(ctx context.Context, actor access.Actor, r api.InspectionR
 		return Inspection{}, err
 	}
 
+	// Read before waiting for the lock, which would look like an error of the phone's clock.
+	receivedAt := s.Clock.Now().Truncate(time.Microsecond)
 	var saved Inspection
 	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -115,7 +117,7 @@ func (s Store) Submit(ctx context.Context, actor access.Actor, r api.InspectionR
 		} else if !errors.Is(err, ErrNotFound) {
 			return err
 		}
-		if err := s.insert(ctx, tx, q, actor, r, hash[:], phoneTime); err != nil {
+		if err := s.insert(ctx, tx, q, actor, r, hash[:], phoneTime, receivedAt); err != nil {
 			return err
 		}
 		saved, err = get(ctx, q, actor.OrgID, r.Id)
@@ -124,22 +126,31 @@ func (s Store) Submit(ctx context.Context, actor access.Actor, r api.InspectionR
 	return saved, err
 }
 
-func (s Store) insert(ctx context.Context, tx pgx.Tx, q *db.Queries, actor access.Actor, r api.InspectionRecord, hash []byte, phoneTime time.Time) error {
-	orgID, now := actor.OrgID, s.now()
-	offset := now.Sub(phoneTime)
+func (s Store) insert(ctx context.Context, tx pgx.Tx, q *db.Queries, actor access.Actor, r api.InspectionRecord, hash []byte, phoneTime, now time.Time) error {
+	orgID, offset := actor.OrgID, now.Sub(phoneTime)
 
 	// The phone may have been offline while the vehicle was retired or a newer version was
 	// published, so neither matters.
-	if _, err := q.GetVehicle(ctx, db.GetVehicleParams{OrgID: orgID, ID: r.VehicleId}); errors.Is(err, pgx.ErrNoRows) {
+	vehicle, err := q.GetVehicle(ctx, db.GetVehicleParams{OrgID: orgID, ID: r.VehicleId})
+	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrVehicleNotFound
 	} else if err != nil {
 		return err
 	}
-	_, content, err := getTemplate(ctx, q, orgID, r.TemplateVersionId)
+	version, content, err := getTemplate(ctx, q, orgID, r.TemplateVersionId)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrTemplateNotFound
 	} else if err != nil {
 		return err
+	}
+	if version.TypeID != vehicle.TypeID {
+		had, err := q.VehicleHadType(ctx, db.VehicleHadTypeParams{OrgID: orgID, VehicleID: r.VehicleId, TypeID: version.TypeID})
+		if err != nil {
+			return err
+		}
+		if !had {
+			return users.InvalidError("the template version is for a type that this vehicle never had")
+		}
 	}
 	if err := checkAgainst(r, content); err != nil {
 		return err
@@ -156,9 +167,13 @@ func (s Store) insert(ctx context.Context, tx pgx.Tx, q *db.Queries, actor acces
 	if driver != actor.UserID {
 		return ErrWalkaroundTaken
 	}
+	completedAt := r.Signature.SignedAt.Add(offset)
+	if completedAt.After(now) { // someone set the phone's clock back after signing
+		completedAt = now
+	}
 	err = q.InsertInspection(ctx, db.InsertInspectionParams{
 		ID: r.Id, OrgID: orgID, WalkaroundID: r.WalkaroundId, VehicleID: r.VehicleId, TemplateVersionID: r.TemplateVersionId,
-		PhoneTimeAtSync: phoneTime, ReceivedAt: now, CompletedAt: r.Signature.SignedAt.Add(offset),
+		PhoneTimeAtSync: phoneTime, ReceivedAt: now, CompletedAt: completedAt,
 	})
 	if err != nil {
 		return refused(err)
@@ -267,7 +282,7 @@ func get(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Inspection, e
 	} else if err != nil {
 		return Inspection{}, err
 	}
-	inspectionType, content, err := getTemplate(ctx, q, orgID, row.TemplateVersionID)
+	version, content, err := getTemplate(ctx, q, orgID, row.TemplateVersionID)
 	if err != nil {
 		return Inspection{}, err
 	}
@@ -308,7 +323,7 @@ func get(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Inspection, e
 		}
 	}
 	found := Inspection{
-		Record: r, RecordSHA256: hex.EncodeToString(row.RecordSha256), InspectionType: inspectionType,
+		Record: r, RecordSHA256: hex.EncodeToString(row.RecordSha256), InspectionType: api.InspectionType(version.InspectionType),
 		PhoneTime: row.PhoneTimeAtSync, ReceivedAt: row.ReceivedAt, CompletedAt: row.CompletedAt,
 		Verdicts: verdicts, Unscanned: unscanned(r, content), Amendments: make([]Amendment, len(amendments)),
 	}
@@ -318,16 +333,16 @@ func get(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Inspection, e
 	return found, nil
 }
 
-func getTemplate(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (api.InspectionType, templates.Content, error) {
+func getTemplate(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (db.GetTemplateVersionRow, templates.Content, error) {
 	var content templates.Content
 	row, err := q.GetTemplateVersion(ctx, db.GetTemplateVersionParams{OrgID: orgID, ID: id})
 	if err != nil {
-		return "", content, err
+		return row, content, err
 	}
 	if err := json.Unmarshal(row.Content, &content); err != nil {
-		return "", content, fmt.Errorf("read a template version: %w", err)
+		return row, content, fmt.Errorf("read a template version: %w", err)
 	}
-	return api.InspectionType(row.InspectionType), content, nil
+	return row, content, nil
 }
 
 // List returns up to limit inspections of an org, the one completed last first. It starts
@@ -340,8 +355,8 @@ func (s Store) List(ctx context.Context, orgID uuid.UUID, f Filter, after uuid.U
 	}
 	if after != uuid.Nil {
 		last, err := q.GetInspection(ctx, db.GetInspectionParams{OrgID: orgID, ID: after})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, users.InvalidError("the inspection that the cursor names is gone; start again from the first page")
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && f.DriverID != nil && last.SignerID != *f.DriverID {
+			return nil, users.InvalidError("the cursor does not belong to this list; start again from the first page")
 		} else if err != nil {
 			return nil, err
 		}

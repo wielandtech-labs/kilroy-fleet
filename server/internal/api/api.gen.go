@@ -596,7 +596,7 @@ type Inspection struct {
 	// Amendments The oldest comes first.
 	Amendments []Amendment `json:"amendments"`
 
-	// CompletedAt When the driver signed, corrected by how far the phone's clock was off at sync.
+	// CompletedAt When the driver signed, corrected by how far the phone's clock was off at sync. Never later than `received_at`.
 	CompletedAt     time.Time      `json:"completed_at"`
 	InspectionType  InspectionType `json:"inspection_type"`
 	PhoneTimeAtSync time.Time      `json:"phone_time_at_sync"`
