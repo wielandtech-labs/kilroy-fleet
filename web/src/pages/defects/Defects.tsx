@@ -10,7 +10,7 @@ import EmptyState from '../../components/EmptyState.tsx'
 import { Filters, useFilters } from '../../components/Filters.tsx'
 import StatusBadge from '../../components/StatusBadge.tsx'
 import { Pages, useList } from '../../components/Table.tsx'
-import { useSites, useVehicles } from '../../lists.ts'
+import { siteOptions, useSites, useVehicles } from '../../lists.ts'
 import { useSession } from '../../session.ts'
 import Page from '../../shell/Page.tsx'
 import { siteTime } from '../../text/dates.ts'
@@ -113,7 +113,7 @@ export default function Defects() {
       </nav>
       <Filters
         filters={[
-          { name: 'site', label: t('defects.site'), type: 'select', options: (sites.data ?? []).map(({ id, name }) => ({ value: id, label: name })) },
+          { name: 'site', label: t('defects.site'), type: 'select', options: siteOptions(sites.data) },
           {
             name: 'status', label: t('defects.status'), type: 'select',
             options: statusesIn[tab].map((value) => ({ value, label: t(`status.defect.${value}`) })),

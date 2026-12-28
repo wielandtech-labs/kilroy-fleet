@@ -91,7 +91,7 @@ func TestSites(t *testing.T) {
 	s := newUserServer(t)
 	dana := newFleet(t, s)
 	north := addSite(t, s, dana, " North ")
-	want := api.Site{Id: north.Id, Name: "North", TimeZone: "America/Chicago"}
+	want := api.Site{Id: north.Id, Name: "North", TimeZone: "America/Chicago", Status: api.SiteLifecycleActive}
 	if north != want {
 		t.Errorf("created %+v, want %+v", north, want)
 	}
@@ -115,6 +115,89 @@ func TestSites(t *testing.T) {
 	second := decode[api.SiteList](t, send(t, s, dana, http.MethodGet, sitesPath+"?limit=1&cursor="+*first.NextCursor, ""), http.StatusOK)
 	if !slices.Equal(second.Items, []api.Site{south}) || second.NextCursor != nil {
 		t.Errorf("second page = %+v", second)
+	}
+}
+
+func TestRetiredSites(t *testing.T) {
+	t.Parallel()
+	s := newUserServer(t)
+	y := newYard(t, s, newFleet(t, s))
+	north, south := y.site, addSite(t, s, y.admin, "South")
+	setSite := func(site api.Site, body string) *httptest.ResponseRecorder {
+		return send(t, s, y.admin, http.MethodPatch, sitesPath+"/"+site.Id.String(), body)
+	}
+	const retire, reactivate = `{"status":"retired"}`, `{"status":"active"}`
+	first, second, third := y.add("T-1", ""), y.add("T-2", ""), y.add("T-3", "")
+
+	// Its active vehicles keep it, and the answer counts them.
+	y.change(third, retire)
+	for _, count := range []int{2, 1} {
+		rec := setSite(north, retire)
+		wantProblem(t, rec, http.StatusConflict, "site_in_use")
+		if got := decode[api.SiteConflictProblem](t, rec, http.StatusConflict); got.ActiveVehicles == nil || *got.ActiveVehicles != count {
+			t.Errorf("problem = %s, want %d vehicles", rec.Body, count)
+		}
+		y.change(first, retire)
+	}
+	y.change(second, fmt.Sprintf(`{"site_id":%q}`, south.Id))
+	wantProblem(t, setSite(north, `{"status":"closed"}`), http.StatusBadRequest, "bad_request")
+	want := north
+	want.Status = api.SiteLifecycleRetired
+	if got := decode[api.Site](t, setSite(north, retire), http.StatusOK); got != want {
+		t.Errorf("retired %+v, want %+v", got, want)
+	}
+
+	// No vehicle can be put there.
+	toNorth := fmt.Sprintf(`{"site_id":%q}`, north.Id)
+	wantProblem(t, send(t, s, y.admin, http.MethodPost, vehiclesPath, y.body("T-4", "")), http.StatusConflict, "site_retired")
+	wantProblem(t, send(t, s, y.admin, http.MethodPatch, vehiclePath(second.Id), toNorth), http.StatusConflict, "site_retired")
+	wantProblem(t, send(t, s, y.admin, http.MethodPatch, vehiclePath(first.Id), reactivate), http.StatusConflict, "site_retired")
+	file := csvHeaders + "T-2,Tractor,north,,SN-1,,mi\nT-4,Tractor,North,,SN-4,,mi\n"
+	for _, query := range []string{"?dry_run=true", ""} {
+		got := decode[api.VehicleImportProblem](t, y.importCSV(query, file), http.StatusUnprocessableEntity)
+		wantErrors := []api.VehicleImportIssue{
+			{Row: 2, Column: "site", Message: `the site "north" is retired; reactivate it first, or choose another one`},
+			{Row: 3, Column: "site", Message: `the site "North" is retired; reactivate it first, or choose another one`},
+		}
+		if !slices.Equal(got.Errors, wantErrors) {
+			t.Errorf("errors = %+v, want %+v", got.Errors, wantErrors)
+		}
+	}
+
+	// A retired vehicle that is there can still be edited, but another cannot move there.
+	if got := y.change(first, `{"plate":"NEW"}`); got.SiteId != north.Id {
+		t.Errorf("the vehicle moved to %s", got.SiteId)
+	}
+	y.change(third, fmt.Sprintf(`{"site_id":%q}`, south.Id))
+	wantProblem(t, send(t, s, y.admin, http.MethodPatch, vehiclePath(third.Id), toNorth), http.StatusConflict, "site_retired")
+
+	// The list still has its name, which another site can take over.
+	list := decode[api.SiteList](t, send(t, s, y.admin, http.MethodGet, sitesPath, ""), http.StatusOK)
+	if !slices.Equal(list.Items, []api.Site{want, south}) {
+		t.Errorf("sites = %+v, want the retired one too", list.Items)
+	}
+	next := addSite(t, s, y.admin, "NORTH")
+	if got := decode[api.VehicleImport](t, y.importCSV("", file), http.StatusOK); got.Created != 1 || got.Updated != 1 {
+		t.Errorf("import = %+v, want it to use the new site", got)
+	}
+	wantProblem(t, setSite(north, reactivate), http.StatusConflict, "name_taken")
+	decode[api.Site](t, setSite(next, `{"name":"East"}`), http.StatusOK)
+	if got := decode[api.Site](t, setSite(north, reactivate), http.StatusOK); got != north {
+		t.Errorf("reactivated %+v, want %+v", got, north)
+	}
+	y.change(first, reactivate)
+}
+
+func TestRetiringASiteWhileAVehicleIsAdded(t *testing.T) {
+	t.Parallel()
+	s := newUserServer(t)
+	y := newYard(t, s, newFleet(t, s))
+	path := sitesPath + "/" + y.site.Id.String()
+	added := make(chan int)
+	go func() { added <- send(t, s, y.admin, http.MethodPost, vehiclesPath, y.body("T-1", "")).Code }()
+	retired := send(t, s, y.admin, http.MethodPatch, path, `{"status":"retired"}`).Code
+	if vehicle := <-added; (vehicle == http.StatusCreated) == (retired == http.StatusOK) {
+		t.Errorf("adding = %d and retiring = %d, want exactly one to work", vehicle, retired)
 	}
 }
 
@@ -257,6 +340,7 @@ func TestFleetAccess(t *testing.T) {
 		for _, write := range [][3]string{
 			{http.MethodPost, sitesPath, `{"name":"East","time_zone":"UTC"}`},
 			{http.MethodPatch, sitesPath + "/" + y.site.Id.String(), `{"name":"East"}`},
+			{http.MethodPatch, sitesPath + "/" + y.site.Id.String(), `{"status":"retired"}`},
 			{http.MethodPost, typesPath, `{"name":"Bus","inspection_types":["pre_trip"],"rule_set":"none"}`},
 			{http.MethodPatch, typesPath + "/" + y.kind.Id.String(), `{"name":"Bus"}`},
 			{http.MethodPost, vehiclesPath, y.body("T-2", "")},
@@ -274,6 +358,7 @@ func TestFleetOfAnotherOrg(t *testing.T) {
 	s := newUserServer(t)
 	dana, olga := newYard(t, s, newFleet(t, s)), newOtherFleet(t, s)
 	v := dana.add("T-1", "")
+	wantProblem(t, send(t, s, olga, http.MethodPatch, sitesPath+"/"+dana.site.Id.String(), `{"status":"retired"}`), http.StatusNotFound, "not_found")
 	for _, path := range []string{sitesPath + "/" + dana.site.Id.String(), typesPath + "/" + dana.kind.Id.String(), vehiclePath(v.Id)} {
 		wantProblem(t, send(t, s, olga, http.MethodPatch, path, `{}`), http.StatusNotFound, "not_found")
 	}
@@ -456,6 +541,10 @@ func TestFleetChangesAreAudited(t *testing.T) {
 	y.importCSV("?dry_run=true", file)
 	y.importCSV("", file)
 	y.importCSV("", file)
+	east := addSite(t, s, y.admin, "East")
+	for _, body := range []string{`{"status":"retired"}`, `{"status":"retired"}`, `{"status":"active","name":"West"}`} {
+		decode[api.Site](t, send(t, s, y.admin, http.MethodPatch, sitesPath+"/"+east.Id.String(), body), http.StatusOK)
+	}
 
 	rows, _ := s.Pool.Query(t.Context(), `
 		SELECT action || ' ' || coalesce(before::text, '-') || ' ' || coalesce(after::text, '-')
@@ -468,7 +557,10 @@ func TestFleetChangesAreAudited(t *testing.T) {
 		return fmt.Sprintf(`{"vin": "", "plate": %q, "status": %q, "site_id": %q, "type_id": %q, "meter_unit": "mi", "unit_number": %q, "serial_number": %q}`,
 			plate, status, y.site.Id, y.kind.Id, unit, serial)
 	}
-	site := func(name string) string { return fmt.Sprintf(`{"name": %q, "time_zone": "America/Chicago"}`, name) }
+	siteIn := func(name, status string) string {
+		return fmt.Sprintf(`{"name": %q, "status": %q, "time_zone": "America/Chicago"}`, name, status)
+	}
+	site := func(name string) string { return siteIn(name, "active") }
 	kind := func(rules string) string {
 		return fmt.Sprintf(`{"name": "Tractor", "rule_set": %q, "inspection_types": ["post_trip", "pre_trip"]}`, rules)
 	}
@@ -484,6 +576,9 @@ func TestFleetChangesAreAudited(t *testing.T) {
 		"vehicle_type.updated " + kind("fmcsa_396") + " " + kind("none"),
 		"vehicle.created - " + vehicle("T-2", "SN-2", "", "active"),
 		"vehicle.updated " + after + " " + before,
+		"site.created - " + site("East"),
+		"site.retired " + site("East") + " " + siteIn("East", "retired"),
+		"site.reactivated " + siteIn("East", "retired") + " " + site("West"),
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("entries:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

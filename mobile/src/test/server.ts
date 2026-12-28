@@ -99,7 +99,7 @@ export const changes = (cursor: string, more: Partial<SyncReference> = {}): Sync
 /** A fleet with two vehicles, one template and one tag. */
 export const wholeFleet = changes('1', {
   reset: true,
-  sites: [{ id: id('site', 1), name: 'North', time_zone: 'America/Chicago' }],
+  sites: [{ id: id('site', 1), name: 'North', time_zone: 'America/Chicago', status: 'active' }],
   vehicle_types: [{ id: id('type', 1), name: 'Tractor', inspection_types: ['pre_trip'], rule_set: 'none' }],
   vehicles: [vehicle(1), vehicle(2)],
   template_versions: [templateVersion(1)],

@@ -12,7 +12,8 @@ beforeAll(() => {
   HTMLDialogElement.prototype.close = function () { this.open = false }
 })
 
-const sites = [{ id: 'north', name: 'North yard', time_zone: 'America/Chicago' }, { id: 'south', name: 'South yard', time_zone: 'UTC' }]
+const sites = [{ id: 'north', name: 'North yard', time_zone: 'America/Chicago', status: 'active' }, { id: 'south', name: 'South yard', time_zone: 'UTC', status: 'active' }]
+const oldSite = { id: 'old', name: 'North yard', time_zone: 'UTC', status: 'retired' }
 const types = [{ id: 'tractor', name: 'Tractor', inspection_types: ['pre_trip', 'post_trip'], rule_set: 'fmcsa_396' }]
 
 function vehicle(unit: string, changes: Partial<Vehicle> = {}): Vehicle {
@@ -131,6 +132,62 @@ test('a site name that is taken can be corrected', async () => {
   expect(screen.getByLabelText<HTMLSelectElement>('Time zone').value).toBe('America/Chicago')
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect((await screen.findByRole('alert')).textContent).toBe('This name is already in use.')
+})
+
+test('sites can be retired and reactivated, and the list shows active ones first', async () => {
+  const server = open('/sites', 'admin', {
+    'GET /api/v1/sites': list([...sites, { ...oldSite, name: 'Old yard' }]),
+    'PATCH /api/v1/sites/north': () =>
+      Response.json({ title: 'Site in use', status: 409, code: 'site_in_use', active_vehicles: 2 }, { status: 409 }),
+    'PATCH /api/v1/sites/old': () => Response.json({ ...oldSite, status: 'active' }),
+  })
+  await screen.findByText('North yard')
+  expect(units()).toEqual(['North yard', 'South yard'])
+  await userEvent.click(screen.getByRole('button', { name: 'Retire North yard' }))
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Retire' }))
+  expect((await screen.findByRole('alert')).textContent)
+    .toBe('2 active vehicles are at this site. Move them to another site or retire them first.')
+  expect(sent(server, 'PATCH', '/api/v1/sites/north')).toEqual({ status: 'retired' })
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+
+  await userEvent.selectOptions(screen.getByLabelText('Fleet status'), 'Retired')
+  expect(units()).toEqual(['Old yard'])
+  await userEvent.click(screen.getByRole('button', { name: 'Reactivate Old yard' }))
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reactivate' }))
+  await screen.findByText('Old yard is active again.')
+  expect(sent(server, 'PATCH', '/api/v1/sites/old')).toEqual({ status: 'active' })
+})
+
+test('a manager cannot retire a site', async () => {
+  open('/sites', 'manager')
+  await screen.findByText('North yard')
+  expect(within(screen.getByRole('main')).queryAllByRole('button').map((button) => button.textContent)).toEqual(['Clear filters'])
+})
+
+test('a retired site cannot be chosen, but the vehicles there still show it', async () => {
+  open('/vehicles?status=all', 'admin', {
+    'GET /api/v1/sites': list([oldSite, ...sites]),
+    'GET /api/v1/vehicles': list([vehicle('T-10'), vehicle('T-1', { status: 'retired', site_id: 'old' })]),
+  })
+  const choices = () => within(within(screen.getByRole('dialog')).getByLabelText('Site')).getAllByRole('option').map((option) => option.textContent)
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit T-10' }))
+  expect(choices()).toEqual(['Choose one', 'North yard', 'South yard'])
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+
+  expect(screen.getByRole('row', { name: /^T-1 / }).textContent).toContain('North yard')
+  await userEvent.click(screen.getByRole('button', { name: 'Edit T-1' }))
+  expect(choices()).toEqual(['Choose one', 'North yard', 'South yard', 'North yard (retired)'])
+  expect(within(screen.getByRole('dialog')).getByLabelText<HTMLSelectElement>('Site').value).toBe('old')
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+
+  await userEvent.selectOptions(screen.getByLabelText('Site'), 'North yard (retired)')
+  expect(units()).toEqual(['T-1'])
+})
+
+test('if every site is retired, an admin is told to add one', async () => {
+  open('/vehicles', 'admin', { 'GET /api/v1/sites': list([oldSite]) })
+  await screen.findByRole('link', { name: 'Vehicles need a site. Add one first.' })
+  expect(screen.queryByRole('button', { name: 'Add a vehicle' })).toBeNull()
 })
 
 const header = 'unit_number,type,site,vin,serial_number,plate,meter_unit'
