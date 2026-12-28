@@ -22,6 +22,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/audit"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/clock"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/defects"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/tagcrypto"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/templates"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
@@ -184,6 +185,12 @@ func (s Store) insert(ctx context.Context, tx pgx.Tx, q *db.Queries, actor acces
 	if err := insertScans(ctx, q, orgID, r, offset, now); err != nil {
 		return err
 	}
+	reported := defects.Inspection{
+		ID: r.Id, OrgID: orgID, VehicleID: r.VehicleId, DriverID: actor.UserID, CompletedAt: completedAt, ReceivedAt: now,
+	}
+	if err := defects.AddReports(ctx, tx, reported, reports(r, content)); err != nil {
+		return refused(err)
+	}
 	err = q.InsertSignature(ctx, db.InsertSignatureParams{
 		ID: r.Signature.Id, OrgID: orgID, InspectionID: r.Id, SignerID: r.Signature.SignerId,
 		SignedAt: r.Signature.SignedAt, Statement: r.Signature.Statement, RecordSha256: hash,
@@ -203,9 +210,30 @@ func insertAnswers(ctx context.Context, q *db.Queries, orgID uuid.UUID, r api.In
 		rows[i] = db.InsertAnswerParams{ID: a.Id, OrgID: orgID, InspectionID: r.Id, ComponentID: a.ComponentId, Result: string(a.Result)}
 		if d := a.Defect; d != nil {
 			rows[i].DefectID, rows[i].DefectNote, rows[i].DefectPhotoIds = &d.Id, &d.Note, d.PhotoIds
+			rows[i].ExistingDefectID = d.ExistingDefectId
 		}
 	}
 	return firstError(q.InsertAnswer(ctx, rows).Exec)
+}
+
+// reports returns the defects in a record that fits the template, in template order.
+func reports(r api.InspectionRecord, c templates.Content) []defects.Report {
+	found := map[uuid.UUID]*api.ReportedDefect{}
+	for _, a := range r.Answers {
+		found[a.ComponentId] = a.Defect
+	}
+	var out []defects.Report
+	for _, z := range c.Zones {
+		for _, component := range z.Components {
+			if d := found[component.ID]; d != nil {
+				out = append(out, defects.Report{
+					ID: d.Id, Existing: d.ExistingDefectId, Severity: component.DefaultSeverity, Note: d.Note, PhotoIDs: d.PhotoIds,
+					Component: defects.Component{ID: component.ID, ZoneName: z.Name, Name: component.Name},
+				})
+			}
+		}
+	}
+	return out
 }
 
 // insertScans saves the scans, each with its first verdict. The offset is how far the phone's
@@ -319,7 +347,7 @@ func get(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Inspection, e
 	for i, a := range answers {
 		r.Answers[i] = api.InspectionAnswer{Id: a.ID, ComponentId: a.ComponentID, Result: api.AnswerResult(a.Result)}
 		if a.DefectID != nil && a.DefectNote != nil {
-			r.Answers[i].Defect = &api.ReportedDefect{Id: *a.DefectID, Note: *a.DefectNote, PhotoIds: a.DefectPhotoIds}
+			r.Answers[i].Defect = &api.ReportedDefect{Id: *a.DefectID, Note: *a.DefectNote, PhotoIds: a.DefectPhotoIds, ExistingDefectId: a.ExistingDefectID}
 		}
 	}
 	found := Inspection{

@@ -138,6 +138,7 @@ func TestRecordHashCoversEverything(t *testing.T) {
 		func(r *api.InspectionRecord) { r.Answers[0].Defect.Id = id(99) },
 		func(r *api.InspectionRecord) { r.Answers[0].Defect.Note += " " },
 		func(r *api.InspectionRecord) { r.Answers[0].Defect.PhotoIds = []uuid.UUID{id(99)} },
+		func(r *api.InspectionRecord) { r.Answers[0].Defect.ExistingDefectId = ptr(id(99)) },
 		func(r *api.InspectionRecord) { r.Signature.Id = id(99) },
 		func(r *api.InspectionRecord) { r.Signature.SignerId = id(99) },
 		func(r *api.InspectionRecord) { r.Signature.SignedAt = r.Signature.SignedAt.Add(time.Second) },
@@ -175,6 +176,7 @@ func TestMalformedRecordsAreRefused(t *testing.T) {
 		func(r *api.InspectionRecord) { r.Answers[0].Result = "ok" },
 		func(r *api.InspectionRecord) { r.Answers[1].Result = "defect" },
 		func(r *api.InspectionRecord) { r.Answers[0].Defect.Id = uuid.Nil },
+		func(r *api.InspectionRecord) { r.Answers[0].Defect.ExistingDefectId = &uuid.Nil },
 		func(r *api.InspectionRecord) { r.Answers[0].Defect.Note = "a\x00b" },
 		func(r *api.InspectionRecord) { r.Answers[0].Defect.Note = strings.Repeat("a", maxText+1) },
 		func(r *api.InspectionRecord) {

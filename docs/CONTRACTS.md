@@ -4,7 +4,7 @@ Names and rules that more than one issue depends on. If an issue and this file d
 
 ## Conventions
 
-- IDs are UUIDv7. The driver app creates IDs for walkarounds, inspections, scans, answers, defects, photos and signatures. The server creates all others.
+- IDs are UUIDv7. The driver app creates IDs for walkarounds, inspections, scans, answers, defects, photos and signatures. The server creates all others, including those of defects that no inspection reported.
 - Times are RFC 3339 in UTC. A calendar day is a `YYYY-MM-DD` string in the site's time zone.
 - Every table except `orgs` has `org_id`. Every query filters on it.
 - Errors are `application/problem+json` with a stable `code` field.
@@ -136,6 +136,16 @@ Corrected scan time = phone time + (server time at sync - phone time at sync).
 A scan has the verdict `pending` until it is judged. Each time it is judged, the verdict is added to the earlier ones, and the latest counts. A text that is not a tag address counts as an unknown tag. A required zone without any scan counts as `unverified`.
 
 An inspection's verification level is the weakest verdict among its required zones, in this order: `rejected`, `unverified`, `basic`, `strong`. While any scan is `pending`, the level is `pending`.
+
+## Defects
+
+- Each `defect` answer creates a defect in the same transaction as the inspection. Its severity is the component's default in the template version, and its ID is the one from the phone.
+- If the driver says that a problem was already reported, the answer names that defect in `existing_defect_id`, and the report becomes a `still_present` event of it. This needs a pending defect of the same vehicle, and of the same component if the defect has one. Otherwise the report becomes a new defect: a report is never lost or refused, even if the defect was resolved while the phone was offline.
+- A defect is pending while it is `open`, `in_progress` or `waiting_parts`.
+- The history is a list of events, numbered from 1, that is only added to. Status, severity and assignee are always what replaying the events gives.
+- `revision` is the number of the latest event. Every change names the revision that the person saw, and is refused with `defect_changed` if there is a newer one. Reports from inspections are not changes in this sense, and are never refused.
+- Lowering the severity from `safety` needs a manager or admin, and a reason. Mechanics can raise it.
+- Severity and assignee change, and work is recorded, only while the defect is pending. Comments are always possible.
 
 ## Defect status changes
 
