@@ -23,6 +23,8 @@ export default defineConfig({
     { name: 'defects', testMatch: 'defects.spec.ts', dependencies: ['inspections'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     // Reports defects that stay, which the tests before it do not expect.
     { name: 'holds', testMatch: 'holds.spec.ts', dependencies: ['defects'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
+    // Counts what the tests before it left.
+    { name: 'today', testMatch: 'today.spec.ts', dependencies: ['holds'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     { name: 'components', testMatch: 'components.spec.ts', use: { baseURL: galleryURL } },
   ],
 })

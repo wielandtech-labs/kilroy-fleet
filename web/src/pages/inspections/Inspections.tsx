@@ -14,7 +14,8 @@ import Page from '../../shell/Page.tsx'
 import { siteTime } from '../../text/dates.ts'
 import { t } from '../../text/index.ts'
 
-const names = ['site', 'vehicle', 'driver', 'from', 'to', 'type', 'result', 'verification'] as const
+const names = ['site', 'vehicle', 'driver', 'from', 'to', 'type', 'result', 'timing', 'verification'] as const
+const late = 'late' // the only value of the filter for timing
 
 /** Submitted inspections, and those that never came. The server filters, because there can be many. */
 export default function Inspections() {
@@ -47,7 +48,7 @@ export default function Inspections() {
     },
     { header: t('inspections.vehicle'), cell: (entry) => vehicles.data?.find(({ id }) => id === entry.vehicle_id)?.unit_number },
     { header: t('inspections.type'), cell: (entry) => t(`inspection_type.${entry.inspection_type}`) },
-    { header: t('inspections.result'), cell: ({ result }) => <StatusBadge kind="result" value={result} /> },
+    { header: t('inspections.result'), cell: ({ result, late }) => <><StatusBadge kind="result" value={result} />{late && <> <StatusBadge kind="expected" value="late" /></>}</> },
     {
       header: t('inspections.level'),
       cell: ({ result, verification_level: level }) => {
@@ -76,6 +77,7 @@ export default function Inspections() {
             name: 'result', label: t('inspections.result'), type: 'select',
             options: Object.values(InspectionResult).map((value) => ({ value, label: t(`status.result.${value}`) })),
           },
+          { name: 'timing', label: t('inspections.timing'), type: 'select', options: [{ value: late, label: t('status.expected.late') }] },
           {
             name: 'verification', label: t('inspections.level'), type: 'select',
             options: Object.values(ScanVerdict).map((value) => ({ value, label: t(`status.scan.${value}`) })),
@@ -85,7 +87,7 @@ export default function Inspections() {
       />
       <p className="hint table-hint">
         {t('inspections.days_text')}
-        {(filters.driver || filters.verification) && ` ${t('inspections.without_missed')}`}
+        {(filters.driver || filters.timing || filters.verification) && ` ${t('inspections.without_missed')}`}
       </p>
       <Table
         caption={t('inspections.title')} list={list} columns={columns}
@@ -106,6 +108,7 @@ function toParams(filters: Record<(typeof names)[number], string>, cursor?: stri
     to_day: filters.to || undefined,
     inspection_type: (filters.type || undefined) as InspectionType | undefined,
     result: (filters.result || undefined) as InspectionResult | undefined,
+    late: filters.timing === late || undefined,
     verification_level: (filters.verification || undefined) as ScanVerdict | undefined,
   }
 }

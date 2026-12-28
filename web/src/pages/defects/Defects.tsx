@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Link } from 'react-router'
-import { DefectStatus, listDefects, type Defect } from '../../api/client.gen.ts'
+import { DefectSeverity, DefectStatus, listDefects, type Defect } from '../../api/client.gen.ts'
 import { call } from '../../api/errors.ts'
 import EmptyState from '../../components/EmptyState.tsx'
 import { Filters, useFilters } from '../../components/Filters.tsx'
@@ -19,13 +19,14 @@ const me = 'me' // rather than an ID, so that everyone can use the same link
 /** What there is to repair, in the order in which to do it. */
 export default function Defects() {
   const { data: user } = useSession()
-  const [filters, setFilters] = useFilters(['site', 'status', 'assigned'])
+  const [filters, setFilters] = useFilters(['site', 'severity', 'status', 'assigned'])
   const vehicles = useVehicles()
   const sites = useSites()
   const names = useNames()
   const queue = useList([...listKey, filters], (cursor) => call(listDefects({
     cursor,
     site_id: filters.site || undefined,
+    severity: (filters.severity || undefined) as DefectSeverity | undefined,
     status: statusesOf(filters.status),
     assignee_id: filters.assigned === me ? user?.id : undefined,
   })))
@@ -66,6 +67,10 @@ export default function Defects() {
       <Filters
         filters={[
           { name: 'site', label: t('defects.site'), type: 'select', options: (sites.data ?? []).map(({ id, name }) => ({ value: id, label: name })) },
+          {
+            name: 'severity', label: t('defects.severity'), type: 'select',
+            options: Object.values(DefectSeverity).map((value) => ({ value, label: t(`severity.${value}`) })),
+          },
           {
             name: 'status', label: t('defects.status'), type: 'select', unset: t('defects.pending'),
             options: Object.values(DefectStatus).map((value) => ({ value, label: t(`status.defect.${value}`) })),

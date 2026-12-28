@@ -72,7 +72,7 @@ func TestInspectionLog(t *testing.T) {
 			At: time.Date(2026, 12, 29, 14, 0, 0, 0, time.UTC), TimeZone: "America/Chicago",
 		},
 		{
-			Id: late, VehicleId: w.truck.Id, SiteId: w.site.Id, InspectionType: "pre_trip", Result: "defects",
+			Id: late, VehicleId: w.truck.Id, SiteId: w.site.Id, InspectionType: "pre_trip", Result: "defects", Late: true,
 			At: time.Date(2026, 12, 29, 3, 30, 0, 0, time.UTC), TimeZone: "America/Chicago",
 			DriverId: &w.driver.UserID, VerificationLevel: new(api.ScanVerdictUnverified),
 		},
@@ -96,6 +96,9 @@ func TestInspectionLog(t *testing.T) {
 		"result=no_defects":                             {extraID, first},
 		"verification_level=unverified":                 {extraID, first, late},
 		"verification_level=strong":                     {},
+		"late=true":                                     {late},
+		"late=true&to_day=2026-12-27":                   {},
+		"late=false":                                    {extraID, towed, first, late, oldest},
 		"from_day=2026-12-28":                           {extraID, towed, first, late, oldest},
 		"from_day=2026-12-29":                           {extraID, towed, first},
 		"from_day=2026-12-30":                           {},
