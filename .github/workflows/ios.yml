@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: iPhone build
+
+# This build can take an hour. The screens in mobile/src run the same code on Android, which ci.yml builds
+# and tries for every change to the app, so here they wait for the daily build of main.
+on:
+  pull_request:
+    paths: &paths
+      - mobile/**
+      - '!mobile/src/**'
+      - mobile/src/**/*.ios.*
+      - '!mobile/api/**'
+      - Makefile
+      - scripts/check-ios-app.sh
+      - .github/workflows/ios.yml
+  push:
+    branches: [main]
+    paths: *paths
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push replaces the run of its pull request. On main every run finishes.
+concurrency:
+  group: ios-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    # GitHub often has no free Arm Mac, and cancels a job that waits 15 minutes for one.
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: make build-ios
