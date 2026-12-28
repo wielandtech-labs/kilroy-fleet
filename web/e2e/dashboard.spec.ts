@@ -12,8 +12,8 @@ test.beforeEach(({ page }) => {
 })
 
 const menus = {
-  manager: ['Home', 'Inspections', 'Defects', 'Vehicles', 'Tags', 'Vehicle types', 'Templates', 'Sites', 'Connect phones'],
-  mechanic: ['Home', 'Defects', 'Vehicles'],
+  manager: ['Home', 'Inspections', 'Defects', 'Vehicles', 'Tags', 'Vehicle types', 'Templates', 'Sites', 'Connect phones', 'Email alerts'],
+  mechanic: ['Home', 'Defects', 'Vehicles', 'Email alerts'],
 }
 
 for (const [role, menu] of Object.entries(menus)) {

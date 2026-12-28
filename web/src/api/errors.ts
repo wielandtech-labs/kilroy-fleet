@@ -101,6 +101,8 @@ export function errorText(error: unknown): string {
     case 'not_a_photo':
     case 'photo_too_large':
     case 'hash_mismatch':
+    case 'address_not_allowed':
+    case 'address_not_found':
       return t(`errors.${error.code}`)
     default:
       return t('errors.other')

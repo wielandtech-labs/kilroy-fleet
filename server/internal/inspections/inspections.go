@@ -24,6 +24,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/clock"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/defects"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/events"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/records"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/schedules"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/tagcrypto"
@@ -209,6 +210,15 @@ func (s Store) insert(ctx context.Context, tx pgx.Tx, q *db.Queries, actor acces
 	})
 	if err != nil {
 		return refused(err)
+	}
+	err = events.Write(ctx, tx, orgID, r.VehicleId, &actor.UserID, "", events.Payload{
+		Type: api.EventTypeInspectionSubmitted, At: now, Inspection: &events.Inspection{
+			ID: r.Id, InspectionType: api.InspectionType(version.InspectionType), CompletedAt: completedAt.UTC(), ReceivedAt: now.UTC(),
+			DefectsFound: len(tracked),
+		},
+	})
+	if err != nil {
+		return err
 	}
 	return s.log(ctx, tx, actor, "submitted", r.Id, now, struct {
 		VehicleID    uuid.UUID `json:"vehicle_id"`
@@ -434,6 +444,29 @@ func (s Store) Amend(ctx context.Context, actor access.Actor, driverID *uuid.UUI
 		}
 		err = q.InsertAmendment(ctx, db.InsertAmendmentParams{
 			ID: a.ID, OrgID: actor.OrgID, InspectionID: id, AuthorID: a.AuthorID, CreatedAt: a.CreatedAt, Text: a.Text,
+		})
+		if err != nil {
+			return err
+		}
+		version, _, err := getTemplate(ctx, q, actor.OrgID, row.TemplateVersionID)
+		if err != nil {
+			return err
+		}
+		found, err := q.ListAnswers(ctx, db.ListAnswersParams{OrgID: actor.OrgID, InspectionID: id})
+		if err != nil {
+			return err
+		}
+		reported := 0
+		for _, answer := range found {
+			if answer.DefectID != nil {
+				reported++
+			}
+		}
+		err = events.Write(ctx, tx, actor.OrgID, row.VehicleID, &actor.UserID, "", events.Payload{
+			Type: api.EventTypeInspectionAmended, At: a.CreatedAt, Amendment: &events.Amendment{ID: a.ID, Text: a.Text}, Inspection: &events.Inspection{
+				ID: id, InspectionType: api.InspectionType(version.InspectionType), CompletedAt: row.CompletedAt.UTC(), ReceivedAt: row.ReceivedAt.UTC(),
+				DefectsFound: reported,
+			},
 		})
 		if err != nil {
 			return err

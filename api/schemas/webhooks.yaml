@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+WebhookUrl:
+  type: string
+  minLength: 1
+  maxLength: 2000
+  description: >-
+    An https address without a user name or password. It can use http only if it leads to a
+    network that the server's settings allow.
+  example: https://maintenance.example.com/kilroy
+
+EventTypes:
+  type: array
+  description: The events to send.
+  minItems: 1
+  items:
+    $ref: enums.yaml#/EventType
+
+Webhook:
+  type: object
+  required: [id, url, event_types, created_at]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    url:
+      $ref: "#/WebhookUrl"
+    event_types:
+      $ref: "#/EventTypes"
+    created_at:
+      type: string
+      format: date-time
+
+NewWebhook:
+  type: object
+  required: [url, event_types]
+  properties:
+    url:
+      $ref: "#/WebhookUrl"
+    event_types:
+      $ref: "#/EventTypes"
+
+CreatedWebhook:
+  type: object
+  required: [webhook, secret]
+  properties:
+    webhook:
+      $ref: "#/Webhook"
+    secret:
+      type: string
+      description: The receiver needs it to check signatures. The server never shows it again.
+      example: whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSwMfKQ9r8GKYo=
+
+WebhookChanges:
+  type: object
+  properties:
+    url:
+      $ref: "#/WebhookUrl"
+    event_types:
+      $ref: "#/EventTypes"
+
+WebhookList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/Webhook"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+WebhookDeliveryStatus:
+  type: string
+  description: >-
+    `pending` until the receiver has answered with a status from 200 to 299, or the server has
+    given up.
+  enum: [pending, delivered, failed]
+
+WebhookError:
+  type: string
+  enum: [address_not_allowed, dns_failed, tls_failed, timeout, connection_failed, bad_status]
+
+WebhookAttempt:
+  type: object
+  required: [number, at]
+  properties:
+    number:
+      type: integer
+      description: Counts from 1 for each delivery.
+    at:
+      type: string
+      format: date-time
+    response_status:
+      type: integer
+      description: The HTTP status of the answer. Not set if there was none.
+    error:
+      allOf:
+        - $ref: "#/WebhookError"
+      description: Why the try failed. Not set if it did not.
+
+WebhookDelivery:
+  type: object
+  required: [id, event_id, event_type, event_at, status, attempts]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    event_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: The receiver gets it as `webhook-id`, the same one with every try.
+    event_type:
+      $ref: enums.yaml#/EventType
+    event_at:
+      type: string
+      format: date-time
+    status:
+      $ref: "#/WebhookDeliveryStatus"
+    attempts:
+      type: array
+      description: Every try, the first one first.
+      items:
+        $ref: "#/WebhookAttempt"
+
+WebhookDeliveryList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/WebhookDelivery"
+    next_cursor:
+      $ref: common.yaml#/NextCursor

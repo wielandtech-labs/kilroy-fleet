@@ -4,9 +4,11 @@ package config_test
 
 import (
 	"log/slog"
+	"net/mail"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +16,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/config"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/notify"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/tagcrypto"
 )
 
@@ -57,16 +60,18 @@ func TestLoadOverrides(t *testing.T) {
 
 func TestLoadNamesEveryInvalidVariable(t *testing.T) {
 	_, err := load(map[string]string{
-		"KILROY_DATABASE_URL":    "postgres://kilroy:hunter2@db.example:port/kilroy",
-		"KILROY_LISTEN_ADDR":     "8080",
-		"KILROY_LOG_LEVEL":       "loud",
-		"KILROY_PUBLIC_URL":      "kilroy.example.com",
-		"KILROY_TRUSTED_PROXIES": "10.0.0.1",
+		"KILROY_DATABASE_URL":             "postgres://kilroy:hunter2@db.example:port/kilroy",
+		"KILROY_LISTEN_ADDR":              "8080",
+		"KILROY_LOG_LEVEL":                "loud",
+		"KILROY_PUBLIC_URL":               "kilroy.example.com",
+		"KILROY_TRUSTED_PROXIES":          "10.0.0.1",
+		"KILROY_WEBHOOK_ALLOWED_NETWORKS": "10.0.0.0/8,office",
+		"KILROY_SMTP_ADDR":                "smtp.example.com", "KILROY_SMTP_PASSWORD": "hunter2",
 	})
 	if err == nil {
 		t.Fatal("no error")
 	}
-	for _, name := range []string{"KILROY_DATABASE_URL", "KILROY_LISTEN_ADDR", "KILROY_LOG_LEVEL", "KILROY_PUBLIC_URL", "KILROY_TRUSTED_PROXIES"} {
+	for _, name := range []string{"KILROY_DATABASE_URL", "KILROY_LISTEN_ADDR", "KILROY_LOG_LEVEL", "KILROY_PUBLIC_URL", "KILROY_TRUSTED_PROXIES", "KILROY_WEBHOOK_ALLOWED_NETWORKS", "KILROY_SMTP_ADDR"} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("error does not name %s: %v", name, err)
 		}
@@ -183,6 +188,43 @@ func TestLoadPhotos(t *testing.T) {
 	} {
 		if _, err := load(env); err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "hunter3") {
 			t.Errorf("error = %v, want one with %q and without the key", err, want)
+		}
+	}
+}
+
+func TestLoadMailer(t *testing.T) {
+	const from = "Kilroy Fleet <kilroy@example.com>"
+	sender := mail.Address{Name: "Kilroy Fleet", Address: "kilroy@example.com"}
+	for name, tt := range map[string]struct {
+		addr, security, username, password, from string
+		want                                     *notify.Mailer
+		problem                                  string
+	}{
+		"none":     {},
+		"starttls": {"smtp.example.com:587", "", "kilroy", "hunter2", from, &notify.Mailer{Addr: "smtp.example.com:587", Security: notify.StartTLS, Username: "kilroy", Password: "hunter2", From: sender}, ""},
+		"tls":      {"smtp.example.com:465", "tls", "", "", from, &notify.Mailer{Addr: "smtp.example.com:465", Security: notify.ImplicitTLS, From: sender}, ""},
+		"local":    {"localhost:25", "none", "", "", from, &notify.Mailer{Addr: "localhost:25", Security: notify.NoTLS, From: sender}, ""},
+
+		"no address":             {"", "", "kilroy", "hunter2", from, nil, "KILROY_SMTP_ADDR"},
+		"no port":                {"smtp.example.com", "", "", "", from, nil, "KILROY_SMTP_ADDR"},
+		"no host":                {":587", "", "", "", from, nil, "KILROY_SMTP_ADDR"},
+		"no sender":              {"smtp.example.com:587", "", "", "", "", nil, "KILROY_SMTP_FROM"},
+		"bad sender":             {"smtp.example.com:587", "", "", "", "Kilroy Fleet", nil, "KILROY_SMTP_FROM"},
+		"bad security":           {"smtp.example.com:587", "ssl", "", "", from, nil, "KILROY_SMTP_SECURITY"},
+		"no username":            {"smtp.example.com:587", "", "", "hunter2", from, nil, "KILROY_SMTP_USERNAME"},
+		"no password":            {"smtp.example.com:587", "", "kilroy", "", from, nil, "KILROY_SMTP_PASSWORD"},
+		"password in plain text": {"smtp.example.com:25", "none", "kilroy", "hunter2", from, nil, "KILROY_SMTP_SECURITY"},
+	} {
+		cfg, err := load(map[string]string{
+			"KILROY_DATABASE_URL": databaseURL, "KILROY_SMTP_ADDR": tt.addr, "KILROY_SMTP_SECURITY": tt.security,
+			"KILROY_SMTP_USERNAME": tt.username, "KILROY_SMTP_PASSWORD": tt.password, "KILROY_SMTP_FROM": tt.from,
+		})
+		if tt.problem != "" {
+			if err == nil || !strings.Contains(err.Error(), tt.problem) || strings.Contains(err.Error(), "hunter2") {
+				t.Errorf("%s: error %v, want one about %s without the password", name, err, tt.problem)
+			}
+		} else if err != nil || !reflect.DeepEqual(cfg.Mailer, tt.want) {
+			t.Errorf("%s: got %+v, %v, want %+v", name, cfg.Mailer, err, tt.want)
 		}
 	}
 }

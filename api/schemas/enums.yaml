@@ -71,3 +71,21 @@ FmcsaItem:
     - coupling_devices
     - wheels_rims
     - emergency_equipment
+
+AlertKind:
+  type: string
+  description: What an email can tell someone about.
+  enum: [safety_defect, hold, missed_inspection]
+
+EventType:
+  type: string
+  description: What a webhook can tell another system about.
+  enum:
+    - defect.reported
+    - defect.changed
+    - certification.signed
+    - inspection.submitted
+    - inspection.amended
+    - inspection.missed
+    - hold.placed
+    - hold.released

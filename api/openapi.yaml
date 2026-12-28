@@ -32,6 +32,14 @@ paths:
     $ref: paths/users.yaml#/item
   /api/v1/users/{user_id}/password-reset:
     $ref: paths/password.yaml#/issue
+  /api/v1/users/{user_id}/alerts:
+    $ref: paths/alerts.yaml#/item
+  /api/v1/webhooks:
+    $ref: paths/webhooks.yaml#/collection
+  /api/v1/webhooks/{webhook_id}:
+    $ref: paths/webhooks.yaml#/item
+  /api/v1/webhooks/{webhook_id}/deliveries:
+    $ref: paths/webhooks.yaml#/deliveries
   /api/v1/people:
     $ref: paths/people.yaml#/collection
   /api/v1/sites:
@@ -187,6 +195,8 @@ components:
       $ref: schemas/common.yaml#/NextCursor
     Problem:
       $ref: schemas/common.yaml#/Problem
+    AlertKind:
+      $ref: schemas/enums.yaml#/AlertKind
     AnswerResult:
       $ref: schemas/enums.yaml#/AnswerResult
     CertificationKind:
@@ -195,6 +205,8 @@ components:
       $ref: schemas/enums.yaml#/DefectSeverity
     DefectStatus:
       $ref: schemas/enums.yaml#/DefectStatus
+    EventType:
+      $ref: schemas/enums.yaml#/EventType
     ExpectedStatus:
       $ref: schemas/enums.yaml#/ExpectedStatus
     FmcsaItem:

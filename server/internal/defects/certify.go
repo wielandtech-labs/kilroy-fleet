@@ -15,6 +15,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/audit"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/events"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/records"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
 )
@@ -132,8 +133,14 @@ func (s Store) Certify(ctx context.Context, actor access.Actor, id uuid.UUID, re
 		if err != nil {
 			return err
 		}
-		after, err = detail(ctx, q, actor.OrgID, id)
-		return err
+		if after, err = detail(ctx, q, actor.OrgID, id); err != nil {
+			return err
+		}
+		return events.Write(ctx, tx, actor.OrgID, d.VehicleID, &actor.UserID, "", events.Payload{
+			Type: api.EventTypeCertificationSigned, At: c.SignedAt, Defect: after.announced(), Certification: &events.Certification{
+				ID: c.ID, Kind: c.Kind, Reason: c.Reason, Statement: c.Statement, RecordSHA256: hex.EncodeToString(hash[:]),
+			},
+		})
 	})
 	return after, err
 }

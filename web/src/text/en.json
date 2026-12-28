@@ -20,7 +20,9 @@
     "vehicle_types": "Vehicle types",
     "templates": "Templates",
     "users": "Users",
-    "enroll": "Connect phones"
+    "enroll": "Connect phones",
+    "alerts": "Email alerts",
+    "webhooks": "Webhooks"
   },
   "sign_in": {
     "title": "Sign in",
@@ -524,11 +526,9 @@
     "make": "Make a password link",
     "title": "Password link for {{name}}",
     "text": "Send this link to {{name}} yourself. Anyone who has it can choose the password for this account. It works once, until {{until}}, and replaces any earlier link.",
-    "once": "You cannot see it again after you close this.",
     "link": "Link",
     "copy": "Copy link",
-    "copied": "The link is copied.",
-    "not_copied": "Your browser did not copy the link. Select it and copy it yourself."
+    "copied": "The link is copied."
   },
   "devices": {
     "title": "Signed-in devices",
@@ -864,6 +864,90 @@
     "title": "Use the driver app",
     "text": "You are signed in as a driver. Inspections are done in the Kilroy Fleet app on your phone, and this website has no screens for drivers."
   },
+  "copy": {
+    "once": "You cannot see it again after you close this.",
+    "not_copied": "Your browser did not copy it. Select the text and copy it yourself."
+  },
+  "alerts": {
+    "title": "Email alerts",
+    "text": "Choose what to send to {{email}}. An email goes out for each new problem at the sites that you choose.",
+    "site": "Site",
+    "kind_at": "{{kind}} at {{site}}",
+    "saved": "The email alerts are saved.",
+    "no_mail_server": "This server cannot send emails yet. Whoever runs it has to set up a mail server first. You can already choose."
+  },
+  "alert_kind": {
+    "safety_defect": "Safety-critical defects",
+    "hold": "Holds",
+    "missed_inspection": "Missed inspections"
+  },
+  "webhooks": {
+    "title": "Webhooks",
+    "one": "Webhook",
+    "text": "A webhook tells another system about events in your fleet as they happen, such as a new defect.",
+    "add": "Add a webhook",
+    "edit": "Edit",
+    "edit_named": "Edit {{url}}",
+    "edit_title": "Edit webhook",
+    "delete": "Delete",
+    "delete_named": "Delete {{url}}",
+    "delete_title": "Delete this webhook?",
+    "delete_text": "Nothing more is sent to {{url}}, and its delivery log is deleted. You cannot undo this.",
+    "deleted": "The webhook is deleted.",
+    "url": "Address",
+    "url_hint": "The other system tells you this address. It must start with https://, except in a network that the server allows.",
+    "url_invalid": "Enter a web address that starts with https://.",
+    "events": "Events",
+    "created": "Added",
+    "saved": "The webhook is saved.",
+    "empty": "No webhooks yet",
+    "empty_text": "Add one to connect a maintenance system or another tool.",
+    "secret_title": "Secret of the webhook",
+    "secret_text": "Enter this secret in the other system. It uses the secret to check that a message really comes from this server.",
+    "secret": "Secret",
+    "secret_copy": "Copy secret",
+    "secret_copied": "The secret is copied."
+  },
+  "event_type": {
+    "defect": {
+      "reported": "Defect reported",
+      "changed": "Defect changed"
+    },
+    "certification": {
+      "signed": "Repair certification signed"
+    },
+    "inspection": {
+      "submitted": "Inspection submitted",
+      "amended": "Note added to an inspection",
+      "missed": "Inspections missed"
+    },
+    "hold": {
+      "placed": "Hold placed",
+      "released": "Hold released"
+    }
+  },
+  "deliveries": {
+    "title": "Delivery log",
+    "refresh": "Refresh",
+    "text": "What was sent in the last 30 days, the latest first. If the other system does not accept an event, the server tries again for about 28 hours.",
+    "event": "Event",
+    "at": "Happened",
+    "status": "Status",
+    "tries": "Tries",
+    "event_id": "webhook-id",
+    "answered": "{{time}}: answered with {{status}}",
+    "not_answered": "{{time}}: {{reason}}",
+    "empty": "Nothing sent yet",
+    "empty_text": "The next event that this webhook asks for appears here."
+  },
+  "webhook_error": {
+    "address_not_allowed": "the address leads to a private network",
+    "dns_failed": "the address was not found",
+    "tls_failed": "the secure connection failed",
+    "timeout": "no answer in time",
+    "connection_failed": "no connection",
+    "bad_status": "the answer was an error"
+  },
   "not_found": {
     "title": "Page not found",
     "text": "The address may be wrong, or the page may have moved."
@@ -915,6 +999,8 @@
     "not_a_photo": "A file could not be read as a photo. Choose a different one.",
     "photo_too_large": "This photo is too large. Choose a smaller one.",
     "hash_mismatch": "The photo arrived damaged. Add it again.",
+    "address_not_allowed": "This address leads to a private network. Use a public one, or ask whoever runs the server to allow that network.",
+    "address_not_found": "No server was found under this address. Check it for typing mistakes.",
     "other": "Something went wrong. Try again."
   },
   "form": {
@@ -985,6 +1071,11 @@
       "active": "Active",
       "damaged": "Damaged",
       "retired": "Retired"
+    },
+    "delivery": {
+      "pending": "Not delivered yet",
+      "delivered": "Delivered",
+      "failed": "Failed"
     }
   }
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/access"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/events"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
 )
 
@@ -96,6 +97,9 @@ func (s Store) PlaceHold(ctx context.Context, actor access.Actor, vehicleID uuid
 		}); err != nil {
 			return err
 		}
+		if err := s.announceHold(ctx, tx, actor, vehicleID, placed); err != nil {
+			return err
+		}
 		return s.log(ctx, tx, actor, "vehicle", "held", vehicleID, nil, auditedHold{id, reason})
 	})
 	return placed, err
@@ -124,9 +128,24 @@ func (s Store) ReleaseHold(ctx context.Context, actor access.Actor, vehicleID, i
 		}); err != nil {
 			return err
 		}
+		if err := s.announceHold(ctx, tx, actor, vehicleID, released); err != nil {
+			return err
+		}
 		return s.log(ctx, tx, actor, "vehicle", "hold_released", vehicleID, auditedHold{id, row.Reason}, auditedHold{id, reason})
 	})
 	return released, err
+}
+
+// announceHold tells webhooks that a hold was placed or released. Placing one also causes an
+// email.
+func (s Store) announceHold(ctx context.Context, tx pgx.Tx, actor access.Actor, vehicleID uuid.UUID, h Hold) error {
+	p := events.Payload{Type: api.EventTypeHoldPlaced, At: h.PlacedAt, Hold: &events.Hold{ID: h.ID, Reason: h.Reason}}
+	alert := api.AlertKindHold
+	if h.Release != nil {
+		p.Type, p.At, p.Hold.ReleaseReason = api.EventTypeHoldReleased, h.Release.At, &h.Release.Reason
+		alert = ""
+	}
+	return events.Write(ctx, tx, actor.OrgID, vehicleID, &actor.UserID, alert, p)
 }
 
 // auditedHold is what the audit log keeps when a hold is placed or released, with the reason
