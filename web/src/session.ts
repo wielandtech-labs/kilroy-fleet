@@ -57,10 +57,20 @@ export function useSession() {
   })
 }
 
+/** What the server says about itself. */
+export function useMeta() {
+  return useQuery({ queryKey: metaKey, queryFn: () => call(getMeta()), staleTime: Infinity })
+}
+
 /** The organization's name, or '' until it is known. */
 export function useOrgName(): string {
-  const meta = useQuery({ queryKey: metaKey, queryFn: () => call(getMeta()), staleTime: Infinity })
-  return meta.data?.organization_name ?? ''
+  return useMeta().data?.organization_name ?? ''
+}
+
+/** Whether to offer what only admins can do. The server checks again on every request. */
+export function useIsAdmin(): boolean {
+  const { data: user } = useSession()
+  return !!user && hasRole(user, [])
 }
 
 /** Whether the user holds one of the roles. Admins can do everything that other roles can. */

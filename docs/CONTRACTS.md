@@ -45,6 +45,10 @@ Names and rules that more than one issue depends on. If an issue and this file d
 - The app ignores the host. It sends the full raw string to its own server.
 - Opening the address in a browser shows a help page and records nothing.
 
+## Enrollment code
+
+The QR code that connects a phone to a server holds only `public_url` from `/api/v1/meta`, as plain text, such as `https://kilroy.example.com`. It holds no secret and signs nobody in.
+
 ## Secure tag verification (NTAG 424 DNA)
 
 Plain UID and counter mirroring, with the MAC input offset equal to the MAC offset, so the MAC covers an empty message.

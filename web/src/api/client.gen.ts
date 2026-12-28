@@ -182,6 +182,8 @@ export interface Meta {
   minimum_app_version: string;
   /** Empty until the server has an organization. */
   organization_name: string;
+  /** The address that people and the driver app use for this server, without a slash at the end. */
+  public_url: string;
   server_version: string;
 }
 

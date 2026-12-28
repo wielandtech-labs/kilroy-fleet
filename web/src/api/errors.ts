@@ -7,13 +7,15 @@ export class ApiError extends Error {
   code: string
   status: number // 0 if there was no usable answer
   retryAfter: number // seconds, or 0
+  problem?: Partial<Problem> // the whole answer, for errors that carry more than a code
 
-  constructor(code: string, status = 0, retryAfter = 0) {
+  constructor(code: string, status = 0, retryAfter = 0, problem?: Partial<Problem>) {
     super(code)
     this.name = 'ApiError'
     this.code = code
     this.status = status
     this.retryAfter = retryAfter
+    this.problem = problem
   }
 }
 
@@ -34,8 +36,8 @@ export async function call<R extends Answer>(request: Promise<R>): Promise<Succe
     throw new ApiError('unreachable')
   }
   if (answer.status >= 200 && answer.status < 300) return answer.data as Success<R>
-  const { code } = answer.data as Partial<Problem>
-  throw new ApiError(code ?? 'other', answer.status, Number(answer.headers.get('Retry-After')) || 0)
+  const problem = answer.data as Partial<Problem>
+  throw new ApiError(problem.code ?? 'other', answer.status, Number(answer.headers.get('Retry-After')) || 0, problem)
 }
 
 export function hasCode(error: unknown, code: string): boolean {
@@ -54,6 +56,13 @@ export function errorText(error: unknown): string {
     case 'forbidden':
     case 'not_found':
     case 'unreachable':
+    case 'bad_request':
+    case 'name_taken':
+    case 'unit_number_taken':
+    case 'email_taken':
+    case 'last_admin':
+    case 'user_inactive':
+    case 'file_too_large':
       return t(`errors.${error.code}`)
     default:
       return t('errors.other')

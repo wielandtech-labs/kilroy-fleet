@@ -474,6 +474,11 @@ type Meta struct {
 	// Example: Example Freight
 	OrganizationName string `json:"organization_name"`
 
+	// PublicUrl The address that people and the driver app use for this server, without a slash at the end.
+	//
+	// Example: https://kilroy.example.com
+	PublicUrl string `json:"public_url"`
+
 	// ServerVersion Example: 1.4.0
 	ServerVersion string `json:"server_version"`
 }

@@ -105,7 +105,7 @@ func TestMeta(t *testing.T) {
 	if status := get(t, s.url+"/api/v1/meta", &meta); status != http.StatusOK {
 		t.Fatalf("GET /api/v1/meta = %d, want 200", status)
 	}
-	want := api.Meta{ServerVersion: "1.2.3", MinimumAppVersion: minimumAppVersion}
+	want := api.Meta{ServerVersion: "1.2.3", MinimumAppVersion: minimumAppVersion, PublicUrl: s.PublicURL}
 	if meta != want {
 		t.Errorf("meta without an organization = %+v, want %+v", meta, want)
 	}

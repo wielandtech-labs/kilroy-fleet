@@ -13,7 +13,7 @@ export default defineConfig({
   webServer: { command: 'npm run dev -- --port 5174 --strictPort', url: `${galleryURL}/gallery.html` },
   projects: [
     { name: 'accounts', testMatch: 'accounts.setup.ts', use: { baseURL: process.env.KILROY_PUBLIC_URL } },
-    { name: 'dashboard', testMatch: 'dashboard.spec.ts', dependencies: ['accounts'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
+    { name: 'dashboard', testMatch: ['dashboard.spec.ts', 'fleet.spec.ts'], dependencies: ['accounts'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     { name: 'components', testMatch: 'components.spec.ts', use: { baseURL: galleryURL } },
   ],
 })

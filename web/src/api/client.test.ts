@@ -5,7 +5,7 @@ import { getMeta } from './client.gen.ts'
 afterEach(() => vi.unstubAllGlobals())
 
 test('reads the server details from the same origin', async () => {
-  const meta = { server_version: '1.4.0', organization_name: 'Example Freight', minimum_app_version: '1.2.0' }
+  const meta = { server_version: '1.4.0', organization_name: 'Example Freight', minimum_app_version: '1.2.0', public_url: 'https://kilroy.example.com' }
   const fetch = vi.fn(async () => Response.json(meta))
   vi.stubGlobal('fetch', fetch)
 

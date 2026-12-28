@@ -12,7 +12,7 @@ test('needs a server address', async () => {
 })
 
 test("reads the details of the driver's own server", async () => {
-  const meta = { server_version: '1.4.0', organization_name: 'Example Freight', minimum_app_version: '1.2.0' }
+  const meta = { server_version: '1.4.0', organization_name: 'Example Freight', minimum_app_version: '1.2.0', public_url: 'https://kilroy.example.com' }
   const fetch = jest.fn(async () => new Response(JSON.stringify(meta)))
   globalThis.fetch = fetch as typeof globalThis.fetch
 

@@ -35,7 +35,7 @@ a { color: var(--primary); }
 }
 
 /* Controls are at least 44 px high, for gloves and small screens. */
-button {
+button, .button {
   min-height: 2.75rem;
   padding: 0 1rem;
   border: 1px solid var(--control-line);
@@ -47,7 +47,8 @@ button {
   white-space: nowrap;
   cursor: pointer;
 }
-button:hover { background: #e9edf2; }
+.button { display: inline-flex; align-items: center; text-decoration: none; }
+button:hover, .button:hover { background: #e9edf2; }
 button.primary { border-color: var(--primary); background: var(--primary); color: #fff; }
 button.primary:hover { background: var(--primary-dark); }
 button.danger { border-color: var(--danger); background: var(--danger); color: #fff; }
@@ -94,9 +95,12 @@ main p + p, main p + button { margin-top: 1rem; }
 .card form + .hint { margin-top: 1.25rem; }
 
 /* Forms */
-form { display: grid; gap: 1rem; }
+form, .stack { display: grid; gap: 1rem; }
 .field { display: grid; gap: 0.25rem; min-width: 0; }
-.field label { font-weight: 600; }
+.field label, legend { font-weight: 600; }
+fieldset { margin: 0; padding: 0; border: 0; }
+legend { padding: 0; }
+.field .checkbox label { font-weight: 400; }
 .hint { color: var(--muted); font-size: 0.9375rem; }
 input, select, textarea {
   width: 100%;
@@ -111,13 +115,28 @@ input, select, textarea {
 [aria-invalid="true"] { border-color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
 .field-error { color: var(--danger); font-weight: 600; }
 .form-error { padding: 0.75rem 1rem; border-left: 4px solid var(--danger); background: #fbeae9; color: #7a1712; }
-.checkbox { grid-template-columns: 1.5rem 1fr; align-items: center; column-gap: 0.5rem; }
+.checkbox { display: grid; grid-template-columns: 1.5rem 1fr; align-items: center; column-gap: 0.5rem; }
 .checkbox input { width: 1.5rem; height: 1.5rem; min-height: 0; margin: 0; accent-color: var(--primary); }
 .checkbox label { padding: 0.625rem 0; }
 .checkbox p { grid-column: 2; }
 
 .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; margin-bottom: 1rem; }
 .filters .field { flex: 1 1 12rem; max-width: 20rem; }
+
+/* Screens */
+main section + section, main .card + section, main .card + .card { margin-top: 1.5rem; }
+main section > h2 { margin-bottom: 0.75rem; }
+.details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: 1rem; margin: 0; }
+.details dt { color: var(--muted); font-size: 0.9375rem; }
+.details dd { margin: 0; overflow-wrap: anywhere; }
+.note { margin-bottom: 1rem; padding: 0.75rem 1rem; border-left: 4px solid var(--primary); background: #dfe8f4; }
+.note + .note { margin-top: 0; }
+.import { display: grid; gap: 1rem; max-width: 40rem; margin-bottom: 1.5rem; }
+.import p + p { margin-top: 0; }
+.enroll { display: grid; justify-items: center; gap: 1rem; max-width: 30rem; }
+.enroll svg { width: min(16rem, 100%); height: auto; }
+.enroll ol { width: 100%; margin: 0; padding-left: 1.5rem; }
+.address { font-weight: 700; }
 
 /* Tables */
 .table { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
@@ -126,6 +145,10 @@ table { width: 100%; border-collapse: collapse; }
 th, td { padding: 0.75rem 1rem; text-align: left; white-space: nowrap; }
 thead th { color: var(--muted); font-size: 0.9375rem; }
 tbody tr { border-top: 1px solid var(--line); }
+td ul { padding: 0; list-style: none; }
+td .problem { min-width: 16rem; max-width: 28rem; color: var(--danger); font-weight: 600; white-space: normal; }
+td .hint { min-width: 11rem; white-space: normal; }
+td .buttons { flex-wrap: nowrap; }
 .numeric { text-align: right; font-variant-numeric: tabular-nums; }
 .pager { display: flex; align-items: center; justify-content: end; gap: 0.75rem; margin-top: 0.75rem; }
 

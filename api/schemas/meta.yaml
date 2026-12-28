@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 Meta:
   type: object
-  required: [server_version, organization_name, minimum_app_version]
+  required: [server_version, organization_name, minimum_app_version, public_url]
   properties:
     server_version:
       type: string
@@ -14,3 +14,8 @@ Meta:
       type: string
       description: The oldest driver app version that this server accepts.
       example: 1.2.0
+    public_url:
+      type: string
+      format: uri
+      description: The address that people and the driver app use for this server, without a slash at the end.
+      example: https://kilroy.example.com

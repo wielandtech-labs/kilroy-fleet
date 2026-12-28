@@ -11,7 +11,12 @@ test.beforeEach(({ page }) => {
   })
 })
 
-for (const role of ['manager', 'mechanic']) {
+const menus = {
+  manager: ['Home', 'Vehicles', 'Vehicle types', 'Sites', 'Connect phones'],
+  mechanic: ['Home', 'Vehicles'],
+}
+
+for (const [role, menu] of Object.entries(menus)) {
   test(`a ${role} signs in, sees the menu and signs out`, async ({ page }) => {
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in')
@@ -19,7 +24,7 @@ for (const role of ['manager', 'mechanic']) {
     await signIn(page, `${role}@example.com`)
     await expect(page.getByRole('banner').getByRole('link')).toHaveText('Example Freight')
     await page.setViewportSize(sizes[1])
-    await expect(page.getByRole('navigation').getByRole('link')).toHaveText(['Home'])
+    await expect(page.getByRole('navigation').getByRole('link')).toHaveText(menu)
     await checkPage(page, `home-${role}`)
     await page.getByRole('button', { name: 'Sign out' }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in')

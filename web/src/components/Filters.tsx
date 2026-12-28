@@ -6,9 +6,10 @@ import type { Option } from './Form.tsx'
 
 const typingPause = 300 // milliseconds
 
+/** A select that is not set shows everything, unless its `unset` text says otherwise. */
 export type Filter =
   | { name: string; label: string; type: 'search' }
-  | { name: string; label: string; type: 'select'; options: Option[] }
+  | { name: string; label: string; type: 'select'; options: Option[]; unset?: string }
 
 /**
  * Keeps the values of a screen's filters in its address, so that they survive a reload and
@@ -51,7 +52,7 @@ export function Filters({ filters, values, onChange }: Props) {
               <SearchInput id={`${id}-${filter.name}`} value={value} onChange={change} />
             ) : (
               <select id={`${id}-${filter.name}`} value={value} onChange={(event) => change(event.target.value)}>
-                <option value="">{t('filters.all')}</option>
+                <option value="">{filter.unset ?? t('filters.all')}</option>
                 {filter.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             )}
