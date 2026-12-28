@@ -40,10 +40,14 @@ They read their settings from environment variables:
 | `KILROY_LISTEN_ADDR` | `127.0.0.1:8080` | Address and port to listen on; `:8080` means every address |
 | `KILROY_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `KILROY_TRUSTED_PROXIES` | none | Networks of the reverse proxies in front of the server, such as `127.0.0.1/32,172.16.0.0/12` |
+| `KILROY_TAG_KEYS` | none | Master keys for secure tags, written `version:key` and separated by commas or line breaks |
+| `KILROY_TAG_KEYS_FILE` | none | A file that holds those keys; use it instead of `KILROY_TAG_KEYS` |
 
 Behind a reverse proxy, set `KILROY_TRUSTED_PROXIES`. Repeated wrong passwords from one address are blocked for up to 15 minutes, and without this setting everyone seems to share the proxy's address.
 
 A password link works once, for 24 hours. It opens a page of the dashboard, so `kilroy serve` must be running.
+
+In `KILROY_TAG_KEYS`, a version is a number from 1 to 255. A key is 64 random hex characters, such as the output of `openssl rand -hex 32`. Keep a copy somewhere safe: without the key that a tag was written with, its codes cannot be checked, and it must be written again.
 
 `kilroy migrate` creates a Postgres role named `kilroy_app`, so the user in `KILROY_DATABASE_URL` must be allowed to create roles. The other commands switch to that role, which can add audit entries but not change or delete them.
 
