@@ -1,0 +1,402 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+DefectRevision:
+  type: integer
+  description: >-
+    The number of the defect's latest event. Send the one that you last read with every change.
+    The change is refused if someone else changed the defect since.
+  example: 3
+
+Defect:
+  type: object
+  required:
+    - id
+    - revision
+    - vehicle_id
+    - status
+    - severity
+    - reported_at
+    - reported_by
+    - note
+    - photo_ids
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    revision:
+      $ref: "#/DefectRevision"
+    vehicle_id:
+      $ref: common.yaml#/Id
+    component_id:
+      $ref: common.yaml#/Id
+    zone_name:
+      type: string
+      description: The name of the component's zone when the defect was reported. Set if `component_id` is.
+    component_name:
+      type: string
+      description: The component's name when the defect was reported. Set if `component_id` is.
+    status:
+      $ref: enums.yaml#/DefectStatus
+    severity:
+      $ref: enums.yaml#/DefectSeverity
+    assignee_id:
+      $ref: common.yaml#/Id
+    reported_at:
+      type: string
+      format: date-time
+      description: >-
+        When the driver signed the inspection, corrected as `completed_at` is there, or when the
+        manager created the defect.
+    reported_by:
+      $ref: common.yaml#/Id
+    inspection_id:
+      $ref: common.yaml#/Id
+    note:
+      type: string
+      description: What the first report said.
+    photo_ids:
+      $ref: inspections.yaml#/PhotoIds
+
+DefectList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/Defect"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+DefectDetail:
+  type: object
+  required: [defect, events, certifications]
+  properties:
+    defect:
+      $ref: "#/Defect"
+    events:
+      type: array
+      description: >-
+        The whole history, the oldest event first. Replaying it gives the defect's status,
+        severity and assignee.
+      items:
+        $ref: "#/DefectEvent"
+    certifications:
+      type: array
+      description: >-
+        The oldest first. If the defect was reopened, the earlier ones stay here but no longer
+        count.
+      items:
+        $ref: "#/Certification"
+
+DefectEventKind:
+  type: string
+  enum: [reported, still_present, status_changed, severity_changed, assigned, commented, work_recorded]
+
+DefectEvent:
+  type: object
+  required: [number, kind, at, photo_ids]
+  properties:
+    number:
+      type: integer
+      description: Counts from 1 for each defect. It gives the order, even if the server's clock was set back.
+    kind:
+      $ref: "#/DefectEventKind"
+    actor_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: Who did it. Not set if the server did.
+    at:
+      type: string
+      format: date-time
+      description: When the server saved it.
+    status:
+      allOf:
+        - $ref: enums.yaml#/DefectStatus
+      description: The new status, for `reported` and `status_changed`.
+    severity:
+      allOf:
+        - $ref: enums.yaml#/DefectSeverity
+      description: The new severity, for `reported` and `severity_changed`.
+    assignee_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: The new assignee, for `assigned`. Not set if it is nobody.
+    text:
+      type: string
+      description: The driver's note, the reason for a change, the comment, or what work was done.
+    inspection_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: The inspection that reported it, for `reported` and `still_present`.
+    photo_ids:
+      $ref: inspections.yaml#/PhotoIds
+    work:
+      $ref: "#/DefectWork"
+    certification_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: The certification that resolved the defect. Set if the new status is `resolved`.
+
+DefectWork:
+  type: object
+  description: For `work_recorded`.
+  required: [parts]
+  properties:
+    parts:
+      type: array
+      items:
+        $ref: "#/DefectPart"
+    labor_hours:
+      type: number
+      format: double
+    meter_reading:
+      type: number
+      format: double
+    meter_unit:
+      allOf:
+        - $ref: enums.yaml#/MeterUnit
+      description: The vehicle's unit at that time. Set if `meter_reading` is.
+
+DefectPart:
+  type: object
+  required: [name, quantity]
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 200
+      example: H11 bulb
+    quantity:
+      type: number
+      format: double
+      description: More than 0. It can be a fraction, such as 1.5 liters.
+      example: 2
+
+NewDefect:
+  type: object
+  required: [vehicle_id, severity, note]
+  properties:
+    vehicle_id:
+      $ref: common.yaml#/Id
+    component_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: A component from any published template of the vehicle's type.
+    severity:
+      $ref: enums.yaml#/DefectSeverity
+    note:
+      type: string
+      minLength: 1
+      maxLength: 2000
+      example: Oil under the engine after parking overnight
+    photo_ids:
+      $ref: inspections.yaml#/PhotoIds
+
+DefectStatusChange:
+  type: object
+  required: [revision, status]
+  properties:
+    revision:
+      $ref: "#/DefectRevision"
+    status:
+      $ref: enums.yaml#/DefectStatus
+    reason:
+      type: string
+      maxLength: 2000
+      example: Same light is out again
+
+DefectSeverityChange:
+  type: object
+  required: [revision, severity]
+  properties:
+    revision:
+      $ref: "#/DefectRevision"
+    severity:
+      $ref: enums.yaml#/DefectSeverity
+    reason:
+      type: string
+      maxLength: 2000
+      example: The crack is in the lens only
+
+DefectAssignment:
+  type: object
+  required: [revision]
+  properties:
+    revision:
+      $ref: "#/DefectRevision"
+    assignee_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: Leave it out to assign the defect to nobody.
+
+NewDefectComment:
+  type: object
+  required: [revision, text]
+  properties:
+    revision:
+      $ref: "#/DefectRevision"
+    text:
+      type: string
+      minLength: 1
+      maxLength: 2000
+
+NewDefectWork:
+  type: object
+  required: [revision, description]
+  properties:
+    revision:
+      $ref: "#/DefectRevision"
+    description:
+      type: string
+      minLength: 1
+      maxLength: 2000
+      example: Replaced both low beam bulbs
+    parts:
+      type: array
+      maxItems: 100
+      items:
+        $ref: "#/DefectPart"
+    labor_hours:
+      type: number
+      format: double
+      description: From 0 to 1000.
+      example: 0.5
+    meter_reading:
+      type: number
+      format: double
+      description: In the vehicle's meter unit.
+      example: 184230
+    photo_ids:
+      $ref: inspections.yaml#/PhotoIds
+
+CertificationStatement:
+  type: object
+  required: [kind, version, text]
+  properties:
+    kind:
+      $ref: enums.yaml#/CertificationKind
+    version:
+      type: integer
+      description: Goes up by one when the wording changes. Each kind has its own versions.
+      example: 1
+    text:
+      type: string
+
+CertificationStatements:
+  type: object
+  required: [statements]
+  properties:
+    statements:
+      type: array
+      items:
+        $ref: "#/CertificationStatement"
+
+NewCertification:
+  type: object
+  required: [revision, kind, statement_version]
+  properties:
+    revision:
+      $ref: "#/DefectRevision"
+    kind:
+      $ref: enums.yaml#/CertificationKind
+    statement_version:
+      type: integer
+      description: The version of the statement that the signer saw.
+      example: 1
+    reason:
+      type: string
+      maxLength: 2000
+      description: Why no repair is needed. Only for `repair_unnecessary`, which needs it.
+      example: The mark is dirt, not a crack
+
+Certification:
+  type: object
+  required: [id, revision, kind, statement, statement_version, signer_id, signed_at, record_sha256]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    revision:
+      type: integer
+      description: The defect's revision that the signer saw.
+    kind:
+      $ref: enums.yaml#/CertificationKind
+    reason:
+      type: string
+    statement:
+      type: string
+      description: The exact text that the signer saw, even if the wording changed since.
+    statement_version:
+      type: integer
+    signer_id:
+      $ref: common.yaml#/Id
+    signed_at:
+      type: string
+      format: date-time
+    record_sha256:
+      type: string
+      description: The hash of the signed record, in hex.
+
+CertificationRecord:
+  description: >-
+    What the signer signed. The hash covers exactly this, in the form that docs/CONTRACTS.md
+    describes.
+  type: object
+  required:
+    - id
+    - defect_id
+    - vehicle_id
+    - reported_at
+    - events
+    - kind
+    - statement
+    - statement_version
+    - signer_id
+    - signed_at
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    defect_id:
+      $ref: common.yaml#/Id
+    vehicle_id:
+      $ref: common.yaml#/Id
+    component_id:
+      $ref: common.yaml#/Id
+    zone_name:
+      type: string
+    component_name:
+      type: string
+    reported_at:
+      type: string
+      format: date-time
+    events:
+      type: array
+      description: The defect's history up to the revision that the signer saw.
+      items:
+        $ref: "#/DefectEvent"
+    kind:
+      $ref: enums.yaml#/CertificationKind
+    reason:
+      type: string
+    statement:
+      type: string
+    statement_version:
+      type: integer
+    signer_id:
+      $ref: common.yaml#/Id
+    signed_at:
+      type: string
+      format: date-time
+
+CertificationCheck:
+  type: object
+  required: [matches, record_sha256, record]
+  properties:
+    matches:
+      type: boolean
+      description: >-
+        Whether the record still has the hash from the time of signing. If not, someone changed
+        it in the database.
+    record_sha256:
+      type: string
+      description: The hash from the time of signing, in hex.
+    record:
+      $ref: "#/CertificationRecord"

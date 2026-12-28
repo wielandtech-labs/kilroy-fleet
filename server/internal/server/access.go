@@ -22,8 +22,12 @@ const sessionCookie = "__Host-kilroy_session"
 const maxBody = 1 << 20 // bytes
 
 var (
-	adminOnly = access.Role(api.RoleAdmin)
-	managers  = access.Role(api.RoleManager)
+	adminOnly  = access.Role(api.RoleAdmin)
+	managers   = access.Role(api.RoleManager)
+	shop       = access.Role(api.RoleMechanic, api.RoleManager)
+	certifiers = access.Permission(api.PermissionCertifyRepairs)
+	// Whoever can sign a certification must be able to read what they sign.
+	defectReaders = shop.Or(certifiers)
 )
 
 // rules says who may use each operation. One without a rule is closed to everyone, and a
@@ -38,6 +42,7 @@ var rules = map[string]access.Rule{
 	"POST /api/v1/app-session/refresh": access.Public,
 
 	"PUT /api/v1/password":                        access.SignedIn,
+	"POST /api/v1/password/confirm":               access.SignedIn,
 	"POST /api/v1/password/reset":                 access.Public,
 	"POST /api/v1/users/{user_id}/password-reset": adminOnly,
 
@@ -81,6 +86,20 @@ var rules = map[string]access.Rule{
 	"GET /api/v1/inspections/{inspection_id}":             access.Role(api.RoleManager, api.RoleDriver),
 	"PUT /api/v1/inspections/{inspection_id}":             access.Role(api.RoleDriver),
 	"POST /api/v1/inspections/{inspection_id}/amendments": access.Role(api.RoleManager, api.RoleDriver),
+
+	// Lowering the severity of a safety defect needs a manager, which the operation checks.
+	"GET /api/v1/defects":                       defectReaders,
+	"POST /api/v1/defects":                      managers,
+	"GET /api/v1/defects/{defect_id}":           defectReaders,
+	"POST /api/v1/defects/{defect_id}/status":   shop,
+	"POST /api/v1/defects/{defect_id}/severity": shop,
+	"POST /api/v1/defects/{defect_id}/assignee": shop,
+	"POST /api/v1/defects/{defect_id}/comments": shop,
+	"POST /api/v1/defects/{defect_id}/work":     shop,
+
+	"GET /api/v1/certification-statements":                                    access.SignedIn,
+	"POST /api/v1/defects/{defect_id}/certifications":                         certifiers,
+	"GET /api/v1/defects/{defect_id}/certifications/{certification_id}/check": defectReaders,
 
 	"GET /api/v1/template-drafts":                              adminOnly,
 	"POST /api/v1/template-drafts":                             adminOnly,

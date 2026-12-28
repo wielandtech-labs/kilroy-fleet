@@ -5,12 +5,17 @@
 package migrate_test
 
 import (
+	"errors"
 	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
 	"github.com/testcontainers/testcontainers-go"
@@ -18,6 +23,7 @@ import (
 
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/migrate"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/testdb"
+	"github.com/wielandtech-labs/kilroy-fleet/server/migrations"
 )
 
 func TestUp(t *testing.T) {
@@ -163,4 +169,73 @@ func riverSchema(t *testing.T, pool *pgxpool.Pool) []string {
 		t.Fatal(err)
 	}
 	return lines
+}
+
+// Defects in inspections from before version 8 must not get lost.
+func TestDefectsOfOlderInspections(t *testing.T) {
+	t.Parallel()
+	pool := testdb.NewEmpty(t)
+	conn := stdlib.OpenDBFromPool(pool)
+	defer conn.Close() //nolint:errcheck // the database is dropped anyway
+	provider, err := goose.NewProvider(goose.DialectPostgres, conn, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(t.Context(), 7); err != nil {
+		t.Fatal(err)
+	}
+	// IDs end in: 1 org, 2 driver, 3 site, 4 type, 5 vehicle, 6 zone, 7 and 8 components,
+	// 9 version, a walkaround, b inspection, c and d answers, e defect, f signature.
+	_, err = pool.Exec(t.Context(), strings.ReplaceAll(`
+		INSERT INTO orgs (id, name, created_at) VALUES ('#1', 'Example Freight', '2026-12-01Z');
+		INSERT INTO users (id, org_id, name, email, created_at) VALUES ('#2', '#1', 'Sam', 'sam@example.com', '2026-12-01Z');
+		INSERT INTO sites (id, org_id, name, time_zone, created_at) VALUES ('#3', '#1', 'North', 'UTC', '2026-12-01Z');
+		INSERT INTO vehicle_types (id, org_id, name, inspection_types, rule_set, created_at) VALUES ('#4', '#1', 'Tractor', '{pre_trip}', 'none', '2026-12-01Z');
+		INSERT INTO vehicles (id, org_id, unit_number, type_id, site_id, meter_unit, status, serial_number, created_at)
+			VALUES ('#5', '#1', 'T-1', '#4', '#3', 'mi', 'active', '1', '2026-12-01Z');
+		INSERT INTO zones (id, org_id, type_id) VALUES ('#6', '#1', '#4');
+		INSERT INTO components (id, org_id, type_id) VALUES ('#7', '#1', '#4'), ('#8', '#1', '#4');
+		INSERT INTO template_versions (id, org_id, type_id, inspection_type, number, rule_set, published_at, content) VALUES ('#9', '#1', '#4', 'pre_trip', 1, 'none', '2026-12-01Z',
+			'{"zones":[{"id":"#6","name":"Front","components":[{"id":"#7","name":"Horn","default_severity":"minor"},{"id":"#8","name":"Lights","default_severity":"safety"}]}]}');
+		INSERT INTO walkarounds (id, org_id, driver_id, created_at) VALUES ('#a', '#1', '#2', '2026-12-02Z');
+		INSERT INTO inspections (id, org_id, walkaround_id, vehicle_id, template_version_id, phone_time_at_sync, received_at, completed_at)
+			VALUES ('#b', '#1', '#a', '#5', '#9', '2026-12-02 09:00Z', '2026-12-02 09:00Z', '2026-12-02 08:00Z');
+		INSERT INTO answers (id, org_id, inspection_id, component_id, result, defect_id, defect_note, defect_photo_ids)
+			VALUES ('#c', '#1', '#b', '#7', 'ok', NULL, NULL, NULL), ('#d', '#1', '#b', '#8', 'defect', '#e', 'Out', '{#6}');
+		INSERT INTO signatures (id, org_id, inspection_id, signer_id, signed_at, statement, record_sha256)
+			VALUES ('#f', '#1', '#b', '#2', '2026-12-02 08:00Z', 'I inspected it.', sha256('x'));
+	`, "#", "01932c07-9a3e-7b52-8f4d-2c6e1a90b70"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An owner's default privileges must not open the history.
+	if _, err := pool.Exec(t.Context(), "ALTER DEFAULT PRIVILEGES GRANT ALL ON TABLES TO kilroy_app"); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate.Up(t.Context(), pool, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	var open, locked bool
+	err = pool.QueryRow(t.Context(), `SELECT has_column_privilege('kilroy_app', 'defects', 'status', 'UPDATE'),
+		NOT has_column_privilege('kilroy_app', 'defects', 'reported_at', 'UPDATE') AND NOT has_table_privilege('kilroy_app', 'defects', 'DELETE, TRUNCATE')
+		AND NOT has_any_column_privilege('kilroy_app', 'defect_events', 'UPDATE') AND NOT has_table_privilege('kilroy_app', 'defect_events', 'DELETE, TRUNCATE')`).Scan(&open, &locked)
+	if err != nil || !open || !locked {
+		t.Errorf("the status can be updated: %v; everything else is locked: %v; %v", open, locked, err)
+	}
+	rows, _ := pool.Query(t.Context(), `SELECT concat_ws(' ', right(d.id::text, 1), right(vehicle_id::text, 1), right(component_id::text, 1), zone_name, component_name,
+		reported_at = '2026-12-02 08:00Z', d.status, d.severity, revision, number, kind, right(actor_id::text, 1), at = '2026-12-02 09:00Z',
+		e.status, e.severity, text, right(inspection_id::text, 1), cardinality(photo_ids))
+		FROM defects d JOIN defect_events e ON e.org_id = d.org_id AND e.defect_id = d.id`)
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	want := []string{"e 5 8 Front Lights t open safety 1 1 reported 2 t open safety Out b 1"}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("defects = %q, %v, want %q", got, err, want)
+	}
+
+	// An older server that is still running cannot save a defect that nothing tracks.
+	_, err = pool.Exec(t.Context(), `INSERT INTO answers (id, org_id, inspection_id, component_id, result, defect_id, defect_note, defect_photo_ids)
+		SELECT gen_random_uuid(), org_id, inspection_id, component_id, result, gen_random_uuid(), defect_note, defect_photo_ids FROM answers WHERE result = 'defect'`)
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.ConstraintName != "answers_defect_is_tracked" {
+		t.Errorf("saving a report that nothing tracks: %v", err)
+	}
 }

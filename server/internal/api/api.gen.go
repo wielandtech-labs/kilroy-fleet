@@ -56,6 +56,39 @@ func (e CertificationKind) Valid() bool {
 	}
 }
 
+// Defines values for DefectEventKind.
+const (
+	DefectEventKindAssigned        DefectEventKind = "assigned"
+	DefectEventKindCommented       DefectEventKind = "commented"
+	DefectEventKindReported        DefectEventKind = "reported"
+	DefectEventKindSeverityChanged DefectEventKind = "severity_changed"
+	DefectEventKindStatusChanged   DefectEventKind = "status_changed"
+	DefectEventKindStillPresent    DefectEventKind = "still_present"
+	DefectEventKindWorkRecorded    DefectEventKind = "work_recorded"
+)
+
+// Valid indicates whether the value is a known member of the DefectEventKind enum.
+func (e DefectEventKind) Valid() bool {
+	switch e {
+	case DefectEventKindAssigned:
+		return true
+	case DefectEventKindCommented:
+		return true
+	case DefectEventKindReported:
+		return true
+	case DefectEventKindSeverityChanged:
+		return true
+	case DefectEventKindStatusChanged:
+		return true
+	case DefectEventKindStillPresent:
+		return true
+	case DefectEventKindWorkRecorded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DefectSeverity.
 const (
 	DefectSeverityMinor  DefectSeverity = "minor"
@@ -529,8 +562,101 @@ type AppSession struct {
 	User         User   `json:"user"`
 }
 
+// Certification defines model for Certification.
+type Certification struct {
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id     Id                `json:"id"`
+	Kind   CertificationKind `json:"kind"`
+	Reason *string           `json:"reason,omitempty"`
+
+	// RecordSha256 The hash of the signed record, in hex.
+	RecordSha256 string `json:"record_sha256"`
+
+	// Revision The defect's revision that the signer saw.
+	Revision int       `json:"revision"`
+	SignedAt time.Time `json:"signed_at"`
+
+	// SignerId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	SignerId Id `json:"signer_id"`
+
+	// Statement The exact text that the signer saw, even if the wording changed since.
+	Statement        string `json:"statement"`
+	StatementVersion int    `json:"statement_version"`
+}
+
+// CertificationCheck defines model for CertificationCheck.
+type CertificationCheck struct {
+	// Matches Whether the record still has the hash from the time of signing. If not, someone changed it in the database.
+	Matches bool `json:"matches"`
+
+	// Record What the signer signed. The hash covers exactly this, in the form that docs/CONTRACTS.md describes.
+	Record CertificationRecord `json:"record"`
+
+	// RecordSha256 The hash from the time of signing, in hex.
+	RecordSha256 string `json:"record_sha256"`
+}
+
 // CertificationKind defines model for CertificationKind.
 type CertificationKind string
+
+// CertificationRecord What the signer signed. The hash covers exactly this, in the form that docs/CONTRACTS.md describes.
+type CertificationRecord struct {
+	// ComponentId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	ComponentId   *Id     `json:"component_id,omitempty"`
+	ComponentName *string `json:"component_name,omitempty"`
+
+	// DefectId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	DefectId Id `json:"defect_id"`
+
+	// Events The defect's history up to the revision that the signer saw.
+	Events []DefectEvent `json:"events"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id         Id                `json:"id"`
+	Kind       CertificationKind `json:"kind"`
+	Reason     *string           `json:"reason,omitempty"`
+	ReportedAt time.Time         `json:"reported_at"`
+	SignedAt   time.Time         `json:"signed_at"`
+
+	// SignerId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	SignerId         Id     `json:"signer_id"`
+	Statement        string `json:"statement"`
+	StatementVersion int    `json:"statement_version"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id      `json:"vehicle_id"`
+	ZoneName  *string `json:"zone_name,omitempty"`
+}
+
+// CertificationStatement defines model for CertificationStatement.
+type CertificationStatement struct {
+	Kind CertificationKind `json:"kind"`
+	Text string            `json:"text"`
+
+	// Version Goes up by one when the wording changes. Each kind has its own versions.
+	//
+	// Example: 1
+	Version int `json:"version"`
+}
+
+// CertificationStatements defines model for CertificationStatements.
+type CertificationStatements struct {
+	Statements []CertificationStatement `json:"statements"`
+}
 
 // Credentials defines model for Credentials.
 type Credentials struct {
@@ -539,11 +665,185 @@ type Credentials struct {
 	Password string `json:"password"`
 }
 
+// Defect defines model for Defect.
+type Defect struct {
+	// AssigneeId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	AssigneeId *Id `json:"assignee_id,omitempty"`
+
+	// ComponentId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	ComponentId *Id `json:"component_id,omitempty"`
+
+	// ComponentName The component's name when the defect was reported. Set if `component_id` is.
+	ComponentName *string `json:"component_name,omitempty"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// InspectionId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	InspectionId *Id `json:"inspection_id,omitempty"`
+
+	// Note What the first report said.
+	Note string `json:"note"`
+
+	// PhotoIds The photos do not have to be uploaded yet.
+	PhotoIds PhotoIds `json:"photo_ids"`
+
+	// ReportedAt When the driver signed the inspection, corrected as `completed_at` is there, or when the manager created the defect.
+	ReportedAt time.Time `json:"reported_at"`
+
+	// ReportedBy A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	ReportedBy Id `json:"reported_by"`
+
+	// Revision The number of the defect's latest event. Send the one that you last read with every change. The change is refused if someone else changed the defect since.
+	//
+	// Example: 3
+	Revision DefectRevision `json:"revision"`
+	Severity DefectSeverity `json:"severity"`
+	Status   DefectStatus   `json:"status"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id `json:"vehicle_id"`
+
+	// ZoneName The name of the component's zone when the defect was reported. Set if `component_id` is.
+	ZoneName *string `json:"zone_name,omitempty"`
+}
+
+// DefectAssignment defines model for DefectAssignment.
+type DefectAssignment struct {
+	// AssigneeId Leave it out to assign the defect to nobody.
+	AssigneeId *Id `json:"assignee_id,omitempty"`
+
+	// Revision The number of the defect's latest event. Send the one that you last read with every change. The change is refused if someone else changed the defect since.
+	//
+	// Example: 3
+	Revision DefectRevision `json:"revision"`
+}
+
+// DefectDetail defines model for DefectDetail.
+type DefectDetail struct {
+	// Certifications The oldest first. If the defect was reopened, the earlier ones stay here but no longer count.
+	Certifications []Certification `json:"certifications"`
+	Defect         Defect          `json:"defect"`
+
+	// Events The whole history, the oldest event first. Replaying it gives the defect's status, severity and assignee.
+	Events []DefectEvent `json:"events"`
+}
+
+// DefectEvent defines model for DefectEvent.
+type DefectEvent struct {
+	// ActorId Who did it. Not set if the server did.
+	ActorId *Id `json:"actor_id,omitempty"`
+
+	// AssigneeId The new assignee, for `assigned`. Not set if it is nobody.
+	AssigneeId *Id `json:"assignee_id,omitempty"`
+
+	// At When the server saved it.
+	At time.Time `json:"at"`
+
+	// CertificationId The certification that resolved the defect. Set if the new status is `resolved`.
+	CertificationId *Id `json:"certification_id,omitempty"`
+
+	// InspectionId The inspection that reported it, for `reported` and `still_present`.
+	InspectionId *Id             `json:"inspection_id,omitempty"`
+	Kind         DefectEventKind `json:"kind"`
+
+	// Number Counts from 1 for each defect. It gives the order, even if the server's clock was set back.
+	Number int `json:"number"`
+
+	// PhotoIds The photos do not have to be uploaded yet.
+	PhotoIds PhotoIds `json:"photo_ids"`
+
+	// Severity The new severity, for `reported` and `severity_changed`.
+	Severity *DefectSeverity `json:"severity,omitempty"`
+
+	// Status The new status, for `reported` and `status_changed`.
+	Status *DefectStatus `json:"status,omitempty"`
+
+	// Text The driver's note, the reason for a change, the comment, or what work was done.
+	Text *string `json:"text,omitempty"`
+
+	// Work For `work_recorded`.
+	Work *DefectWork `json:"work,omitempty"`
+}
+
+// DefectEventKind defines model for DefectEventKind.
+type DefectEventKind string
+
+// DefectList defines model for DefectList.
+type DefectList struct {
+	Items []Defect `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// DefectPart defines model for DefectPart.
+type DefectPart struct {
+	// Name Example: H11 bulb
+	Name string `json:"name"`
+
+	// Quantity More than 0. It can be a fraction, such as 1.5 liters.
+	//
+	// Example: 2
+	Quantity float64 `json:"quantity"`
+}
+
+// DefectRevision The number of the defect's latest event. Send the one that you last read with every change. The change is refused if someone else changed the defect since.
+//
+// Example: 3
+type DefectRevision = int
+
 // DefectSeverity defines model for DefectSeverity.
 type DefectSeverity string
 
+// DefectSeverityChange defines model for DefectSeverityChange.
+type DefectSeverityChange struct {
+	// Reason Example: The crack is in the lens only
+	Reason *string `json:"reason,omitempty"`
+
+	// Revision The number of the defect's latest event. Send the one that you last read with every change. The change is refused if someone else changed the defect since.
+	//
+	// Example: 3
+	Revision DefectRevision `json:"revision"`
+	Severity DefectSeverity `json:"severity"`
+}
+
 // DefectStatus defines model for DefectStatus.
 type DefectStatus string
+
+// DefectStatusChange defines model for DefectStatusChange.
+type DefectStatusChange struct {
+	// Reason Example: Same light is out again
+	Reason *string `json:"reason,omitempty"`
+
+	// Revision The number of the defect's latest event. Send the one that you last read with every change. The change is refused if someone else changed the defect since.
+	//
+	// Example: 3
+	Revision DefectRevision `json:"revision"`
+	Status   DefectStatus   `json:"status"`
+}
+
+// DefectWork For `work_recorded`.
+type DefectWork struct {
+	LaborHours   *float64 `json:"labor_hours,omitempty"`
+	MeterReading *float64 `json:"meter_reading,omitempty"`
+
+	// MeterUnit The vehicle's unit at that time. Set if `meter_reading` is.
+	MeterUnit *MeterUnit   `json:"meter_unit,omitempty"`
+	Parts     []DefectPart `json:"parts"`
+}
 
 // Device One sign-in, in a browser or the driver app. Signing in again adds another.
 type Device struct {
@@ -801,6 +1101,78 @@ type NewAmendment struct {
 	Text string `json:"text"`
 }
 
+// NewCertification defines model for NewCertification.
+type NewCertification struct {
+	Kind CertificationKind `json:"kind"`
+
+	// Reason Why no repair is needed. Only for `repair_unnecessary`, which needs it.
+	//
+	// Example: The mark is dirt, not a crack
+	Reason *string `json:"reason,omitempty"`
+
+	// Revision The number of the defect's latest event. Send the one that you last read with every change. The change is refused if someone else changed the defect since.
+	//
+	// Example: 3
+	Revision DefectRevision `json:"revision"`
+
+	// StatementVersion The version of the statement that the signer saw.
+	//
+	// Example: 1
+	StatementVersion int `json:"statement_version"`
+}
+
+// NewDefect defines model for NewDefect.
+type NewDefect struct {
+	// ComponentId A component from any published template of the vehicle's type.
+	ComponentId *Id `json:"component_id,omitempty"`
+
+	// Note Example: Oil under the engine after parking overnight
+	Note string `json:"note"`
+
+	// PhotoIds The photos do not have to be uploaded yet.
+	PhotoIds *PhotoIds      `json:"photo_ids,omitempty"`
+	Severity DefectSeverity `json:"severity"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id `json:"vehicle_id"`
+}
+
+// NewDefectComment defines model for NewDefectComment.
+type NewDefectComment struct {
+	// Revision The number of the defect's latest event. Send the one that you last read with every change. The change is refused if someone else changed the defect since.
+	//
+	// Example: 3
+	Revision DefectRevision `json:"revision"`
+	Text     string         `json:"text"`
+}
+
+// NewDefectWork defines model for NewDefectWork.
+type NewDefectWork struct {
+	// Description Example: Replaced both low beam bulbs
+	Description string `json:"description"`
+
+	// LaborHours From 0 to 1000.
+	//
+	// Example: 0.5
+	LaborHours *float64 `json:"labor_hours,omitempty"`
+
+	// MeterReading In the vehicle's meter unit.
+	//
+	// Example: 184230
+	MeterReading *float64      `json:"meter_reading,omitempty"`
+	Parts        *[]DefectPart `json:"parts,omitempty"`
+
+	// PhotoIds The photos do not have to be uploaded yet.
+	PhotoIds *PhotoIds `json:"photo_ids,omitempty"`
+
+	// Revision The number of the defect's latest event. Send the one that you last read with every change. The change is refused if someone else changed the defect since.
+	//
+	// Example: 3
+	Revision DefectRevision `json:"revision"`
+}
+
 // NewPassword defines model for NewPassword.
 type NewPassword = string
 
@@ -910,6 +1282,11 @@ type PasswordChange struct {
 	NewPassword     NewPassword `json:"new_password"`
 }
 
+// PasswordConfirmation defines model for PasswordConfirmation.
+type PasswordConfirmation struct {
+	Password string `json:"password"`
+}
+
 // PasswordReset defines model for PasswordReset.
 type PasswordReset struct {
 	NewPassword NewPassword `json:"new_password"`
@@ -957,6 +1334,9 @@ type RefreshRequest struct {
 
 // ReportedDefect Needed for the result `defect`, and only allowed there.
 type ReportedDefect struct {
+	// ExistingDefectId Set this if the driver says that the problem was already reported as this defect. The report is then added to it. If it does not fit, for example because the defect was resolved before the inspection arrived, the report becomes a new defect with the ID in `id`, and causes no error. docs/CONTRACTS.md has the rules.
+	ExistingDefectId *Id `json:"existing_defect_id,omitempty"`
+
 	// Id A UUIDv7.
 	//
 	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
@@ -1705,6 +2085,39 @@ type Limit = int
 // Error An error, as RFC 9457 problem details.
 type Error = Problem
 
+// ListDefectsParams defines parameters for ListDefects.
+type ListDefectsParams struct {
+	// Status Leave out defects with another status. Repeat it to allow several.
+	Status *[]DefectStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// Severity Leave out defects with another severity.
+	Severity *DefectSeverity `form:"severity,omitempty" json:"severity,omitempty"`
+
+	// SiteId Leave out defects of vehicles that are now at another site.
+	SiteId *Id `form:"site_id,omitempty" json:"site_id,omitempty"`
+
+	// VehicleId Leave out defects of other vehicles.
+	VehicleId *Id `form:"vehicle_id,omitempty" json:"vehicle_id,omitempty"`
+
+	// ComponentId Leave out defects of other components.
+	ComponentId *Id `form:"component_id,omitempty" json:"component_id,omitempty"`
+
+	// AssigneeId Leave out defects that are not assigned to this user.
+	AssigneeId *Id `form:"assignee_id,omitempty" json:"assignee_id,omitempty"`
+
+	// From Leave out defects reported before this time.
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Leave out defects reported at or after this time.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListDevicesParams defines parameters for ListDevices.
 type ListDevicesParams struct {
 	// UserId Whose devices to list. Leave it out for your own.
@@ -1867,6 +2280,27 @@ type SignInAppJSONRequestBody = AppCredentials
 // RefreshAppSessionJSONRequestBody defines body for RefreshAppSession for application/json ContentType.
 type RefreshAppSessionJSONRequestBody = RefreshRequest
 
+// CreateDefectJSONRequestBody defines body for CreateDefect for application/json ContentType.
+type CreateDefectJSONRequestBody = NewDefect
+
+// AssignDefectJSONRequestBody defines body for AssignDefect for application/json ContentType.
+type AssignDefectJSONRequestBody = DefectAssignment
+
+// CertifyDefectJSONRequestBody defines body for CertifyDefect for application/json ContentType.
+type CertifyDefectJSONRequestBody = NewCertification
+
+// CommentOnDefectJSONRequestBody defines body for CommentOnDefect for application/json ContentType.
+type CommentOnDefectJSONRequestBody = NewDefectComment
+
+// ChangeDefectSeverityJSONRequestBody defines body for ChangeDefectSeverity for application/json ContentType.
+type ChangeDefectSeverityJSONRequestBody = DefectSeverityChange
+
+// ChangeDefectStatusJSONRequestBody defines body for ChangeDefectStatus for application/json ContentType.
+type ChangeDefectStatusJSONRequestBody = DefectStatusChange
+
+// RecordDefectWorkJSONRequestBody defines body for RecordDefectWork for application/json ContentType.
+type RecordDefectWorkJSONRequestBody = NewDefectWork
+
 // SubmitInspectionJSONRequestBody defines body for SubmitInspection for application/json ContentType.
 type SubmitInspectionJSONRequestBody = InspectionSubmission
 
@@ -1875,6 +2309,9 @@ type AmendInspectionJSONRequestBody = NewAmendment
 
 // ChangePasswordJSONRequestBody defines body for ChangePassword for application/json ContentType.
 type ChangePasswordJSONRequestBody = PasswordChange
+
+// ConfirmPasswordJSONRequestBody defines body for ConfirmPassword for application/json ContentType.
+type ConfirmPasswordJSONRequestBody = PasswordConfirmation
 
 // ResetPasswordJSONRequestBody defines body for ResetPassword for application/json ContentType.
 type ResetPasswordJSONRequestBody = PasswordReset
@@ -1941,6 +2378,39 @@ type ServerInterface interface {
 	// RefreshAppSession Get new tokens for the driver app
 	// (POST /api/v1/app-session/refresh)
 	RefreshAppSession(w http.ResponseWriter, r *http.Request)
+	// ListCertificationStatements Get the statements to sign
+	// (GET /api/v1/certification-statements)
+	ListCertificationStatements(w http.ResponseWriter, r *http.Request)
+	// ListDefects List defects
+	// (GET /api/v1/defects)
+	ListDefects(w http.ResponseWriter, r *http.Request, params ListDefectsParams)
+	// CreateDefect Report a defect without an inspection
+	// (POST /api/v1/defects)
+	CreateDefect(w http.ResponseWriter, r *http.Request)
+	// GetDefect Get a defect with its history
+	// (GET /api/v1/defects/{defect_id})
+	GetDefect(w http.ResponseWriter, r *http.Request, defectId Id)
+	// AssignDefect Assign a defect to someone, or to nobody
+	// (POST /api/v1/defects/{defect_id}/assignee)
+	AssignDefect(w http.ResponseWriter, r *http.Request, defectId Id)
+	// CertifyDefect Sign that a defect was repaired or needs no repair
+	// (POST /api/v1/defects/{defect_id}/certifications)
+	CertifyDefect(w http.ResponseWriter, r *http.Request, defectId Id)
+	// CheckCertification Check a signature against its record
+	// (GET /api/v1/defects/{defect_id}/certifications/{certification_id}/check)
+	CheckCertification(w http.ResponseWriter, r *http.Request, defectId Id, certificationId Id)
+	// CommentOnDefect Comment on a defect
+	// (POST /api/v1/defects/{defect_id}/comments)
+	CommentOnDefect(w http.ResponseWriter, r *http.Request, defectId Id)
+	// ChangeDefectSeverity Change the severity of a defect
+	// (POST /api/v1/defects/{defect_id}/severity)
+	ChangeDefectSeverity(w http.ResponseWriter, r *http.Request, defectId Id)
+	// ChangeDefectStatus Start, pause, stop or reopen work on a defect
+	// (POST /api/v1/defects/{defect_id}/status)
+	ChangeDefectStatus(w http.ResponseWriter, r *http.Request, defectId Id)
+	// RecordDefectWork Record work on a defect
+	// (POST /api/v1/defects/{defect_id}/work)
+	RecordDefectWork(w http.ResponseWriter, r *http.Request, defectId Id)
 	// ListDevices List the devices a user is signed in on
 	// (GET /api/v1/devices)
 	ListDevices(w http.ResponseWriter, r *http.Request, params ListDevicesParams)
@@ -1965,6 +2435,9 @@ type ServerInterface interface {
 	// ChangePassword Change your own password
 	// (PUT /api/v1/password)
 	ChangePassword(w http.ResponseWriter, r *http.Request)
+	// ConfirmPassword Enter your password again
+	// (POST /api/v1/password/confirm)
+	ConfirmPassword(w http.ResponseWriter, r *http.Request)
 	// ResetPassword Choose a password with a reset link
 	// (POST /api/v1/password/reset)
 	ResetPassword(w http.ResponseWriter, r *http.Request)
@@ -2093,6 +2566,72 @@ func (_ Unimplemented) RefreshAppSession(w http.ResponseWriter, r *http.Request)
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListCertificationStatements Get the statements to sign
+// (GET /api/v1/certification-statements)
+func (_ Unimplemented) ListCertificationStatements(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListDefects List defects
+// (GET /api/v1/defects)
+func (_ Unimplemented) ListDefects(w http.ResponseWriter, r *http.Request, params ListDefectsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateDefect Report a defect without an inspection
+// (POST /api/v1/defects)
+func (_ Unimplemented) CreateDefect(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetDefect Get a defect with its history
+// (GET /api/v1/defects/{defect_id})
+func (_ Unimplemented) GetDefect(w http.ResponseWriter, r *http.Request, defectId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AssignDefect Assign a defect to someone, or to nobody
+// (POST /api/v1/defects/{defect_id}/assignee)
+func (_ Unimplemented) AssignDefect(w http.ResponseWriter, r *http.Request, defectId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CertifyDefect Sign that a defect was repaired or needs no repair
+// (POST /api/v1/defects/{defect_id}/certifications)
+func (_ Unimplemented) CertifyDefect(w http.ResponseWriter, r *http.Request, defectId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CheckCertification Check a signature against its record
+// (GET /api/v1/defects/{defect_id}/certifications/{certification_id}/check)
+func (_ Unimplemented) CheckCertification(w http.ResponseWriter, r *http.Request, defectId Id, certificationId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CommentOnDefect Comment on a defect
+// (POST /api/v1/defects/{defect_id}/comments)
+func (_ Unimplemented) CommentOnDefect(w http.ResponseWriter, r *http.Request, defectId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ChangeDefectSeverity Change the severity of a defect
+// (POST /api/v1/defects/{defect_id}/severity)
+func (_ Unimplemented) ChangeDefectSeverity(w http.ResponseWriter, r *http.Request, defectId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ChangeDefectStatus Start, pause, stop or reopen work on a defect
+// (POST /api/v1/defects/{defect_id}/status)
+func (_ Unimplemented) ChangeDefectStatus(w http.ResponseWriter, r *http.Request, defectId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RecordDefectWork Record work on a defect
+// (POST /api/v1/defects/{defect_id}/work)
+func (_ Unimplemented) RecordDefectWork(w http.ResponseWriter, r *http.Request, defectId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListDevices List the devices a user is signed in on
 // (GET /api/v1/devices)
 func (_ Unimplemented) ListDevices(w http.ResponseWriter, r *http.Request, params ListDevicesParams) {
@@ -2138,6 +2677,12 @@ func (_ Unimplemented) GetMeta(w http.ResponseWriter, r *http.Request) {
 // ChangePassword Change your own password
 // (PUT /api/v1/password)
 func (_ Unimplemented) ChangePassword(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ConfirmPassword Enter your password again
+// (POST /api/v1/password/confirm)
+func (_ Unimplemented) ConfirmPassword(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2391,6 +2936,401 @@ func (siw *ServerInterfaceWrapper) RefreshAppSession(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RefreshAppSession(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCertificationStatements operation middleware
+func (siw *ServerInterfaceWrapper) ListCertificationStatements(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCertificationStatements(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDefects operation middleware
+func (siw *ServerInterfaceWrapper) ListDefects(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDefectsParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "severity" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "severity", r.URL.Query(), &params.Severity, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "severity"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "severity", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "site_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "site_id", r.URL.Query(), &params.SiteId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "site_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "site_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "vehicle_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "vehicle_id", r.URL.Query(), &params.VehicleId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "vehicle_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "component_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "component_id", r.URL.Query(), &params.ComponentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "component_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "component_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "assignee_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "assignee_id", r.URL.Query(), &params.AssigneeId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "assignee_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "assignee_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDefects(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDefect operation middleware
+func (siw *ServerInterfaceWrapper) CreateDefect(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDefect(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDefect operation middleware
+func (siw *ServerInterfaceWrapper) GetDefect(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "defect_id" -------------
+	var defectId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "defect_id", chi.URLParam(r, "defect_id"), &defectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "defect_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDefect(w, r, defectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AssignDefect operation middleware
+func (siw *ServerInterfaceWrapper) AssignDefect(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "defect_id" -------------
+	var defectId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "defect_id", chi.URLParam(r, "defect_id"), &defectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "defect_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AssignDefect(w, r, defectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CertifyDefect operation middleware
+func (siw *ServerInterfaceWrapper) CertifyDefect(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "defect_id" -------------
+	var defectId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "defect_id", chi.URLParam(r, "defect_id"), &defectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "defect_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CertifyDefect(w, r, defectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CheckCertification operation middleware
+func (siw *ServerInterfaceWrapper) CheckCertification(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "defect_id" -------------
+	var defectId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "defect_id", chi.URLParam(r, "defect_id"), &defectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "defect_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "certification_id" -------------
+	var certificationId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "certification_id", chi.URLParam(r, "certification_id"), &certificationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "certification_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckCertification(w, r, defectId, certificationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CommentOnDefect operation middleware
+func (siw *ServerInterfaceWrapper) CommentOnDefect(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "defect_id" -------------
+	var defectId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "defect_id", chi.URLParam(r, "defect_id"), &defectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "defect_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CommentOnDefect(w, r, defectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeDefectSeverity operation middleware
+func (siw *ServerInterfaceWrapper) ChangeDefectSeverity(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "defect_id" -------------
+	var defectId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "defect_id", chi.URLParam(r, "defect_id"), &defectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "defect_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeDefectSeverity(w, r, defectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeDefectStatus operation middleware
+func (siw *ServerInterfaceWrapper) ChangeDefectStatus(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "defect_id" -------------
+	var defectId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "defect_id", chi.URLParam(r, "defect_id"), &defectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "defect_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeDefectStatus(w, r, defectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RecordDefectWork operation middleware
+func (siw *ServerInterfaceWrapper) RecordDefectWork(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "defect_id" -------------
+	var defectId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "defect_id", chi.URLParam(r, "defect_id"), &defectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "defect_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RecordDefectWork(w, r, defectId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2706,6 +3646,20 @@ func (siw *ServerInterfaceWrapper) ChangePassword(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangePassword(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ConfirmPassword operation middleware
+func (siw *ServerInterfaceWrapper) ConfirmPassword(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ConfirmPassword(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3959,6 +4913,39 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v1/app-session/refresh", wrapper.RefreshAppSession)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/certification-statements", wrapper.ListCertificationStatements)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/defects", wrapper.ListDefects)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/defects", wrapper.CreateDefect)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/defects/{defect_id}", wrapper.GetDefect)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/defects/{defect_id}/assignee", wrapper.AssignDefect)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/defects/{defect_id}/certifications", wrapper.CertifyDefect)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/defects/{defect_id}/certifications/{certification_id}/check", wrapper.CheckCertification)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/defects/{defect_id}/comments", wrapper.CommentOnDefect)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/defects/{defect_id}/severity", wrapper.ChangeDefectSeverity)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/defects/{defect_id}/status", wrapper.ChangeDefectStatus)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/defects/{defect_id}/work", wrapper.RecordDefectWork)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/devices", wrapper.ListDevices)
 	})
 	r.Group(func(r chi.Router) {
@@ -3981,6 +4968,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/api/v1/password", wrapper.ChangePassword)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/password/confirm", wrapper.ConfirmPassword)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/password/reset", wrapper.ResetPassword)
@@ -4166,6 +5156,441 @@ type RefreshAppSessiondefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RefreshAppSessiondefaultApplicationProblemPlusJSONResponse) VisitRefreshAppSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCertificationStatementsRequestObject struct {
+}
+
+type ListCertificationStatementsResponseObject interface {
+	VisitListCertificationStatementsResponse(w http.ResponseWriter) error
+}
+
+type ListCertificationStatements200JSONResponse CertificationStatements
+
+func (response ListCertificationStatements200JSONResponse) VisitListCertificationStatementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCertificationStatementsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListCertificationStatementsdefaultApplicationProblemPlusJSONResponse) VisitListCertificationStatementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDefectsRequestObject struct {
+	Params ListDefectsParams
+}
+
+type ListDefectsResponseObject interface {
+	VisitListDefectsResponse(w http.ResponseWriter) error
+}
+
+type ListDefects200JSONResponse DefectList
+
+func (response ListDefects200JSONResponse) VisitListDefectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDefectsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListDefectsdefaultApplicationProblemPlusJSONResponse) VisitListDefectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDefectRequestObject struct {
+	Body *CreateDefectJSONRequestBody
+}
+
+type CreateDefectResponseObject interface {
+	VisitCreateDefectResponse(w http.ResponseWriter) error
+}
+
+type CreateDefect201JSONResponse DefectDetail
+
+func (response CreateDefect201JSONResponse) VisitCreateDefectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDefectdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateDefectdefaultApplicationProblemPlusJSONResponse) VisitCreateDefectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDefectRequestObject struct {
+	DefectId Id `json:"defect_id"`
+}
+
+type GetDefectResponseObject interface {
+	VisitGetDefectResponse(w http.ResponseWriter) error
+}
+
+type GetDefect200JSONResponse DefectDetail
+
+func (response GetDefect200JSONResponse) VisitGetDefectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDefectdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetDefectdefaultApplicationProblemPlusJSONResponse) VisitGetDefectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AssignDefectRequestObject struct {
+	DefectId Id `json:"defect_id"`
+	Body     *AssignDefectJSONRequestBody
+}
+
+type AssignDefectResponseObject interface {
+	VisitAssignDefectResponse(w http.ResponseWriter) error
+}
+
+type AssignDefect200JSONResponse DefectDetail
+
+func (response AssignDefect200JSONResponse) VisitAssignDefectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AssignDefectdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AssignDefectdefaultApplicationProblemPlusJSONResponse) VisitAssignDefectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CertifyDefectRequestObject struct {
+	DefectId Id `json:"defect_id"`
+	Body     *CertifyDefectJSONRequestBody
+}
+
+type CertifyDefectResponseObject interface {
+	VisitCertifyDefectResponse(w http.ResponseWriter) error
+}
+
+type CertifyDefect200JSONResponse DefectDetail
+
+func (response CertifyDefect200JSONResponse) VisitCertifyDefectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CertifyDefectdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CertifyDefectdefaultApplicationProblemPlusJSONResponse) VisitCertifyDefectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckCertificationRequestObject struct {
+	DefectId        Id `json:"defect_id"`
+	CertificationId Id `json:"certification_id"`
+}
+
+type CheckCertificationResponseObject interface {
+	VisitCheckCertificationResponse(w http.ResponseWriter) error
+}
+
+type CheckCertification200JSONResponse CertificationCheck
+
+func (response CheckCertification200JSONResponse) VisitCheckCertificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckCertificationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CheckCertificationdefaultApplicationProblemPlusJSONResponse) VisitCheckCertificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CommentOnDefectRequestObject struct {
+	DefectId Id `json:"defect_id"`
+	Body     *CommentOnDefectJSONRequestBody
+}
+
+type CommentOnDefectResponseObject interface {
+	VisitCommentOnDefectResponse(w http.ResponseWriter) error
+}
+
+type CommentOnDefect200JSONResponse DefectDetail
+
+func (response CommentOnDefect200JSONResponse) VisitCommentOnDefectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CommentOnDefectdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CommentOnDefectdefaultApplicationProblemPlusJSONResponse) VisitCommentOnDefectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDefectSeverityRequestObject struct {
+	DefectId Id `json:"defect_id"`
+	Body     *ChangeDefectSeverityJSONRequestBody
+}
+
+type ChangeDefectSeverityResponseObject interface {
+	VisitChangeDefectSeverityResponse(w http.ResponseWriter) error
+}
+
+type ChangeDefectSeverity200JSONResponse DefectDetail
+
+func (response ChangeDefectSeverity200JSONResponse) VisitChangeDefectSeverityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDefectSeveritydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ChangeDefectSeveritydefaultApplicationProblemPlusJSONResponse) VisitChangeDefectSeverityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDefectStatusRequestObject struct {
+	DefectId Id `json:"defect_id"`
+	Body     *ChangeDefectStatusJSONRequestBody
+}
+
+type ChangeDefectStatusResponseObject interface {
+	VisitChangeDefectStatusResponse(w http.ResponseWriter) error
+}
+
+type ChangeDefectStatus200JSONResponse DefectDetail
+
+func (response ChangeDefectStatus200JSONResponse) VisitChangeDefectStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDefectStatusdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ChangeDefectStatusdefaultApplicationProblemPlusJSONResponse) VisitChangeDefectStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordDefectWorkRequestObject struct {
+	DefectId Id `json:"defect_id"`
+	Body     *RecordDefectWorkJSONRequestBody
+}
+
+type RecordDefectWorkResponseObject interface {
+	VisitRecordDefectWorkResponse(w http.ResponseWriter) error
+}
+
+type RecordDefectWork200JSONResponse DefectDetail
+
+func (response RecordDefectWork200JSONResponse) VisitRecordDefectWorkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordDefectWorkdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RecordDefectWorkdefaultApplicationProblemPlusJSONResponse) VisitRecordDefectWorkResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -4481,6 +5906,39 @@ type ChangePassworddefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ChangePassworddefaultApplicationProblemPlusJSONResponse) VisitChangePasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmPasswordRequestObject struct {
+	Body *ConfirmPasswordJSONRequestBody
+}
+
+type ConfirmPasswordResponseObject interface {
+	VisitConfirmPasswordResponse(w http.ResponseWriter) error
+}
+
+type ConfirmPassword204Response struct {
+}
+
+func (response ConfirmPassword204Response) VisitConfirmPasswordResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ConfirmPassworddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ConfirmPassworddefaultApplicationProblemPlusJSONResponse) VisitConfirmPasswordResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -6016,6 +7474,39 @@ type StrictServerInterface interface {
 	// RefreshAppSession Get new tokens for the driver app
 	// (POST /api/v1/app-session/refresh)
 	RefreshAppSession(ctx context.Context, request RefreshAppSessionRequestObject) (RefreshAppSessionResponseObject, error)
+	// ListCertificationStatements Get the statements to sign
+	// (GET /api/v1/certification-statements)
+	ListCertificationStatements(ctx context.Context, request ListCertificationStatementsRequestObject) (ListCertificationStatementsResponseObject, error)
+	// ListDefects List defects
+	// (GET /api/v1/defects)
+	ListDefects(ctx context.Context, request ListDefectsRequestObject) (ListDefectsResponseObject, error)
+	// CreateDefect Report a defect without an inspection
+	// (POST /api/v1/defects)
+	CreateDefect(ctx context.Context, request CreateDefectRequestObject) (CreateDefectResponseObject, error)
+	// GetDefect Get a defect with its history
+	// (GET /api/v1/defects/{defect_id})
+	GetDefect(ctx context.Context, request GetDefectRequestObject) (GetDefectResponseObject, error)
+	// AssignDefect Assign a defect to someone, or to nobody
+	// (POST /api/v1/defects/{defect_id}/assignee)
+	AssignDefect(ctx context.Context, request AssignDefectRequestObject) (AssignDefectResponseObject, error)
+	// CertifyDefect Sign that a defect was repaired or needs no repair
+	// (POST /api/v1/defects/{defect_id}/certifications)
+	CertifyDefect(ctx context.Context, request CertifyDefectRequestObject) (CertifyDefectResponseObject, error)
+	// CheckCertification Check a signature against its record
+	// (GET /api/v1/defects/{defect_id}/certifications/{certification_id}/check)
+	CheckCertification(ctx context.Context, request CheckCertificationRequestObject) (CheckCertificationResponseObject, error)
+	// CommentOnDefect Comment on a defect
+	// (POST /api/v1/defects/{defect_id}/comments)
+	CommentOnDefect(ctx context.Context, request CommentOnDefectRequestObject) (CommentOnDefectResponseObject, error)
+	// ChangeDefectSeverity Change the severity of a defect
+	// (POST /api/v1/defects/{defect_id}/severity)
+	ChangeDefectSeverity(ctx context.Context, request ChangeDefectSeverityRequestObject) (ChangeDefectSeverityResponseObject, error)
+	// ChangeDefectStatus Start, pause, stop or reopen work on a defect
+	// (POST /api/v1/defects/{defect_id}/status)
+	ChangeDefectStatus(ctx context.Context, request ChangeDefectStatusRequestObject) (ChangeDefectStatusResponseObject, error)
+	// RecordDefectWork Record work on a defect
+	// (POST /api/v1/defects/{defect_id}/work)
+	RecordDefectWork(ctx context.Context, request RecordDefectWorkRequestObject) (RecordDefectWorkResponseObject, error)
 	// ListDevices List the devices a user is signed in on
 	// (GET /api/v1/devices)
 	ListDevices(ctx context.Context, request ListDevicesRequestObject) (ListDevicesResponseObject, error)
@@ -6040,6 +7531,9 @@ type StrictServerInterface interface {
 	// ChangePassword Change your own password
 	// (PUT /api/v1/password)
 	ChangePassword(ctx context.Context, request ChangePasswordRequestObject) (ChangePasswordResponseObject, error)
+	// ConfirmPassword Enter your password again
+	// (POST /api/v1/password/confirm)
+	ConfirmPassword(ctx context.Context, request ConfirmPasswordRequestObject) (ConfirmPasswordResponseObject, error)
 	// ResetPassword Choose a password with a reset link
 	// (POST /api/v1/password/reset)
 	ResetPassword(ctx context.Context, request ResetPasswordRequestObject) (ResetPasswordResponseObject, error)
@@ -6250,6 +7744,338 @@ func (sh *strictHandler) RefreshAppSession(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RefreshAppSessionResponseObject); ok {
 		if err := validResponse.VisitRefreshAppSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListCertificationStatements operation middleware
+func (sh *strictHandler) ListCertificationStatements(w http.ResponseWriter, r *http.Request) {
+	var request ListCertificationStatementsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCertificationStatements(ctx, request.(ListCertificationStatementsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCertificationStatements")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCertificationStatementsResponseObject); ok {
+		if err := validResponse.VisitListCertificationStatementsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDefects operation middleware
+func (sh *strictHandler) ListDefects(w http.ResponseWriter, r *http.Request, params ListDefectsParams) {
+	var request ListDefectsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDefects(ctx, request.(ListDefectsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDefects")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDefectsResponseObject); ok {
+		if err := validResponse.VisitListDefectsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateDefect operation middleware
+func (sh *strictHandler) CreateDefect(w http.ResponseWriter, r *http.Request) {
+	var request CreateDefectRequestObject
+
+	var body CreateDefectJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateDefect(ctx, request.(CreateDefectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDefect")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateDefectResponseObject); ok {
+		if err := validResponse.VisitCreateDefectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDefect operation middleware
+func (sh *strictHandler) GetDefect(w http.ResponseWriter, r *http.Request, defectId Id) {
+	var request GetDefectRequestObject
+
+	request.DefectId = defectId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDefect(ctx, request.(GetDefectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDefect")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDefectResponseObject); ok {
+		if err := validResponse.VisitGetDefectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AssignDefect operation middleware
+func (sh *strictHandler) AssignDefect(w http.ResponseWriter, r *http.Request, defectId Id) {
+	var request AssignDefectRequestObject
+
+	request.DefectId = defectId
+
+	var body AssignDefectJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AssignDefect(ctx, request.(AssignDefectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AssignDefect")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AssignDefectResponseObject); ok {
+		if err := validResponse.VisitAssignDefectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CertifyDefect operation middleware
+func (sh *strictHandler) CertifyDefect(w http.ResponseWriter, r *http.Request, defectId Id) {
+	var request CertifyDefectRequestObject
+
+	request.DefectId = defectId
+
+	var body CertifyDefectJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CertifyDefect(ctx, request.(CertifyDefectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CertifyDefect")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CertifyDefectResponseObject); ok {
+		if err := validResponse.VisitCertifyDefectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CheckCertification operation middleware
+func (sh *strictHandler) CheckCertification(w http.ResponseWriter, r *http.Request, defectId Id, certificationId Id) {
+	var request CheckCertificationRequestObject
+
+	request.DefectId = defectId
+	request.CertificationId = certificationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CheckCertification(ctx, request.(CheckCertificationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckCertification")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckCertificationResponseObject); ok {
+		if err := validResponse.VisitCheckCertificationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CommentOnDefect operation middleware
+func (sh *strictHandler) CommentOnDefect(w http.ResponseWriter, r *http.Request, defectId Id) {
+	var request CommentOnDefectRequestObject
+
+	request.DefectId = defectId
+
+	var body CommentOnDefectJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CommentOnDefect(ctx, request.(CommentOnDefectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CommentOnDefect")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CommentOnDefectResponseObject); ok {
+		if err := validResponse.VisitCommentOnDefectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeDefectSeverity operation middleware
+func (sh *strictHandler) ChangeDefectSeverity(w http.ResponseWriter, r *http.Request, defectId Id) {
+	var request ChangeDefectSeverityRequestObject
+
+	request.DefectId = defectId
+
+	var body ChangeDefectSeverityJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeDefectSeverity(ctx, request.(ChangeDefectSeverityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeDefectSeverity")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeDefectSeverityResponseObject); ok {
+		if err := validResponse.VisitChangeDefectSeverityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeDefectStatus operation middleware
+func (sh *strictHandler) ChangeDefectStatus(w http.ResponseWriter, r *http.Request, defectId Id) {
+	var request ChangeDefectStatusRequestObject
+
+	request.DefectId = defectId
+
+	var body ChangeDefectStatusJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeDefectStatus(ctx, request.(ChangeDefectStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeDefectStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeDefectStatusResponseObject); ok {
+		if err := validResponse.VisitChangeDefectStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RecordDefectWork operation middleware
+func (sh *strictHandler) RecordDefectWork(w http.ResponseWriter, r *http.Request, defectId Id) {
+	var request RecordDefectWorkRequestObject
+
+	request.DefectId = defectId
+
+	var body RecordDefectWorkJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RecordDefectWork(ctx, request.(RecordDefectWorkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RecordDefectWork")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RecordDefectWorkResponseObject); ok {
+		if err := validResponse.VisitRecordDefectWorkResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -6475,6 +8301,37 @@ func (sh *strictHandler) ChangePassword(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangePasswordResponseObject); ok {
 		if err := validResponse.VisitChangePasswordResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ConfirmPassword operation middleware
+func (sh *strictHandler) ConfirmPassword(w http.ResponseWriter, r *http.Request) {
+	var request ConfirmPasswordRequestObject
+
+	var body ConfirmPasswordJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ConfirmPassword(ctx, request.(ConfirmPasswordRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConfirmPassword")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ConfirmPasswordResponseObject); ok {
+		if err := validResponse.VisitConfirmPasswordResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

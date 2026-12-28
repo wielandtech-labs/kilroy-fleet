@@ -1,0 +1,366 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+collection:
+  get:
+    operationId: listDefects
+    summary: List defects
+    description: >-
+      Mechanics, managers, admins, and anyone with the permission `certify_repairs`. Safety
+      defects come first, and then the one reported first.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - name: status
+        in: query
+        description: Leave out defects with another status. Repeat it to allow several.
+        schema:
+          type: array
+          items:
+            $ref: ../schemas/enums.yaml#/DefectStatus
+      - name: severity
+        in: query
+        description: Leave out defects with another severity.
+        schema:
+          $ref: ../schemas/enums.yaml#/DefectSeverity
+      - name: site_id
+        in: query
+        description: Leave out defects of vehicles that are now at another site.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - name: vehicle_id
+        in: query
+        description: Leave out defects of other vehicles.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - name: component_id
+        in: query
+        description: Leave out defects of other components.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - name: assignee_id
+        in: query
+        description: Leave out defects that are not assigned to this user.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - name: from
+        in: query
+        description: Leave out defects reported before this time.
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        description: Leave out defects reported at or after this time.
+        schema:
+          type: string
+          format: date-time
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of defects.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/defects.yaml#/DefectList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  post:
+    operationId: createDefect
+    summary: Report a defect without an inspection
+    description: >-
+      Managers and admins. Fails with `vehicle_retired` if the vehicle is retired.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/defects.yaml#/NewDefect
+    responses:
+      "201":
+        description: The new defect.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/defects.yaml#/DefectDetail
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+item:
+  parameters:
+    - name: defect_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  get:
+    operationId: getDefect
+    summary: Get a defect with its history
+    description: Mechanics, managers, admins, and anyone with the permission `certify_repairs`.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The defect.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/defects.yaml#/DefectDetail
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+status:
+  parameters:
+    - name: defect_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  post:
+    operationId: changeDefectStatus
+    summary: Start, pause, stop or reopen work on a defect
+    description: >-
+      Mechanics, managers and admins. Follows the table "Defect status changes" in
+      docs/CONTRACTS.md. Fails with `status_change_not_allowed` if the table has no such change, or
+      if the change needs a certification or a driver's review. Reopening a resolved or closed
+      defect needs a reason. Fails with `defect_changed` if `revision` is not the latest.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/defects.yaml#/DefectStatusChange
+    responses:
+      "200":
+        description: The defect after the change.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/defects.yaml#/DefectDetail
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+severity:
+  parameters:
+    - name: defect_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  post:
+    operationId: changeDefectSeverity
+    summary: Change the severity of a defect
+    description: >-
+      Mechanics, managers and admins. Lowering it from `safety` needs a manager or admin, and a
+      reason. Nothing changes if the defect already has this severity. Fails with
+      `defect_not_pending` if the defect is resolved or closed. Fails with `defect_changed` if `revision` is not the latest.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/defects.yaml#/DefectSeverityChange
+    responses:
+      "200":
+        description: The defect after the change.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/defects.yaml#/DefectDetail
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+assignee:
+  parameters:
+    - name: defect_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  post:
+    operationId: assignDefect
+    summary: Assign a defect to someone, or to nobody
+    description: >-
+      Mechanics, managers and admins. The user must be active, and a mechanic, manager or admin.
+      Nothing changes if the defect is already theirs. Fails with `defect_not_pending` if the
+      defect is resolved or closed. Fails with `defect_changed` if `revision` is not the latest.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/defects.yaml#/DefectAssignment
+    responses:
+      "200":
+        description: The defect after the change.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/defects.yaml#/DefectDetail
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+comments:
+  parameters:
+    - name: defect_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  post:
+    operationId: commentOnDefect
+    summary: Comment on a defect
+    description: >-
+      Mechanics, managers and admins. Works for every status. A comment cannot be changed or
+      removed. Fails with `defect_changed` if `revision` is not the latest.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/defects.yaml#/NewDefectComment
+    responses:
+      "200":
+        description: The defect after the change.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/defects.yaml#/DefectDetail
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+work:
+  parameters:
+    - name: defect_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  post:
+    operationId: recordDefectWork
+    summary: Record work on a defect
+    description: >-
+      Mechanics, managers and admins. This does not change the status, and cannot be changed or
+      removed. Fails with `defect_not_pending` if the defect is resolved or closed. Fails with `defect_changed` if `revision` is not the latest.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/defects.yaml#/NewDefectWork
+    responses:
+      "200":
+        description: The defect after the change.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/defects.yaml#/DefectDetail
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+certifications:
+  parameters:
+    - name: defect_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  post:
+    operationId: certifyDefect
+    summary: Sign that a defect was repaired or needs no repair
+    description: >-
+      Anyone with the permission `certify_repairs`, whatever their role. No role includes it, not
+      even admin. This is the only way to resolve a defect. The signature covers the defect and
+      its history up to `revision`, and cannot be changed or removed. Fails with
+      `confirmation_needed` if the user did not enter their password in the last 5 minutes;
+      confirm it and send this again. Fails with `statement_changed` if `statement_version` is
+      not the latest, with `defect_not_pending` if the defect is resolved or closed, and with
+      `defect_changed` if `revision` is not the latest.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/defects.yaml#/NewCertification
+    responses:
+      "200":
+        description: The defect, which is now resolved.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/defects.yaml#/DefectDetail
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+certification_check:
+  parameters:
+    - name: defect_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+    - name: certification_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  get:
+    operationId: checkCertification
+    summary: Check a signature against its record
+    description: >-
+      Mechanics, managers, admins, and anyone with the permission `certify_repairs`. Builds the
+      signed record from what is stored now, and compares its hash with the one from the time of
+      signing.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The result, also if the record was changed.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/defects.yaml#/CertificationCheck
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+certification_statements:
+  get:
+    operationId: listCertificationStatements
+    summary: Get the statements to sign
+    description: >-
+      Every signed-in user. Show the text in full before someone signs it.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The latest statement of each kind.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/defects.yaml#/CertificationStatements
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

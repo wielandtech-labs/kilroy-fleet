@@ -187,6 +187,9 @@ func (s Store) Authenticate(ctx context.Context, kind api.DeviceKind, token stri
 		}
 	}
 	actor := access.Actor{OrgID: row.OrgID, UserID: row.UserID, SessionID: row.ID}
+	if row.ConfirmedAt != nil {
+		actor.ConfirmedAt = *row.ConfirmedAt
+	}
 	for _, r := range row.Roles {
 		actor.Roles = append(actor.Roles, api.Role(r))
 	}

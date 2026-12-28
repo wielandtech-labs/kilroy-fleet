@@ -18,6 +18,8 @@ paths:
     $ref: paths/session.yaml#/refresh
   /api/v1/password:
     $ref: paths/password.yaml#/own
+  /api/v1/password/confirm:
+    $ref: paths/password.yaml#/confirm
   /api/v1/password/reset:
     $ref: paths/password.yaml#/reset
   /api/v1/devices:
@@ -80,6 +82,26 @@ paths:
     $ref: paths/inspections.yaml#/item
   /api/v1/inspections/{inspection_id}/amendments:
     $ref: paths/inspections.yaml#/amendments
+  /api/v1/defects:
+    $ref: paths/defects.yaml#/collection
+  /api/v1/defects/{defect_id}:
+    $ref: paths/defects.yaml#/item
+  /api/v1/defects/{defect_id}/status:
+    $ref: paths/defects.yaml#/status
+  /api/v1/defects/{defect_id}/severity:
+    $ref: paths/defects.yaml#/severity
+  /api/v1/defects/{defect_id}/assignee:
+    $ref: paths/defects.yaml#/assignee
+  /api/v1/defects/{defect_id}/comments:
+    $ref: paths/defects.yaml#/comments
+  /api/v1/defects/{defect_id}/work:
+    $ref: paths/defects.yaml#/work
+  /api/v1/defects/{defect_id}/certifications:
+    $ref: paths/defects.yaml#/certifications
+  /api/v1/defects/{defect_id}/certifications/{certification_id}/check:
+    $ref: paths/defects.yaml#/certification_check
+  /api/v1/certification-statements:
+    $ref: paths/defects.yaml#/certification_statements
 
 components:
   securitySchemes:

@@ -4,7 +4,7 @@ Names and rules that more than one issue depends on. If an issue and this file d
 
 ## Conventions
 
-- IDs are UUIDv7. The driver app creates IDs for walkarounds, inspections, scans, answers, defects, photos and signatures. The server creates all others.
+- IDs are UUIDv7. The driver app creates IDs for walkarounds, inspections, scans, answers, defects, photos and signatures. The server creates all others, including those of defects that no inspection reported.
 - Times are RFC 3339 in UTC. A calendar day is a `YYYY-MM-DD` string in the site's time zone.
 - Every table except `orgs` has `org_id`. Every query filters on it.
 - Errors are `application/problem+json` with a stable `code` field.
@@ -137,6 +137,16 @@ A scan has the verdict `pending` until it is judged. Each time it is judged, the
 
 An inspection's verification level is the weakest verdict among its required zones, in this order: `rejected`, `unverified`, `basic`, `strong`. While any scan is `pending`, the level is `pending`.
 
+## Defects
+
+- Each `defect` answer creates a defect in the same transaction as the inspection. Its severity is the component's default in the template version, and its ID is the one from the phone.
+- If the driver says that a problem was already reported, the answer names that defect in `existing_defect_id`, and the report becomes a `still_present` event of it. This needs a pending defect of the same vehicle, and of the same component if the defect has one. If the component's default is `safety` and the defect is `minor`, it also needs a component, and a manager who lowered its severity. Otherwise the report becomes a new defect: a report is never lost or refused, even if the defect was resolved while the phone was offline.
+- A defect is pending while it is `open`, `in_progress` or `waiting_parts`.
+- The history is a list of events, numbered from 1, that is only added to. Status, severity and assignee are always what replaying the events gives.
+- `revision` is the number of the latest event. Every change names the revision that the person saw, and is refused with `defect_changed` if there is a newer one. Reports from inspections are not changes in this sense, and are never refused.
+- Lowering the severity from `safety` needs a manager or admin, and a reason. Mechanics can raise it.
+- Severity and assignee change, and work is recorded, only while the defect is pending. Comments are always possible.
+
 ## Defect status changes
 
 | From | To | Who |
@@ -153,6 +163,16 @@ An inspection's verification level is the weakest verdict among its required zon
 ## Signatures
 
 Store signer, UTC time, the exact statement shown, and the SHA-256 of the signed record serialized with RFC 8785 (JSON Canonicalization Scheme).
+
+### Certifications
+
+- A certification resolves one defect, in the same transaction. The database refuses a `resolved` event without its own certification.
+- `repair_unnecessary` needs a reason. `repaired` has none; the work is in the history.
+- The signed record is the certification, the defect's vehicle, component and time of report, and every event up to the revision that the signer saw. Later events are not part of it, so reopening does not break it.
+- A field added later to a defect event or to a certification is left out of the JSON when it is not set. Otherwise earlier hashes no longer match.
+- Each kind has its own statement with a version, starting at 1. The signer sends the version they saw, and is refused with `statement_changed` if it is not the latest. The certification keeps the text itself.
+- The signer needs `certify_repairs`, which no role includes. It also lets them read defects, but not change them in another way. They must have entered their password on the same device in the last 5 minutes. Signing in counts, refreshing a token does not. Otherwise the answer is `confirmation_needed`.
+- The hash shows a change to the record. It does not stop someone who can write to the database from replacing the hash too.
 
 ## Design limits
 
