@@ -1,0 +1,36 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Runs the browser tests against server/bin/kilroy and a Postgres that is thrown away.
+set -eu
+cd "$(dirname "$0")/.."
+
+server= postgres=
+cleanup() {
+	trap - EXIT INT TERM
+	[ -z "$server" ] || kill "$server" 2>/dev/null || true
+	[ -z "$postgres" ] || docker rm --force --volumes "$postgres" >/dev/null
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+
+postgres=$(docker run --detach --publish 127.0.0.1::5432 --env POSTGRES_PASSWORD=kilroy postgres:18-alpine)
+# Its first start listens only on a socket, so ask over TCP.
+tries=0
+until docker exec "$postgres" pg_isready --quiet --host=127.0.0.1; do
+	tries=$((tries + 1))
+	[ $tries -lt 60 ] || { echo "Postgres did not start." >&2; exit 1; }
+	sleep 1
+done
+
+export KILROY_DATABASE_URL="postgres://postgres:kilroy@$(docker port "$postgres" 5432/tcp)/postgres?sslmode=disable"
+export KILROY_LISTEN_ADDR=127.0.0.1:18080
+export KILROY_PUBLIC_URL=http://localhost:18080
+export KILROY_LOG_LEVEL=warn
+server/bin/kilroy migrate
+KILROY_RESET_LINK=$(server/bin/kilroy admin create --org "Example Freight" --name "Dana Reyes" --email dana@example.com | grep '^http')
+export KILROY_RESET_LINK
+server/bin/kilroy serve &
+server=$!
+
+cd web
+node_modules/.bin/playwright test --trace off "$@"
