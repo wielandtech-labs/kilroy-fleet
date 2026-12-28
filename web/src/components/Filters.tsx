@@ -52,7 +52,7 @@ export function Filters({ filters, values, onChange }: Props) {
             {filter.type === 'search' ? (
               <SearchInput id={`${id}-${filter.name}`} value={value} onChange={change} />
             ) : filter.type === 'day' ? (
-              <input id={`${id}-${filter.name}`} type="date" value={value} onChange={(event) => change(event.target.value)} />
+              <DayInput id={`${id}-${filter.name}`} value={value} onChange={change} />
             ) : (
               <select id={`${id}-${filter.name}`} value={value} onChange={(event) => change(event.target.value)}>
                 <option value="">{filter.unset ?? t('filters.all')}</option>
@@ -69,6 +69,28 @@ export function Filters({ filters, values, onChange }: Props) {
         {t('filters.clear')}
       </button>
     </search>
+  )
+}
+
+/**
+ * While someone types a date, browsers report an empty value and years such as 0002. So it keeps
+ * what is typed until it is a usable date, or until the field loses focus.
+ */
+function DayInput({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const isUsable = (day: string) => day >= '1900' && day.length === 10
+  return (
+    <input
+      id={id} type="date" max="9999-12-31" value={draft ?? value} // the most that fits a year of 4 digits
+      onChange={(event) => {
+        setDraft(event.target.value)
+        if (isUsable(event.target.value)) onChange(event.target.value)
+      }}
+      onBlur={() => {
+        if (draft === '') onChange('')
+        setDraft(null)
+      }}
+    />
   )
 }
 

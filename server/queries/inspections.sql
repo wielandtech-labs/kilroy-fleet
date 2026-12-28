@@ -82,9 +82,9 @@ ORDER BY i.completed_at DESC, i.id DESC
 LIMIT @max_rows;
 
 -- name: ListInspectionLog :many
--- Submitted inspections with what the dashboard filters on, the latest first. An inspection
--- belongs to the day of the expected one that it counts for, or else to the day at its
--- vehicle's site. From_time and to_time are any times safely around those days, so that the
+-- Submitted inspections with what the dashboard filters on, the latest first. If an
+-- inspection was expected of the vehicle on that day, even if another one counts for it, the
+-- time zone of the expected one decides the day. Otherwise that of the vehicle's site does. From_time and to_time are any times safely around those days, so that the
 -- index helps. The level follows the same rules as verdict.Level, and is empty if the template
 -- needs no scans.
 SELECT i.id, i.vehicle_id, v.site_id, t.inspection_type, i.completed_at,
@@ -94,10 +94,15 @@ FROM inspections i
   JOIN template_versions t ON t.org_id = i.org_id AND t.id = i.template_version_id
   JOIN vehicles v ON v.org_id = i.org_id AND v.id = i.vehicle_id
   JOIN sites s ON s.org_id = v.org_id AND s.id = v.site_id
-  -- All but the inspection ID is only there to use the index.
-  LEFT JOIN expected_inspections e ON e.org_id = i.org_id AND e.inspection_id = i.id
-    AND e.vehicle_id = i.vehicle_id AND e.inspection_type = t.inspection_type
-    AND e.day BETWEEN (i.completed_at AT TIME ZONE 'UTC')::date - 1 AND (i.completed_at AT TIME ZONE 'UTC')::date + 1
+  -- The days of two rows can overlap after a change of time zone. The earlier one counts.
+  LEFT JOIN LATERAL (
+    SELECT x.day, x.time_zone FROM expected_inspections x
+    WHERE x.org_id = i.org_id AND x.vehicle_id = i.vehicle_id AND x.inspection_type = t.inspection_type
+      AND x.day BETWEEN (i.completed_at AT TIME ZONE 'UTC')::date - 1 AND (i.completed_at AT TIME ZONE 'UTC')::date + 1
+      AND x.day = (i.completed_at AT TIME ZONE x.time_zone)::date
+    ORDER BY x.day
+    LIMIT 1
+  ) e ON true
   CROSS JOIN LATERAL (
     SELECT (CASE WHEN EXISTS (
       SELECT FROM answers a WHERE a.org_id = i.org_id AND a.inspection_id = i.id AND a.result = 'defect'
@@ -142,6 +147,22 @@ WHERE i.org_id = @org_id
     OR (i.completed_at, i.id) < (sqlc.narg('before_time'), sqlc.narg('before_id')::uuid))
 ORDER BY i.completed_at DESC, i.id DESC
 LIMIT @max_rows;
+
+-- name: InspectionTimeZone :one
+-- The same as in ListInspectionLog.
+SELECT coalesce((
+  SELECT x.time_zone FROM expected_inspections x
+  WHERE x.org_id = i.org_id AND x.vehicle_id = i.vehicle_id AND x.inspection_type = t.inspection_type
+    AND x.day BETWEEN (i.completed_at AT TIME ZONE 'UTC')::date - 1 AND (i.completed_at AT TIME ZONE 'UTC')::date + 1
+    AND x.day = (i.completed_at AT TIME ZONE x.time_zone)::date
+  ORDER BY x.day
+  LIMIT 1
+), s.time_zone)::text AS time_zone
+FROM inspections i
+  JOIN template_versions t ON t.org_id = i.org_id AND t.id = i.template_version_id
+  JOIN vehicles v ON v.org_id = i.org_id AND v.id = i.vehicle_id
+  JOIN sites s ON s.org_id = v.org_id AND s.id = v.site_id
+WHERE i.org_id = @org_id AND i.id = @id;
 
 -- name: ListMissedInspections :many
 -- The one with the latest deadline first.

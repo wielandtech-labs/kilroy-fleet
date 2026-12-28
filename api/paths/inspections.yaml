@@ -157,9 +157,8 @@ log:
     summary: List submitted and missed inspections together
     description: >-
       Managers and admins. The latest comes first. A missed inspection has no driver and no
-      verification level, so it is left out if there is a filter for either. An inspection
-      belongs to the day of the expected inspection that it counts for, or else to the day on
-      which it was completed in the time zone of its vehicle's site.
+      verification level, so it is left out if there is a filter for either. The entry's
+      `time_zone` decides the day that it belongs to.
     security:
       - session: []
       - bearer: []

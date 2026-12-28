@@ -493,7 +493,7 @@
     "result": "Result",
     "level": "Verification",
     "no_scans_needed": "No scans needed",
-    "days_text": "Days and times are those of the site. A vehicle is listed under the site where it is now.",
+    "days_text": "Days and times are those of the site at the time. A vehicle is listed under the site where it is now.",
     "without_missed": "Missed inspections have no driver and no scans, so they are left out while you filter by driver or verification.",
     "empty": "No inspections yet",
     "empty_text": "Inspections appear here when a driver’s phone sends them, or when an expected one is missed."
@@ -506,7 +506,7 @@
     "template_version": "{{name}}, version {{number}}",
     "verification": "Verification",
     "times": "Times",
-    "times_text": "All times are shown in the time zone of the vehicle’s site. Corrected times allow for how far the phone’s clock was off when it sent the inspection.",
+    "times_text": "All times are shown in the time zone that is named with them. Corrected times allow for how far the phone’s clock was off when it sent the inspection.",
     "signed_phone": "Signed, by the phone’s clock",
     "signed_corrected": "Signed, corrected to the server’s clock",
     "sent_phone": "Sent, by the phone’s clock",

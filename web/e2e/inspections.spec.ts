@@ -98,6 +98,21 @@ test('a manager finds an inspection and sees why it was not verified', async ({ 
   await expect(page.getByRole('row')).toHaveCount(2)
   await expect(page.getByRole('row').nth(1)).toContainText('Defects reported')
 
+  // A date is typed one digit at a time.
+  const from = page.getByLabel('From day')
+  await from.focus()
+  await page.keyboard.type('12202026', { delay: 50 })
+  await expect(from).toHaveValue('2026-12-20')
+  await expect(page).toHaveURL(/from=2026-12-20/)
+  await from.blur()
+  await from.focus()
+  await page.keyboard.type('12212026', { delay: 50 })
+  await expect(page).toHaveURL(/from=2026-12-21/)
+  await expect(page.getByRole('row')).toHaveCount(2)
+  await page.keyboard.press('Backspace')
+  await from.blur()
+  await expect(page).not.toHaveURL(/from=/)
+
   // The address is all that someone else needs.
   const context = await browser.newContext({ baseURL: process.env.KILROY_PUBLIC_URL, viewport: sizes[1] })
   const manager = await context.newPage()

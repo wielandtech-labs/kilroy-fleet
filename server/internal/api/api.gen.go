@@ -1093,6 +1093,11 @@ type Inspection struct {
 	// RecordSha256 The SHA-256 of `record` in the form of RFC 8785, in hex.
 	RecordSha256 string `json:"record_sha256"`
 
+	// TimeZone Decides the day that the inspection belongs to. It is the time zone of the inspection that was expected on that day, or if there was none, that of the vehicle's site now.
+	//
+	// Example: America/Chicago
+	TimeZone InspectionTimeZone `json:"time_zone"`
+
 	// UnscannedZoneIds Zones where the template version requires a scan, but the record has none, not even a failed one.
 	UnscannedZoneIds []Id `json:"unscanned_zone_ids"`
 
@@ -1154,10 +1159,10 @@ type InspectionLogEntry struct {
 	// SiteId The vehicle's site now.
 	SiteId Id `json:"site_id"`
 
-	// TimeZone The site's time zone, which decides the day that the inspection belongs to.
+	// TimeZone Decides the day that the inspection belongs to. It is the time zone of the inspection that was expected on that day, or if there was none, that of the vehicle's site now.
 	//
 	// Example: America/Chicago
-	TimeZone string `json:"time_zone"`
+	TimeZone InspectionTimeZone `json:"time_zone"`
 
 	// VehicleId A UUIDv7.
 	//
@@ -1260,6 +1265,11 @@ type InspectionSummary struct {
 	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
 	WalkaroundId Id `json:"walkaround_id"`
 }
+
+// InspectionTimeZone Decides the day that the inspection belongs to. It is the time zone of the inspection that was expected on that day, or if there was none, that of the vehicle's site now.
+//
+// Example: America/Chicago
+type InspectionTimeZone = string
 
 // InspectionType defines model for InspectionType.
 type InspectionType string

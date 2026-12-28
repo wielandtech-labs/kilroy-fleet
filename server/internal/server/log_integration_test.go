@@ -59,7 +59,7 @@ func TestInspectionLog(t *testing.T) {
 	w.wantLog("", late, oldest) // the truck's is no longer missed
 
 	first := w.send(w.at("29 13:00"))
-	extra := w.finished() // for which there is no row, because the first one counts
+	extra := w.finished() // which does not count for the row, because the first one does
 	extra.Record.Signature.SignedAt, extra.Record.Signature.SignerId = w.at("30 03:30"), jo.UserID
 	decode[api.Inspection](t, w.put(jo, extra), http.StatusOK)
 	w.markMissed(1)
@@ -129,11 +129,21 @@ func TestInspectionLog(t *testing.T) {
 	w.submit(sub)
 	w.wantLog("cursor="+towed.String(), sub.Record.Id, first, late, oldest)
 
-	// The day of an expected inspection stays when the site gets another time zone. Without one,
-	// the day follows the site: 03:30 UTC is 12:30 in Tokyo.
+	// Inspections stay on their day when the site gets another time zone, also those that do not
+	// count for a row. If nothing was expected, the day follows the site: 03:30 UTC is 12:30 in Tokyo.
+	loose := w.finished()
+	loose.Record.VehicleId, loose.Record.Signature.SignedAt = trailer.Id, time.Date(2026, 12, 28, 3, 30, 0, 0, time.UTC)
+	w.submit(loose)
+	w.wantLog("to_day=2026-12-27", loose.Record.Id)
 	w.yard.do(http.MethodPatch, sitesPath+"/"+w.site.Id.String(), `{"time_zone":"Asia/Tokyo"}`, http.StatusOK)
-	w.wantLog("to_day=2026-12-28", late, oldest)
-	w.wantLog("from_day=2026-12-30", extraID)
+	w.wantLog("to_day=2026-12-27")
+	w.wantLog("to_day=2026-12-28", late, oldest, loose.Record.Id)
+	w.wantLog("from_day=2026-12-30")
+	for _, e := range w.log(w.admin, "").Items {
+		if e.Result != api.InspectionResultMissed && w.current(e.Id).TimeZone != e.TimeZone {
+			t.Errorf("the log has the time zone %s, and the detail %s", e.TimeZone, w.current(e.Id).TimeZone)
+		}
+	}
 
 	// The site is the one where the vehicle is now.
 	w.change(w.truck, fmt.Sprintf(`{"site_id":%q}`, south.Id))

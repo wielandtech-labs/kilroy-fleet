@@ -141,6 +141,7 @@ Inspection:
     - phone_time_at_sync
     - received_at
     - completed_at
+    - time_zone
     - verdicts
     - unscanned_zone_ids
     - amendments
@@ -166,6 +167,8 @@ Inspection:
       description: >-
         When the driver signed, corrected by how far the phone's clock was off at sync. Never
         later than `received_at`.
+    time_zone:
+      $ref: "#/InspectionTimeZone"
     verification_level:
       allOf:
         - $ref: enums.yaml#/ScanVerdict
@@ -261,6 +264,13 @@ InspectionList:
     next_cursor:
       $ref: common.yaml#/NextCursor
 
+InspectionTimeZone:
+  type: string
+  description: >-
+    Decides the day that the inspection belongs to. It is the time zone of the inspection that
+    was expected on that day, or if there was none, that of the vehicle's site now.
+  example: America/Chicago
+
 InspectionResult:
   type: string
   description: >-
@@ -289,9 +299,7 @@ InspectionLogEntry:
       format: date-time
       description: When the inspection was completed, or the deadline if it was missed.
     time_zone:
-      type: string
-      description: The site's time zone, which decides the day that the inspection belongs to.
-      example: America/Chicago
+      $ref: "#/InspectionTimeZone"
     result:
       $ref: "#/InspectionResult"
     driver_id:

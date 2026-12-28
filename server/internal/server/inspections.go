@@ -142,7 +142,7 @@ func onlyOwn(actor access.Actor) *uuid.UUID {
 func apiInspection(i inspections.Inspection) api.Inspection {
 	return api.Inspection{
 		Record: i.Record, RecordSha256: i.RecordSHA256, InspectionType: i.InspectionType,
-		PhoneTimeAtSync: i.PhoneTime.UTC(), ReceivedAt: i.ReceivedAt.UTC(), CompletedAt: i.CompletedAt.UTC(),
+		PhoneTimeAtSync: i.PhoneTime.UTC(), ReceivedAt: i.ReceivedAt.UTC(), CompletedAt: i.CompletedAt.UTC(), TimeZone: i.TimeZone,
 		VerificationLevel: i.Level, Verdicts: i.Verdicts, UnscannedZoneIds: i.Unscanned, Amendments: each(i.Amendments, apiAmendment),
 	}
 }

@@ -52,7 +52,7 @@ const inspection: Inspection = {
     signature: { id: 'sig', signer_id: 'robin', signed_at: '2026-12-28T12:55:00Z', statement: 'I inspected this vehicle.' },
   },
   record_sha256: 'ab'.repeat(32), inspection_type: 'pre_trip', verification_level: 'unverified',
-  phone_time_at_sync: '2026-12-28T13:00:00Z', received_at: '2026-12-28T13:10:00Z', completed_at: '2026-12-28T13:05:00Z',
+  phone_time_at_sync: '2026-12-28T13:00:00Z', received_at: '2026-12-28T13:10:00Z', completed_at: '2026-12-28T13:05:00Z', time_zone: 'America/Chicago',
   verdicts: [
     { scan_id: 's1', scanned_at: '2026-12-28T13:00:00Z', verdict: 'rejected', reasons: ['wrong_zone', 'bad_code'], flags: ['clock_skew', 'counter_order'] },
     { scan_id: 's2', scanned_at: '2026-12-28T13:01:00Z', verdict: 'basic', reasons: [], flags: ['clock_skew'] },
@@ -65,7 +65,7 @@ const inspection: Inspection = {
 function open(path: string, role: Role | null, answers: Parameters<typeof fakeServer>[1] = {}) {
   const vehicle = { type_id: 'tractor', site_id: 'north', vin: null, serial_number: 'S', plate: null, meter_unit: 'mi', status: 'active', warnings: [] }
   const server = fakeServer(role && userWith(role), {
-    'GET /api/v1/sites': list([{ id: 'north', name: 'North yard', time_zone: 'America/Chicago' }]),
+    'GET /api/v1/sites': list([{ id: 'north', name: 'North yard', time_zone: 'UTC' }]),
     'GET /api/v1/vehicles': list([{ ...vehicle, id: 't1', unit_number: 'T-1' }, { ...vehicle, id: 't2', unit_number: 'T-2', status: 'retired' }]),
     'GET /api/v1/people': list([{ id: 'robin', name: 'Robin Diaz', roles: ['driver'], active: false }, { id: 'mia', name: 'Mia Chen', roles: ['manager'], active: true }]),
     'GET /api/v1/inspection-log': list(log),

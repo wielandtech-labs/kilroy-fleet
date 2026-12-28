@@ -123,7 +123,7 @@ func TestSubmitInspection(t *testing.T) {
 	got := l.submit(sub)
 	want := api.Inspection{
 		Record: sub.Record, RecordSha256: got.RecordSha256, InspectionType: "pre_trip",
-		PhoneTimeAtSync: now.Add(-behind), ReceivedAt: now, CompletedAt: signed.Truncate(time.Microsecond).Add(behind),
+		PhoneTimeAtSync: now.Add(-behind), ReceivedAt: now, CompletedAt: signed.Truncate(time.Microsecond).Add(behind), TimeZone: "America/Chicago",
 		VerificationLevel: new(api.ScanVerdictUnverified),
 		Verdicts: []api.ScanVerdictDetail{
 			{ScanId: sub.Record.Scans[0].Id, ScannedAt: now.Add(-time.Hour + behind), Verdict: "basic", Reasons: []string{}, Flags: []string{"clock_skew"}},

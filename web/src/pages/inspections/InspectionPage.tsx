@@ -64,7 +64,7 @@ function Detail({ inspection, version, vehicle, site, people }: Props) {
     >
       <div className="card">
         <dl className="details">
-          <div><dt>{t('inspections.at')}</dt><dd>{siteTime(inspection.completed_at, site.time_zone)}</dd></div>
+          <div><dt>{t('inspections.at')}</dt><dd>{siteTime(inspection.completed_at, inspection.time_zone)}</dd></div>
           <div><dt>{t('inspections.driver')}</dt><dd>{nameOf(signature.signer_id)}</dd></div>
           <div><dt>{t('inspections.site')}</dt><dd>{site.name}</dd></div>
           <div>
@@ -81,12 +81,12 @@ function Detail({ inspection, version, vehicle, site, people }: Props) {
           </div>
         </dl>
       </div>
-      <Times inspection={inspection} timeZone={site.time_zone} />
+      <Times inspection={inspection} timeZone={inspection.time_zone} />
       <section>
         <h2>{t('inspection.zones')}</h2>
         <p className="hint">{t('inspection.zones_text')}</p>
         <ol className="zones">
-          {version.zones.map((zone) => <Zone key={zone.id} zone={zone} inspection={inspection} timeZone={site.time_zone} />)}
+          {version.zones.map((zone) => <Zone key={zone.id} zone={zone} inspection={inspection} timeZone={inspection.time_zone} />)}
         </ol>
       </section>
       <section>
@@ -106,7 +106,7 @@ function Detail({ inspection, version, vehicle, site, people }: Props) {
             {amendments.map(({ id, author_id, created_at, text }) => (
               <li key={id}>
                 <p className="as-written">{text}</p>
-                <p className="hint">{t('inspection.amendment_by', { name: nameOf(author_id), time: siteTime(created_at, site.time_zone) })}</p>
+                <p className="hint">{t('inspection.amendment_by', { name: nameOf(author_id), time: siteTime(created_at, inspection.time_zone) })}</p>
               </li>
             ))}
           </ol>

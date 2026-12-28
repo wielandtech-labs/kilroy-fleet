@@ -558,6 +558,11 @@ export interface InspectionRecord {
   walkaround_id: Id;
 }
 
+/**
+ * Decides the day that the inspection belongs to. It is the time zone of the inspection that was expected on that day, or if there was none, that of the vehicle's site now.
+ */
+export type InspectionTimeZone = string;
+
 export type ScanVerdict = typeof ScanVerdict[keyof typeof ScanVerdict];
 
 
@@ -595,6 +600,7 @@ export interface Inspection {
      * @pattern ^[0-9a-f]{64}$
      */
   record_sha256: string;
+  time_zone: InspectionTimeZone;
   /** Zones where the template version requires a scan, but the record has none, not even a failed one. */
   unscanned_zone_ids: Id[];
   /** The latest verdict of each scan, in the order of `scans`. */
@@ -642,8 +648,7 @@ export interface InspectionLogEntry {
   result: InspectionResult;
   /** The vehicle's site now. */
   site_id: Id;
-  /** The site's time zone, which decides the day that the inspection belongs to. */
-  time_zone: string;
+  time_zone: InspectionTimeZone;
   vehicle_id: Id;
   /** As in the inspection. Left out if it was missed, or needed no scans. */
   verification_level?: ScanVerdict;
@@ -2833,7 +2838,7 @@ export const getListInspectionLogUrl = (params?: ListInspectionLogParams,) => {
 }
 
 /**
- * Managers and admins. The latest comes first. A missed inspection has no driver and no verification level, so it is left out if there is a filter for either. An inspection belongs to the day of the expected inspection that it counts for, or else to the day on which it was completed in the time zone of its vehicle's site.
+ * Managers and admins. The latest comes first. A missed inspection has no driver and no verification level, so it is left out if there is a filter for either. The entry's `time_zone` decides the day that it belongs to.
  * @summary List submitted and missed inspections together
  */
 export const listInspectionLog = async (params?: ListInspectionLogParams, options?: RequestInit): Promise<listInspectionLogResponse> => {
