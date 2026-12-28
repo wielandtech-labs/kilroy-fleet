@@ -130,3 +130,60 @@ test('a zone name is used once, and a component needs a severity', async () => {
   await screen.findByText('Fill in this field.')
   expect(document.activeElement).toBe(screen.getByLabelText('Severity of a defect'))
 })
+
+test('a publish that is refused because of another save offers to load the draft again', async () => {
+  const server = open('/templates/drafts/d1', 'admin', { 'POST /api/v1/template-drafts/d1/publish': () => problem(409, 'draft_changed') })
+  await userEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+  const dialog = within(screen.getByRole('dialog'))
+  await userEvent.click(await dialog.findByLabelText('Publish without covering these items'))
+  await userEvent.click(dialog.getByRole('button', { name: 'Publish' }))
+  const reload = await screen.findByRole('button', { name: /^Discard my changes/ })
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  server.answers['GET /api/v1/template-drafts/d1'] = () => problem(400, 'bad_request')
+  await userEvent.click(reload)
+  await screen.findByText(/^The server did not accept these details/)
+  server.answers['GET /api/v1/template-drafts/d1'] = () => problem(404, 'not_found') // published by now
+  await userEvent.click(reload)
+  await screen.findByRole('heading', { level: 1, name: 'Page not found' })
+})
+
+test('the publish dialog stays open while the server works', async () => {
+  open('/templates/drafts/d1', 'admin', { 'POST /api/v1/template-drafts/d1/publish': () => new Promise(() => {}) })
+  await userEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+  const dialog = within(screen.getByRole('dialog'))
+  await userEvent.click(await dialog.findByLabelText('Publish without covering these items'))
+  await userEvent.click(dialog.getByRole('button', { name: 'Publish' }))
+  await userEvent.click(dialog.getByRole('button', { name: 'Close' }))
+  expect(screen.getByRole('dialog')).toBeDefined()
+})
+
+test('unsaved changes are still there after signing in again', async () => {
+  const server = open('/templates/drafts/d1')
+  await addZone('Front')
+  const put = server.answers['PUT /api/v1/template-drafts/d1']
+  server.answers['PUT /api/v1/template-drafts/d1'] = () => problem(401, 'unauthenticated')
+  server.next = server.user
+  await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+  await userEvent.type(await screen.findByLabelText('Email address'), 'dana@example.com')
+  await userEvent.type(screen.getByLabelText('Password'), 'a long password{Enter}')
+  await screen.findByText('You have unsaved changes.')
+  server.answers['PUT /api/v1/template-drafts/d1'] = put
+  await userEvent.click(screen.getByRole('button', { name: 'Save draft' }))
+  await screen.findByText('All changes are saved.')
+  expect(sent(server, 'PUT').at(-1).zones.map(({ name }: { name: string }) => name)).toEqual(['Cab', 'Front'])
+})
+
+test('publishing without edits still shares zones with the other templates', async () => {
+  const other = { ...summary, id: 'd2', inspection_type: 'post_trip' }
+  const server = open('/templates/drafts/d1', 'admin', {
+    'GET /api/v1/template-drafts': list([summary, other]),
+    'GET /api/v1/template-drafts/d2': () => Response.json({ ...other, zones: [{ ...draft.zones[0], id: 'shared', components: [] }] }),
+    'POST /api/v1/template-drafts/d1/publish': () => new Promise(() => {}),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+  const dialog = within(screen.getByRole('dialog'))
+  await userEvent.click(await dialog.findByLabelText('Publish without covering these items'))
+  await userEvent.click(dialog.getByRole('button', { name: 'Publish' }))
+  await expect.poll(() => sent(server, 'PUT').map(({ zones }) => zones[0].id)).toEqual(['shared'])
+})

@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import {
   getTemplateDraft, getTemplateDraftCoverage, getTemplateVersion, InspectionType, listTemplateDrafts, listTemplateVersions,
   publishTemplateDraft, saveTemplateDraft,
-  type FmcsaItem, type TemplateDraft, type TemplateVersion, type VehicleType,
+  type FmcsaItem, type TemplateDraft, type TemplateVersion, type User, type VehicleType,
 } from '../../api/client.gen.ts'
 import { call, errorText, hasCode } from '../../api/errors.ts'
 import LeaveGuard from '../../components/LeaveGuard.tsx'
 import { useNotify } from '../../components/Notifications.tsx'
 import Pending from '../../components/Pending.tsx'
 import { limit, readAll, tagsKey, templatesKey, useVehicleTypes } from '../../lists.ts'
+import { sessionKey, useSession } from '../../session.ts'
 import Page from '../../shell/Page.tsx'
 import { t } from '../../text/index.ts'
 import { NotFound } from '../NotFound.tsx'
 import Changes from './Changes.tsx'
 import { compare } from './compare.ts'
-import { asPublished, isSame, toContent, toInput, withSavedIds, withSharedIds, type Stored } from './content.ts'
+import { asPublished, isSame, toContent, toInput, withSavedIds, withSharedIds, type Content, type Stored } from './content.ts'
 import Coverage from './Coverage.tsx'
 import Preview from './Preview.tsx'
 import PublishDialog from './PublishDialog.tsx'
@@ -51,6 +52,15 @@ async function load(id: string): Promise<Loaded> {
   }
 }
 
+interface Editing {
+  content: Content
+  /** What the server has, as far as this page knows. */
+  saved: { content: Content; revision: number }
+}
+
+/** Unsaved changes of someone whose session ended, for when they sign in again on this page. */
+let interrupted: Editing & { userId?: string; draftId: string } | null = null
+
 /** Edits a draft. Changes stay in the browser until they are saved. */
 export default function DraftPage() {
   const { draftId } = useParams()
@@ -58,10 +68,15 @@ export default function DraftPage() {
   // Read only when the page opens or on request, because the editor holds unsaved changes.
   const loaded = useQuery({ queryKey: ['template-draft', draftId], queryFn: () => load(draftId!), staleTime: Infinity, gcTime: 0 })
   const type = types.data?.find(({ id }) => id === loaded.data?.draft.vehicle_type_id)
-  if (loaded.data && type) {
-    return <Editor key={`${draftId} ${loaded.dataUpdatedAt}`} {...loaded.data} type={type} reload={() => loaded.refetch()} />
-  }
   if (hasCode(loaded.error, 'not_found')) return <NotFound />
+  if (loaded.data && type) {
+    return (
+      <Editor
+        key={`${draftId} ${loaded.dataUpdatedAt}`} {...loaded.data} type={type}
+        reload={() => loaded.refetch()} reloadError={loaded.error}
+      />
+    )
+  }
   return (
     <Page title={t('templates.title')}>
       <Pending error={loaded.error ?? types.error} retry={() => (loaded.error ? loaded : types).refetch()} />
@@ -69,20 +84,47 @@ export default function DraftPage() {
   )
 }
 
-function Editor({ draft, checked, previous, others, type, reload }: Loaded & { type: VehicleType; reload: () => unknown }) {
+interface Props extends Loaded {
+  type: VehicleType
+  /** Reads the draft again, which replaces the editor and what is in it. */
+  reload: () => unknown
+  reloadError: Error | null
+}
+
+function Editor({ draft, checked, previous, others, type, reload, reloadError }: Props) {
   const client = useQueryClient()
   const navigate = useNavigate()
   const notify = useNotify()
-  const [content, setContent] = useState(() => toContent(draft))
-  const [saved, setSaved] = useState({ content, revision: draft.revision })
+  const session = useSession()
+  const [userId] = useState(session.data?.id) // whose changes these are, even when the session ends
+  const [start] = useState((): Editing => {
+    if (interrupted?.draftId === draft.id && interrupted.userId === userId) return interrupted
+    const content = toContent(draft)
+    return { content, saved: { content, revision: draft.revision } }
+  })
+  const [content, setContent] = useState(start.content)
+  const [saved, setSaved] = useState(start.saved)
   const [formOpen, setFormOpen] = useState(false) // what is typed there is not in the content yet
   const [publishing, setPublishing] = useState(false)
   const isChanged = !isSame(content, saved.content)
 
+  // When the session ends, the sign-in page replaces this one without asking.
+  const latest = useRef({ content, saved })
+  useEffect(() => { latest.current = { content, saved } })
+  useEffect(() => {
+    interrupted = null
+    return () => {
+      const isSignedIn = client.getQueryData<User | null>(sessionKey)?.id === userId
+      if (!isSignedIn && !isSame(latest.current.content, latest.current.saved.content)) {
+        interrupted = { ...latest.current, userId, draftId: draft.id }
+      }
+    }
+  }, [client, userId, draft.id])
+
   /** Saves what has changed, and returns the revision that the draft then has. */
   async function saveChanges(): Promise<number> {
-    if (!isChanged) return saved.revision
     const sent = withSharedIds(content, others)
+    if (isSame(sent, saved.content)) return saved.revision
     const answer = await call(saveTemplateDraft(draft.id, { ...toInput(sent), revision: saved.revision }))
     // The user can go on editing in the meantime.
     setContent((now) => withSavedIds(now, sent, answer))
@@ -96,6 +138,9 @@ function Editor({ draft, checked, previous, others, type, reload }: Loaded & { t
       const revision = await saveChanges()
       return call(publishTemplateDraft(draft.id, { revision, confirmed_uncovered_items: confirmed }))
     },
+    onError: (error) => {
+      if (hasCode(error, 'draft_changed')) setPublishing(false) // the page says what to do
+    },
     onSuccess: async (version) => {
       void client.invalidateQueries({ queryKey: tagsKey }) // they list the zones of published templates
       await client.invalidateQueries({ queryKey: templatesKey })
@@ -106,6 +151,7 @@ function Editor({ draft, checked, previous, others, type, reload }: Loaded & { t
   })
 
   const name = t('templates.name', { type: type.name, inspection: t(`inspection_type.${draft.inspection_type}`) })
+  const problem = hasCode(publish.error, 'draft_changed') ? publish.error : save.error
   const comparable = asPublished(withSharedIds(content, others), type.rule_set)
   return (
     <Page title={t('templates.draft_title', { name })} actions={<Link to={`/templates/${type.id}/${draft.inspection_type}`}>{t('templates.back_to', { name })}</Link>}>
@@ -118,10 +164,11 @@ function Editor({ draft, checked, previous, others, type, reload }: Loaded & { t
           <button type="button" aria-disabled={save.isPending} onClick={() => { if (!save.isPending) { publish.reset(); setPublishing(true) } }}>{t('publish.open')}</button>
         </div>
       </div>
-      {save.error && (
+      {problem && (
         <div className="form-error" role="alert">
-          <p>{errorText(save.error)}</p>
-          {hasCode(save.error, 'draft_changed') && <button type="button" onClick={() => void reload()}>{t('templates.reload')}</button>}
+          <p>{errorText(problem)}</p>
+          {hasCode(problem, 'draft_changed') && <button type="button" onClick={() => void reload()}>{t('templates.reload')}</button>}
+          {reloadError && <p>{errorText(reloadError)}</p>}
         </div>
       )}
       <div className="editor">
@@ -142,7 +189,7 @@ function Editor({ draft, checked, previous, others, type, reload }: Loaded & { t
       {publishing && (
         <PublishDialog
           content={content} checked={checked} type={type} number={(previous?.number ?? 0) + 1}
-          publish={publish} onClose={() => setPublishing(false)}
+          publish={publish} onClose={() => { if (!publish.isPending) setPublishing(false) }}
         />
       )}
       <LeaveGuard unsaved={isChanged || formOpen} />
