@@ -23,6 +23,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/auth"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/clock"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/jobs"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/photos/storage"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/tagcrypto"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/taghelp"
 )
@@ -42,6 +43,9 @@ type Server struct {
 
 	// TagKeys check the codes of secure tags.
 	TagKeys tagcrypto.MasterKeys
+
+	// Photos holds the content of photos.
+	Photos storage.Storage
 
 	// TrustedProxies are the networks of reverse proxies, whose X-Forwarded-For header is
 	// believed.

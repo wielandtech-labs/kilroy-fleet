@@ -18,6 +18,7 @@ You need Go, Node, Docker, Git and `make`. The Makefile fetches every other tool
 
 - Add a migration as `server/migrations/NNNNN_name.sql`, starting with `-- +goose Up`. Migrations only go forward, so leave out `Down`.
 - In an integration test, `testdb.New(t)` returns a migrated database that only that test uses.
+- Tests of the S3 storage run against a gateway in a container, which answers like S3.
 - Take the time from a `clock.Clock`. The linter rejects `time.Now` outside `server/internal/clock`.
 
 ## Dashboard code
@@ -34,6 +35,7 @@ You need Go, Node, Docker, Git and `make`. The Makefile fetches every other tool
 - Add a screen to `mobile/src/app/`, then to `_layout.tsx` with the state in which it can open.
 - Put every text that people read in `mobile/src/text/en.json`.
 - Call the server as the signed-in driver through `session.authorized()`, which renews expired tokens one request at a time.
+- Save every picture from the camera with `savePhoto()` in `mobile/src/photos/`, which makes it smaller and removes the location.
 - Code for the phone itself, in Kotlin and Swift, is in `mobile/modules/`.
 
 ## Submit a change

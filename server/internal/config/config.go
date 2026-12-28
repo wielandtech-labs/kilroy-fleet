@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/photos/storage"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/tagcrypto"
 )
 
@@ -26,10 +27,19 @@ type Config struct {
 	LogLevel   slog.Level
 	TagKeys    tagcrypto.MasterKeys // empty if none are set
 
+	Photos Photos
+
 	// PublicURL is the address people open, without a slash at the end.
 	PublicURL string
 	// TrustedProxies are the networks of reverse proxies in front of the server.
 	TrustedProxies []netip.Prefix
+}
+
+// Photos says where photos are kept: in Folder, or in a bucket if S3 is not nil. Without
+// either, the server cannot run, but the other commands can.
+type Photos struct {
+	Folder string
+	S3     *storage.S3Config
 }
 
 // Load reads the settings with getenv. Its error names every invalid variable, but
@@ -84,6 +94,12 @@ func Load(getenv func(string) string) (Config, error) {
 		problems = append(problems, fmt.Errorf("KILROY_LOG_LEVEL is %q, but must be debug, info, warn or error", level))
 	}
 
+	if photos, err := loadPhotos(getenv); err != nil {
+		problems = append(problems, err)
+	} else {
+		cfg.Photos = photos
+	}
+
 	if keys, err := LoadTagKeys(getenv); err != nil {
 		problems = append(problems, err)
 	} else {
@@ -94,6 +110,44 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, errors.Join(problems...)
 	}
 	return cfg, nil
+}
+
+// loadPhotos never repeats the keys in its errors.
+func loadPhotos(getenv func(string) string) (Photos, error) {
+	folder, s3 := getenv("KILROY_PHOTO_DIR"), storage.S3Config{Region: getenv("KILROY_S3_REGION")}
+	address := getenv("KILROY_S3_ENDPOINT")
+	var missing []string
+	for _, v := range []struct {
+		name  string
+		value *string
+	}{
+		{"KILROY_S3_ENDPOINT", &address},
+		{"KILROY_S3_BUCKET", &s3.Bucket},
+		{"KILROY_S3_ACCESS_KEY_ID", &s3.AccessKey},
+		{"KILROY_S3_SECRET_ACCESS_KEY", &s3.SecretKey},
+	} {
+		if *v.value = getenv(v.name); *v.value == "" {
+			missing = append(missing, v.name)
+		}
+	}
+	switch {
+	case len(missing) == 4 && s3.Region == "":
+		return Photos{Folder: folder}, nil
+	case folder != "":
+		return Photos{}, errors.New("KILROY_PHOTO_DIR and KILROY_S3 settings are both set, but photos can only be in one place")
+	case len(missing) > 0:
+		return Photos{}, fmt.Errorf("photos need these settings too: %s", strings.Join(missing, ", "))
+	}
+	endpoint, err := url.Parse(address)
+	if err != nil || endpoint.Scheme != "https" && endpoint.Scheme != "http" || endpoint.Host == "" || endpoint.User != nil ||
+		strings.Trim(endpoint.Path, "/") != "" || endpoint.RawQuery != "" || endpoint.Fragment != "" {
+		return Photos{}, errors.New("KILROY_S3_ENDPOINT must be the address of the service without the bucket, such as https://s3.eu-central-1.amazonaws.com")
+	}
+	if s3.Region == "" {
+		s3.Region = "us-east-1" // which services without regions expect
+	}
+	s3.Endpoint = endpoint
+	return Photos{S3: &s3}, nil
 }
 
 // LoadTagKeys reads the master keys for secure tags from KILROY_TAG_KEYS, or from the

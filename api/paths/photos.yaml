@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+item:
+  parameters:
+    - name: photo_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  get:
+    operationId: getPhoto
+    summary: Get a photo
+    description: >-
+      Everyone in the organization. Fails with `not_found` if the photo has not arrived yet.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The photo, without the metadata that it was sent with.
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  put:
+    operationId: uploadPhoto
+    summary: Upload a photo
+    description: >-
+      Everyone in the organization. The device that took the photo creates the ID. It is safe to
+      send the same photo again. A photo never changes.
+
+
+      The photo must be a JPEG of at most 10 MiB and 2048 pixels on its longer side. The server
+      removes metadata such as the location, but clients must remove it before they save or send a
+      photo. A photo that no record names is deleted 7 days after it was last sent.
+
+
+      Fails with `hash_mismatch` if other bytes arrived than were sent, which sending it again can
+      solve. Fails with `not_a_photo` if the content is not a complete JPEG, with
+      `photo_too_large` if it is over a limit, and with `photo_differs` if this ID was used for
+      another photo.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - name: sha256
+        in: query
+        required: true
+        description: The SHA-256 of the request body, as lower-case hex.
+        schema:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          minLength: 64
+          maxLength: 64
+    requestBody:
+      required: true
+      content:
+        image/jpeg:
+          schema:
+            type: string
+            format: binary
+    responses:
+      "204":
+        description: The photo is saved.
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
