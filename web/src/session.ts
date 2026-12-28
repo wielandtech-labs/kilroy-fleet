@@ -3,7 +3,7 @@ import { MutationCache, QueryCache, QueryClient, useQuery, useQueryClient } from
 import { getMeta, getSession, type Role, type User } from './api/client.gen.ts'
 import { ApiError, call, hasCode } from './api/errors.ts'
 
-const sessionKey = ['session']
+export const sessionKey = ['session']
 const metaKey = ['meta']
 
 /** Makes the store for everything read from the server. */

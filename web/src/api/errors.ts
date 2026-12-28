@@ -79,6 +79,11 @@ export function errorText(error: unknown): string {
     case 'last_admin':
     case 'user_inactive':
     case 'file_too_large':
+    case 'draft_exists':
+    case 'draft_changed':
+    case 'draft_incomplete':
+    case 'inspection_type_not_used':
+    case 'items_uncovered':
       return t(`errors.${error.code}`)
     default:
       return t('errors.other')

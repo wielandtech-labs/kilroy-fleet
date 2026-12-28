@@ -3,12 +3,15 @@
 // The lists that several screens share. Each is read whole, because the server has no search
 // and the screens show names where the records hold IDs.
 import { useQuery } from '@tanstack/react-query'
-import { listSites, listTags, listUsers, listVehicles, listVehicleTypes, listVehicleZones, type NextCursor } from './api/client.gen.ts'
+import {
+  listSites, listTags, listTemplateDrafts, listTemplateVersions, listUsers, listVehicles, listVehicleTypes, listVehicleZones,
+  type NextCursor,
+} from './api/client.gen.ts'
 import { call } from './api/errors.ts'
 
-const limit = 200 // the most that the server allows
+export const limit = 200 // the most that the server allows
 
-async function readAll<T>(load: (cursor?: string) => Promise<{ items: T[]; next_cursor: NextCursor }>): Promise<T[]> {
+export async function readAll<T>(load: (cursor?: string) => Promise<{ items: T[]; next_cursor: NextCursor }>): Promise<T[]> {
   const all: T[] = []
   let cursor: string | undefined
   do {
@@ -31,6 +34,8 @@ export const vehiclesKey = ['vehicles']
 export const usersKey = ['users']
 /** Every list that a change to a tag makes out of date. */
 export const tagsKey = ['tags']
+/** The lists of template drafts and versions. */
+export const templatesKey = ['templates']
 
 export function useSites() {
   return useQuery({
@@ -70,6 +75,16 @@ export function useSpareTags() {
     queryKey: [...tagsKey, 'spare'],
     queryFn: () => readAll((cursor) => call(listTags({ limit, cursor, status: 'unassigned' }))),
   })
+}
+
+/** Every published version of every template, without its zones. */
+export function useTemplateVersions() {
+  return useQuery({ queryKey: [...templatesKey, 'versions'], queryFn: () => readAll((cursor) => call(listTemplateVersions({ limit, cursor }))) })
+}
+
+/** The drafts of every template, without their zones. Only admins can read them. */
+export function useTemplateDrafts(enabled: boolean) {
+  return useQuery({ queryKey: [...templatesKey, 'drafts'], queryFn: () => readAll((cursor) => call(listTemplateDrafts({ limit, cursor }))), enabled })
 }
 
 /** Whether any of the texts contains what was searched for, ignoring case. */
