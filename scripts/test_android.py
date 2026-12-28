@@ -138,7 +138,8 @@ def start_proxy(folder: str) -> str:
 
 
 # The Android SDK is often not in PATH.
-os.environ["PATH"] = os.pathsep.join([os.path.join(os.environ.get("ANDROID_HOME", ""), "platform-tools"), os.environ["PATH"]])
+if "ANDROID_HOME" in os.environ:
+    os.environ["PATH"] += os.pathsep + os.path.join(os.environ["ANDROID_HOME"], "platform-tools")
 
 
 def adb(*args: str) -> str:

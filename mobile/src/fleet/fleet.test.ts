@@ -122,19 +122,35 @@ test('an old answer does not count after leaving the server and coming back', as
   expect(fleet.getState()).toMatchObject({ vehicles: 2, failed: false })
 })
 
-test('a sync that failed is tried again without the driver', async () => {
+test('a sync that failed is tried again without the driver, less and less often', async () => {
   const { server, fleet, stop } = await signedIn()
   const answer = server.routes[syncRoute]
   server.routes[syncRoute] = () => refuse(500, 'internal')
   const timer = jest.spyOn(globalThis, 'setTimeout')
-  await fleet.sync()
+  // The timeout of a page is 60 seconds, the same as the second wait.
+  const retries = () => timer.mock.calls.filter(([, delay]) => delay! >= 30_000 && delay !== 60_000)
+  for (let failures = 0; failures < 8; failures++) await fleet.sync()
   expect(fleet.getState().failed).toBe(true)
-  const [again] = timer.mock.calls.find(([, delay]) => delay === 30_000)!
+  expect(retries().map(([, delay]) => delay! / 60_000)).toEqual([0.5, 2, 4, 8, 16, 16, 16])
   server.routes[syncRoute] = answer
+  const [again] = retries()[0]
   ;(again as () => void)()
   await settle()
   expect(fleet.getState().failed).toBe(false)
   stop()
+})
+
+test('nothing is saved or tried again after the app stopped it', async () => {
+  const { server, fleet, stop } = await signedIn()
+  let fail = () => {}
+  server.routes[syncRoute] = () => new Promise((_, reject) => (fail = () => reject(new TypeError('fetch failed'))))
+  const syncing = fleet.sync()
+  await settle()
+  const timer = jest.spyOn(globalThis, 'setTimeout')
+  stop()
+  fail()
+  await syncing
+  expect(timer).not.toHaveBeenCalled()
 })
 
 test('another driver does not wait for a sync of the one before', async () => {

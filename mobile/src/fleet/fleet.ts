@@ -16,7 +16,9 @@ const nothing: FleetState = { loaded: false, vehicles: 0, syncedAt: null, syncin
 /** One page can be a few hundred kilobytes, and yards have slow connections. */
 const pageTimeoutMs = 60_000
 
-const retryMs = 30_000
+/** The wait before a failed sync is tried again. It doubles with each failure in a row. */
+const firstRetryMs = 30_000
+const lastRetryMs = 16 * 60_000
 
 /** Keeps a copy of the fleet on the phone, and brings it up to date. */
 export class Fleet {
@@ -26,9 +28,10 @@ export class Fleet {
   private ready = false
   private database: Promise<FleetDatabase> | null = null
   private running: { user: string; done: Promise<void> } | null = null
-  /** Goes up when the server changes, so that an old download cannot fill the new database. */
+  /** Goes up when the server changes or this stops, so that an old download is not saved. */
   private generation = 0
   private retry: ReturnType<typeof setTimeout> | undefined
+  private retryMs = firstRetryMs
 
   constructor(private readonly session: Session) {}
 
@@ -50,6 +53,10 @@ export class Fleet {
     const unsubscribe = this.session.subscribe(() => this.follow())
     return () => {
       unsubscribe()
+      // A sync that is still running then ends without a trace.
+      this.generation++
+      this.ready = false
+      this.running = null
       clearTimeout(this.retry)
     }
   }
@@ -72,6 +79,7 @@ export class Fleet {
     this.url = url
     this.ready = false
     this.running = null
+    this.retryMs = firstRetryMs
     this.database = null
     this.set(nothing)
     // The phone should not go on holding a fleet that it has left.
@@ -119,12 +127,15 @@ export class Fleet {
       if (!current()) return
       await database.apply(pages, new Date())
       const summary = await database.summary()
-      if (current()) this.set({ ...summary, loaded: true, syncing: false, failed: false })
+      if (!current()) return
+      this.retryMs = firstRetryMs
+      this.set({ ...summary, loaded: true, syncing: false, failed: false })
     } catch {
       if (!current()) return
       this.set({ syncing: false, failed: true })
       // Without a connection, `follow` syncs as soon as there is one.
-      this.retry = setTimeout(() => this.ready && void this.sync(), retryMs)
+      this.retry = setTimeout(() => this.ready && void this.sync(), this.retryMs)
+      this.retryMs = Math.min(this.retryMs * 2, lastRetryMs)
     }
   }
 
