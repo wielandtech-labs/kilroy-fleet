@@ -344,7 +344,8 @@ func (q *Queries) ListInspectionIDs(ctx context.Context, orgID uuid.UUID) ([]uui
 
 const listInspectionLog = `-- name: ListInspectionLog :many
 SELECT i.id, i.vehicle_id, v.site_id, t.inspection_type, i.completed_at,
-  coalesce(e.time_zone, s.time_zone)::text AS time_zone, r.result, w.driver_id, l.level
+  coalesce(e.time_zone, s.time_zone)::text AS time_zone, r.result, w.driver_id, l.level,
+  coalesce(e.late, false)::boolean AS late
 FROM inspections i
   JOIN walkarounds w ON w.org_id = i.org_id AND w.id = i.walkaround_id
   JOIN template_versions t ON t.org_id = i.org_id AND t.id = i.template_version_id
@@ -352,7 +353,7 @@ FROM inspections i
   JOIN sites s ON s.org_id = v.org_id AND s.id = v.site_id
   -- The days of two rows can overlap after a change of time zone. The earlier one counts.
   LEFT JOIN LATERAL (
-    SELECT x.day, x.time_zone FROM expected_inspections x
+    SELECT x.day, x.time_zone, x.status = 'late' AND x.inspection_id = i.id AS late FROM expected_inspections x
     WHERE x.org_id = i.org_id AND x.vehicle_id = i.vehicle_id AND x.inspection_type = t.inspection_type
       AND x.day BETWEEN (i.completed_at AT TIME ZONE 'UTC')::date - 1 AND (i.completed_at AT TIME ZONE 'UTC')::date + 1
       AND x.day = (i.completed_at AT TIME ZONE x.time_zone)::date
@@ -395,14 +396,15 @@ WHERE i.org_id = $1
   AND ($5::text IS NULL OR t.inspection_type = $5)
   AND ($6::text IS NULL OR r.result = $6)
   AND ($7::text IS NULL OR l.level = $7)
-  AND ($8::timestamptz IS NULL OR i.completed_at >= $8)
-  AND ($9::timestamptz IS NULL OR i.completed_at < $9)
-  AND ($10::date IS NULL OR coalesce(e.day, (i.completed_at AT TIME ZONE s.time_zone)::date) >= $10)
-  AND ($11::date IS NULL OR coalesce(e.day, (i.completed_at AT TIME ZONE s.time_zone)::date) <= $11)
-  AND ($12::timestamptz IS NULL
-    OR (i.completed_at, i.id) < ($12, $13::uuid))
+  AND (NOT $8::boolean OR e.late)
+  AND ($9::timestamptz IS NULL OR i.completed_at >= $9)
+  AND ($10::timestamptz IS NULL OR i.completed_at < $10)
+  AND ($11::date IS NULL OR coalesce(e.day, (i.completed_at AT TIME ZONE s.time_zone)::date) >= $11)
+  AND ($12::date IS NULL OR coalesce(e.day, (i.completed_at AT TIME ZONE s.time_zone)::date) <= $12)
+  AND ($13::timestamptz IS NULL
+    OR (i.completed_at, i.id) < ($13, $14::uuid))
 ORDER BY i.completed_at DESC, i.id DESC
-LIMIT $14
+LIMIT $15
 `
 
 type ListInspectionLogParams struct {
@@ -413,6 +415,7 @@ type ListInspectionLogParams struct {
 	InspectionType *string
 	Result         *string
 	Level          *string
+	OnlyLate       bool
 	FromTime       *time.Time
 	ToTime         *time.Time
 	FromDay        *time.Time
@@ -432,6 +435,7 @@ type ListInspectionLogRow struct {
 	Result         string
 	DriverID       uuid.UUID
 	Level          string
+	Late           bool
 }
 
 // Submitted inspections with what the dashboard filters on, the latest first. If an
@@ -448,6 +452,7 @@ func (q *Queries) ListInspectionLog(ctx context.Context, arg ListInspectionLogPa
 		arg.InspectionType,
 		arg.Result,
 		arg.Level,
+		arg.OnlyLate,
 		arg.FromTime,
 		arg.ToTime,
 		arg.FromDay,
@@ -473,6 +478,7 @@ func (q *Queries) ListInspectionLog(ctx context.Context, arg ListInspectionLogPa
 			&i.Result,
 			&i.DriverID,
 			&i.Level,
+			&i.Late,
 		); err != nil {
 			return nil, err
 		}

@@ -44,6 +44,22 @@
     "empty": "Nothing to show yet",
     "empty_text": "Use the menu to open the other screens."
   },
+  "today": {
+    "title": "Today",
+    "site": "Vehicle’s site",
+    "two_days": "{{from}} to {{to}}, because it is not the same day at every site",
+    "updated": "Updated {{time}}, and again every minute",
+    "outdated": "These numbers may be out of date. {{problem}}",
+    "missed": "Missed inspections",
+    "late": "Late inspections",
+    "do_not_operate": "Vehicles marked “Do not operate”",
+    "safety_defects": "Safety-critical defects not resolved yet",
+    "unverified": "Inspections with an unverified zone",
+    "rejected": "Inspections with a rejected zone",
+    "explained": "Inspections are those of today. Vehicles and defects are counted however old the problem is. An inspection with both an unverified and a rejected zone counts as rejected.",
+    "empty": "Nothing to follow up on this page",
+    "empty_text": "There are no missed or late inspections today, no vehicles marked “Do not operate”, no unresolved safety-critical defects, and no unverified or rejected zones. This page only counts what was recorded, and says nothing about the condition of a vehicle. Inspections can only be missed or late where a schedule expects them."
+  },
   "sites": {
     "title": "Sites",
     "add": "Add a site",
@@ -165,7 +181,7 @@
     "repairs_empty": "No fixed defects yet",
     "repairs_empty_text": "Defects of this vehicle appear here once someone has certified them.",
     "certified": "Certified",
-    "statement": "Statement"
+    "certification": "Certification"
   },
   "holds": {
     "title": "Holds",
@@ -553,10 +569,11 @@
     "to": "To day",
     "type": "Inspection",
     "result": "Result",
+    "timing": "Timing",
     "level": "Verification",
     "no_scans_needed": "No scans needed",
     "days_text": "Days and times are those of the site at the time. A vehicle is listed under the site where it is now.",
-    "without_missed": "Missed inspections have no driver and no scans, so they are left out while you filter by driver or verification.",
+    "without_missed": "Missed inspections have no driver, time or scans, so they are left out while you filter by driver, timing or verification.",
     "empty": "No inspections yet",
     "empty_text": "Inspections appear here when a driver’s phone sends them, or when an expected one is missed."
   },
@@ -598,6 +615,7 @@
   },
   "defects": {
     "title": "Defects",
+    "severity": "Severity",
     "status": "Status",
     "tabs": "Pending or fixed",
     "pending": "Pending",
@@ -607,7 +625,6 @@
     "vehicle_status": "Vehicle status:",
     "vehicle": "Vehicle",
     "vehicle_retired": "{{unit}} (retired)",
-    "severity": "Severity",
     "component": "Component",
     "age": "Time since the report",
     "ages": {

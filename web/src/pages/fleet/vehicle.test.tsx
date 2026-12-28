@@ -67,7 +67,7 @@ test('shows the inspections to managers, and the repairs with who certified them
   }
   const server = open('manager', {}, answers)
   const repair = (await screen.findByRole('rowheader', { name: 'Horn is silent' })).closest('tr')!
-  await vi.waitFor(() => expect(repair.textContent).toMatch(/Mia Chen, .*I certify the repair\./))
+  await vi.waitFor(() => expect(repair.textContent).toMatch(/Mia Chen, .*The defect is repaired/))
   const inspections = within(await screen.findByRole('region', { name: 'Inspection history' }))
   expect(inspections.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/inspections/i-1'])
   expect(inspections.getByRole('rowheader', { name: /^Due / }).closest('tr')!.textContent).toContain('Missed')

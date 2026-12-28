@@ -162,7 +162,7 @@ function Inspections({ vehicle }: { vehicle: Vehicle }) {
   )
 }
 
-/** The defects that someone certified, with who did and what they signed. */
+/** The defects that someone certified, with who did and what that says. */
 function Repairs({ vehicle }: { vehicle: Vehicle }) {
   const people = usePeople()
   const list = useList(
@@ -184,7 +184,7 @@ function Repairs({ vehicle }: { vehicle: Vehicle }) {
             header: t('vehicle.certified'),
             cell: ({ last_certification: signed }) => signed && t('holds.by', { name: nameOf(people.data, signed.signer_id) ?? t('holds.someone'), time: dateTime(signed.signed_at) }),
           },
-          { header: t('vehicle.statement'), cell: ({ last_certification: signed }) => signed?.statement },
+          { header: t('vehicle.certification'), cell: ({ last_certification: signed }) => signed && t(`defect.kinds.${signed.kind}`) },
         ]}
       />
     </section>

@@ -10,7 +10,7 @@ test('an admin sets their password with the link from the command line, then add
   await page.keyboard.press('Enter')
   await expect(page.getByText('Your password is saved.')).toBeVisible()
   await signIn(page, admin)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Welcome, Dana Reyes')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Today')
 
   for (const role of ['manager', 'mechanic', 'driver']) {
     const added = await page.request.post('/api/v1/users', {

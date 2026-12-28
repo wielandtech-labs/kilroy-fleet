@@ -1210,6 +1210,9 @@ type InspectionLogEntry struct {
 	Id             Id             `json:"id"`
 	InspectionType InspectionType `json:"inspection_type"`
 
+	// Late Whether it counts for an expected inspection with the status `late`.
+	Late bool `json:"late"`
+
 	// Result Whether the driver reported any defect, or `missed` for an expected inspection that never arrived.
 	Result InspectionResult `json:"result"`
 
@@ -2372,6 +2375,36 @@ type TemplateZoneInput struct {
 // Example: America/Chicago
 type TimeZone = string
 
+// Today defines model for Today.
+type Today struct {
+	// AsOf The server's time when it counted.
+	AsOf time.Time `json:"as_of"`
+
+	// DoNotOperateVehicles Active vehicles with the status `do_not_operate`, whatever the day.
+	DoNotOperateVehicles int `json:"do_not_operate_vehicles"`
+
+	// FromDay Today at the site. Without a site, today at the site with vehicles where it is still the earliest day.
+	FromDay Day `json:"from_day"`
+
+	// LateInspections In the inspection log, with `late`.
+	LateInspections int `json:"late_inspections"`
+
+	// MissedInspections In the inspection log, with the result `missed`.
+	MissedInspections int `json:"missed_inspections"`
+
+	// RejectedInspections In the inspection log, with the verification level `rejected`.
+	RejectedInspections int `json:"rejected_inspections"`
+
+	// SafetyDefects In the list of defects, with the severity `safety` and the status `open`, `in_progress` or `waiting_parts`, whatever the day.
+	SafetyDefects int `json:"safety_defects"`
+
+	// ToDay The same as `from_day`, unless it is already the next day at another site.
+	ToDay Day `json:"to_day"`
+
+	// UnverifiedInspections In the inspection log, with the verification level `unverified`.
+	UnverifiedInspections int `json:"unverified_inspections"`
+}
+
 // UncoveredItems Required items that no component covers and that are not marked as not applicable.
 type UncoveredItems = []FmcsaItem
 
@@ -2870,6 +2903,9 @@ type ListInspectionLogParams struct {
 	// Result Leave out other results.
 	Result *InspectionResult `form:"result,omitempty" json:"result,omitempty"`
 
+	// Late If true, leave out all but the inspections that count for an expected one with the status `late`. Missed ones are left out too.
+	Late *bool `form:"late,omitempty" json:"late,omitempty"`
+
 	// VerificationLevel Leave out other levels, and inspections that need no scans.
 	VerificationLevel *ScanVerdict `form:"verification_level,omitempty" json:"verification_level,omitempty"`
 
@@ -3025,6 +3061,12 @@ type ListTemplateVersionsParams struct {
 
 	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// GetTodayParams defines parameters for GetToday.
+type GetTodayParams struct {
+	// SiteId Leave out vehicles that are at another site now.
+	SiteId *Id `form:"site_id,omitempty" json:"site_id,omitempty"`
 }
 
 // ListUnusedDaysParams defines parameters for ListUnusedDays.
@@ -3401,6 +3443,9 @@ type ServerInterface interface {
 	// GetTemplateVersion Read a published version
 	// (GET /api/v1/template-versions/{template_version_id})
 	GetTemplateVersion(w http.ResponseWriter, r *http.Request, templateVersionId Id)
+	// GetToday Count what needs attention
+	// (GET /api/v1/today)
+	GetToday(w http.ResponseWriter, r *http.Request, params GetTodayParams)
 	// ListUnusedDays List the days on which vehicles are not used
 	// (GET /api/v1/unused-days)
 	ListUnusedDays(w http.ResponseWriter, r *http.Request, params ListUnusedDaysParams)
@@ -3841,6 +3886,12 @@ func (_ Unimplemented) ListTemplateVersions(w http.ResponseWriter, r *http.Reque
 // GetTemplateVersion Read a published version
 // (GET /api/v1/template-versions/{template_version_id})
 func (_ Unimplemented) GetTemplateVersion(w http.ResponseWriter, r *http.Request, templateVersionId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetToday Count what needs attention
+// (GET /api/v1/today)
+func (_ Unimplemented) GetToday(w http.ResponseWriter, r *http.Request, params GetTodayParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4915,6 +4966,19 @@ func (siw *ServerInterfaceWrapper) ListInspectionLog(w http.ResponseWriter, r *h
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "result"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "result", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "late" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "late", r.URL.Query(), &params.Late, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "late"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "late", Err: err})
 		}
 		return
 	}
@@ -6304,6 +6368,39 @@ func (siw *ServerInterfaceWrapper) GetTemplateVersion(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// GetToday operation middleware
+func (siw *ServerInterfaceWrapper) GetToday(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetTodayParams
+
+	// ------------- Optional query parameter "site_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "site_id", r.URL.Query(), &params.SiteId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "site_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "site_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetToday(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListUnusedDays operation middleware
 func (siw *ServerInterfaceWrapper) ListUnusedDays(w http.ResponseWriter, r *http.Request) {
 
@@ -7286,6 +7383,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/template-versions/{template_version_id}", wrapper.GetTemplateVersion)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/today", wrapper.GetToday)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/unused-days", wrapper.ListUnusedDays)
@@ -9818,6 +9918,45 @@ func (response GetTemplateVersiondefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type GetTodayRequestObject struct {
+	Params GetTodayParams
+}
+
+type GetTodayResponseObject interface {
+	VisitGetTodayResponse(w http.ResponseWriter) error
+}
+
+type GetToday200JSONResponse Today
+
+func (response GetToday200JSONResponse) VisitGetTodayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTodaydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetTodaydefaultApplicationProblemPlusJSONResponse) VisitGetTodayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListUnusedDaysRequestObject struct {
 	Params ListUnusedDaysParams
 }
@@ -10892,6 +11031,9 @@ type StrictServerInterface interface {
 	// GetTemplateVersion Read a published version
 	// (GET /api/v1/template-versions/{template_version_id})
 	GetTemplateVersion(ctx context.Context, request GetTemplateVersionRequestObject) (GetTemplateVersionResponseObject, error)
+	// GetToday Count what needs attention
+	// (GET /api/v1/today)
+	GetToday(ctx context.Context, request GetTodayRequestObject) (GetTodayResponseObject, error)
 	// ListUnusedDays List the days on which vehicles are not used
 	// (GET /api/v1/unused-days)
 	ListUnusedDays(ctx context.Context, request ListUnusedDaysRequestObject) (ListUnusedDaysResponseObject, error)
@@ -12785,6 +12927,32 @@ func (sh *strictHandler) GetTemplateVersion(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetTemplateVersionResponseObject); ok {
 		if err := validResponse.VisitGetTemplateVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetToday operation middleware
+func (sh *strictHandler) GetToday(w http.ResponseWriter, r *http.Request, params GetTodayParams) {
+	var request GetTodayRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetToday(ctx, request.(GetTodayRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetToday")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTodayResponseObject); ok {
+		if err := validResponse.VisitGetTodayResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

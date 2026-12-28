@@ -235,6 +235,14 @@ output.note { display: block; }
 .answers { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .answers span { padding: 0.375rem 0.75rem; border: 1px solid var(--control-line); border-radius: 6px; font-weight: 600; }
 
+/* Today. Each link covers its whole card, as in the list of defects. */
+.numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 0.75rem; margin-bottom: 1rem; padding: 0; list-style: none; }
+.numbers a { display: grid; align-content: start; gap: 0.25rem; height: 100%; padding: 1rem; border: 1px solid var(--line); border-left: 6px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); text-decoration: none; }
+.numbers a:hover { border-color: var(--control-line); }
+.numbers strong { color: var(--muted); font-size: 2.25rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.numbers .some a { border-left-color: var(--danger); }
+.numbers .some strong { color: var(--danger); }
+
 /* Inspections */
 .table-hint { margin-bottom: 0.75rem; }
 .details .wide { grid-column: 1 / -1; }

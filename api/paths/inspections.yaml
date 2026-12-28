@@ -198,6 +198,13 @@ log:
         description: Leave out other results.
         schema:
           $ref: ../schemas/inspections.yaml#/InspectionResult
+      - name: late
+        in: query
+        description: >-
+          If true, leave out all but the inspections that count for an expected one with the
+          status `late`. Missed ones are left out too.
+        schema:
+          type: boolean
       - name: verification_level
         in: query
         description: Leave out other levels, and inspections that need no scans.
