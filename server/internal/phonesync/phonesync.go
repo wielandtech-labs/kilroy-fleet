@@ -31,10 +31,16 @@ type Page struct {
 	More      bool
 	Sites     []fleet.Site
 	Types     []fleet.Type
-	Vehicles  []fleet.Vehicle
+	Vehicles  []Vehicle
 	Templates []templates.Version
 	Tags      []Tag
 	Removed   []uuid.UUID // changed records that phones should not keep
+}
+
+// Vehicle is a vehicle with the reasons for its status.
+type Vehicle struct {
+	fleet.Vehicle
+	PendingDefects []db.SyncPendingDefectsRow // safety defects first
 }
 
 // Tag is a tag and the zone that it is in.
@@ -107,12 +113,17 @@ func (p *Page) fill(ctx context.Context, q *db.Queries, orgID uuid.UUID, changes
 	if err != nil {
 		return err
 	}
+	rows, err := q.SyncPendingDefects(ctx, db.SyncPendingDefectsParams{OrgID: orgID, VehicleIds: ids["vehicle"]})
+	if err != nil {
+		return err
+	}
+	pending := map[uuid.UUID][]db.SyncPendingDefectsRow{}
+	for _, row := range rows {
+		pending[row.VehicleID] = append(pending[row.VehicleID], row)
+	}
 	for _, row := range vehicles {
 		found[row.ID] = true
-		p.Vehicles = append(p.Vehicles, fleet.Vehicle{
-			ID: row.ID, UnitNumber: row.UnitNumber, TypeID: row.TypeID, SiteID: row.SiteID,
-			VIN: row.Vin, SerialNumber: row.SerialNumber, Plate: row.Plate, MeterUnit: row.MeterUnit, Status: row.Status,
-		})
+		p.Vehicles = append(p.Vehicles, Vehicle{fleet.VehicleFrom(db.GetVehicleRow(row)), pending[row.ID]})
 	}
 
 	versions, err := q.SyncTemplateVersions(ctx, db.SyncTemplateVersionsParams{OrgID: orgID, Ids: ids["template_version"]})

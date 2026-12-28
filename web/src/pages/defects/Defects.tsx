@@ -50,6 +50,7 @@ export default function Defects() {
       <li key={defect.id}>
         <h2><Link to={`/defects/${defect.id}`} state={{ filters: address }}>{defectName(defect, vehicle?.unit_number)}</Link></h2>
         <p className="badges"><SeverityBadge value={defect.severity} /><StatusBadge kind="defect" value={defect.status} /></p>
+        {vehicle && <p className="badges">{t('defects.vehicle')} <StatusBadge kind="vehicle" value={vehicle.vehicle_status} /></p>}
         <p className="as-written shortened">{defect.note}</p>
         <p className="hint">
           {t('defects.reported', { time: siteTime(defect.reported_at, site?.time_zone ?? 'UTC') })}

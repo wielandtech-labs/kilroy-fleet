@@ -160,3 +160,92 @@ import:
               $ref: ../schemas/vehicles.yaml#/VehicleImportProblem
       default:
         $ref: ../openapi.yaml#/components/responses/Error
+
+holds:
+  parameters:
+    - name: vehicle_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  get:
+    operationId: listVehicleHolds
+    summary: List the holds that a vehicle has had
+    description: Mechanics, managers and admins. The latest comes first.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of holds.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/vehicles.yaml#/VehicleHoldList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  post:
+    operationId: placeVehicleHold
+    summary: Hold a vehicle
+    description: >-
+      Managers and admins. The vehicle is `do_not_operate` until someone releases the hold.
+      Drivers can still inspect it. Fails with `already_held` if there is a hold, and with
+      `vehicle_retired` if the vehicle is retired.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/vehicles.yaml#/HoldReason
+    responses:
+      "201":
+        description: The new hold.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/vehicles.yaml#/VehicleHold
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+release_hold:
+  parameters:
+    - name: vehicle_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+    - name: hold_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  post:
+    operationId: releaseVehicleHold
+    summary: Release a hold
+    description: >-
+      Managers and admins. The vehicle's defects stay as they are, so it can still be
+      `do_not_operate`. Fails with `hold_released` if someone has already released it.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/vehicles.yaml#/HoldReason
+    responses:
+      "200":
+        description: The hold after its release.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/vehicles.yaml#/VehicleHold
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

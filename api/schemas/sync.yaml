@@ -26,7 +26,7 @@ SyncReference:
       type: array
       description: Active vehicles only.
       items:
-        $ref: vehicles.yaml#/Vehicle
+        $ref: "#/SyncVehicle"
     template_versions:
       type: array
       description: The latest version for each vehicle type and inspection type.
@@ -44,6 +44,45 @@ SyncReference:
         in no zone any more. It can name records that the phone never had.
       items:
         $ref: common.yaml#/Id
+
+SyncVehicle:
+  allOf:
+    - $ref: vehicles.yaml#/Vehicle
+    - type: object
+      required: [pending_defects]
+      properties:
+        pending_defects:
+          type: array
+          description: Those that are open, in progress or waiting for parts. Safety defects come first.
+          items:
+            $ref: "#/SyncDefect"
+
+SyncDefect:
+  type: object
+  required: [id, component_id, zone_name, component_name, status, severity, reported_at, note]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    component_id:
+      type: string
+      format: uuid
+      nullable: true
+      description: Null if the manager who reported the defect did not name one.
+    zone_name:
+      type: string
+      nullable: true
+    component_name:
+      type: string
+      nullable: true
+    status:
+      $ref: enums.yaml#/DefectStatus
+    severity:
+      $ref: enums.yaml#/DefectSeverity
+    reported_at:
+      type: string
+      format: date-time
+    note:
+      type: string
 
 SyncTag:
   type: object

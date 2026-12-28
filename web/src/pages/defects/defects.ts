@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { DefectStatus, type Defect, type DefectDetail, type User } from '../../api/client.gen.ts'
 import { call, errorText, hasCode } from '../../api/errors.ts'
 import { useNotify } from '../../components/Notifications.tsx'
-import { usePeople } from '../../lists.ts'
+import { usePeople, vehiclesKey } from '../../lists.ts'
 import { hasRole, useSession } from '../../session.ts'
 import { t } from '../../text/index.ts'
 
@@ -60,7 +60,9 @@ export function useChange<Input>(id: string, change: (input: Input) => Answer, o
     onError: async (error) => {
       // The form that failed goes away with the defect's status, so say it elsewhere.
       if (hasCode(error, 'defect_not_pending')) notify({ tone: 'error', text: errorText(error) })
-      if (isOutdated(error)) await client.invalidateQueries({ queryKey: defectKey(id) })
+      if (!isOutdated(error)) return
+      void client.invalidateQueries({ queryKey: vehiclesKey })
+      await client.invalidateQueries({ queryKey: defectKey(id) })
     },
   })
 }
@@ -75,4 +77,5 @@ export function showDefect(client: ReturnType<typeof useQueryClient>, detail: De
   void client.cancelQueries({ queryKey }) // an answer on its way is out of date
   client.setQueryData(queryKey, detail)
   void client.invalidateQueries({ queryKey: listKey })
+  void client.invalidateQueries({ queryKey: vehiclesKey }) // a defect can change the status of its vehicle
 }

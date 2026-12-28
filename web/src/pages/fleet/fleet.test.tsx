@@ -18,7 +18,7 @@ const types = [{ id: 'tractor', name: 'Tractor', inspection_types: ['pre_trip', 
 function vehicle(unit: string, changes: Partial<Vehicle> = {}): Vehicle {
   return {
     id: `id-${unit}`, unit_number: unit, type_id: 'tractor', site_id: 'north', vin: null, serial_number: `S-${unit}`,
-    plate: null, meter_unit: 'mi', status: 'active', warnings: [], ...changes,
+    plate: null, meter_unit: 'mi', status: 'active', vehicle_status: 'ok', hold: null, warnings: [], ...changes,
   }
 }
 

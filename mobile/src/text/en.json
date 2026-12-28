@@ -76,6 +76,38 @@
     "synced": "Last updated: {{time}}",
     "failed": "The fleet data could not be updated. Pull down to try again."
   },
+  "vehicles": {
+    "title": "Vehicles",
+    "open": "Show vehicles",
+    "search": "Search by unit number",
+    "none": "No vehicle on this phone matches.",
+    "failed": "This could not be read from the phone. Close the app and open it again.",
+    "not_here": "This vehicle is not on this phone any more. It may be retired.",
+    "removed": "This vehicle is not in the fleet data any more, so what you see here can be out of date."
+  },
+  "status": {
+    "unknown": "Status not known until the next update",
+    "ok": "No open defects",
+    "open_defects": "Open defects",
+    "do_not_operate": "Do not operate"
+  },
+  "vehicle": {
+    "defects": "Open defects",
+    "defect": "{{zone}}, {{component}}: {{note}}",
+    "safety": "Safety-critical",
+    "minor": "Minor",
+    "reported_here": "Reported on this phone. The fleet data does not have it yet.",
+    "hold": "A manager placed a hold: {{reason}}",
+    "age": "Fleet data last updated: {{time}}. Later changes are not shown.",
+    "never": "Fleet data was never updated on this phone."
+  },
+  "do_not_operate": {
+    "title": "Do not operate",
+    "reasons": "Reasons",
+    "only": "Only a signed repair certification clears a safety-critical defect. Only a manager releases a hold.",
+    "inspect": "You can still inspect this vehicle and report defects.",
+    "continue": "I have read this"
+  },
   "leave": {
     "title": "Not everything is sent",
     "sign_out_one": "1 item has not been sent. If you sign out, it stays on this phone and is not sent until you sign in here again.",

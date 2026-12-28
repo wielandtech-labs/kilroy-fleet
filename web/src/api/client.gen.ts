@@ -470,6 +470,15 @@ export const FmcsaItem = {
  */
 export type FmcsaItems = FmcsaItem[];
 
+export interface HoldReason {
+  /**
+     * Everyone in the organization can read it.
+     * @minLength 1
+     * @maxLength 2000
+     */
+  reason: string;
+}
+
 /**
  * Needed for the result `defect`, and only allowed there.
  */
@@ -1087,6 +1096,23 @@ export interface StarterImportResult {
   vehicle_type: VehicleType;
 }
 
+export interface SyncDefect {
+  /**
+     * Null if the manager who reported the defect did not name one.
+     * @nullable
+     */
+  component_id: string | null;
+  /** @nullable */
+  component_name: string | null;
+  id: Id;
+  note: string;
+  reported_at: string;
+  severity: DefectSeverity;
+  status: DefectStatus;
+  /** @nullable */
+  zone_name: string | null;
+}
+
 export interface SyncTag {
   id: Id;
   /**
@@ -1143,6 +1169,22 @@ export interface TemplateVersion {
 }
 
 /**
+ * A manager's decision that a vehicle must not be operated. It is separate from the vehicle's defects: neither a hold nor a certification of a defect ends the other. The last three are null until someone releases it.
+ */
+export interface VehicleHold {
+  id: Id;
+  placed_at: string;
+  placed_by: Id;
+  reason: string;
+  /** @nullable */
+  release_reason: string | null;
+  /** @nullable */
+  released_at: string | null;
+  /** @nullable */
+  released_by: string | null;
+}
+
+/**
  * Whether the fleet still has the vehicle. This says nothing about its condition.
  */
 export type VehicleLifecycle = typeof VehicleLifecycle[keyof typeof VehicleLifecycle];
@@ -1151,6 +1193,15 @@ export type VehicleLifecycle = typeof VehicleLifecycle[keyof typeof VehicleLifec
 export const VehicleLifecycle = {
   active: 'active',
   retired: 'retired',
+} as const;
+
+export type VehicleStatus = typeof VehicleStatus[keyof typeof VehicleStatus];
+
+
+export const VehicleStatus = {
+  ok: 'ok',
+  open_defects: 'open_defects',
+  do_not_operate: 'do_not_operate',
 } as const;
 
 /**
@@ -1167,6 +1218,8 @@ export const VehicleWarning = {
  * It has a VIN, a serial number or both.
  */
 export interface Vehicle {
+  /** Null if no manager holds the vehicle now. */
+  hold: VehicleHold | null;
   id: Id;
   meter_unit: MeterUnit;
   /**
@@ -1183,6 +1236,7 @@ export interface Vehicle {
   status: VehicleLifecycle;
   type_id: Id;
   unit_number: UnitNumber;
+  vehicle_status: VehicleStatus;
   /**
      * 17 letters and digits, without I, O and Q.
      * @nullable
@@ -1190,6 +1244,11 @@ export interface Vehicle {
   vin: string | null;
   warnings: VehicleWarning[];
 }
+
+export type SyncVehicle = Vehicle & {
+  /** Those that are open, in progress or waiting for parts. Safety defects come first. */
+  pending_defects: SyncDefect[];
+};
 
 export interface SyncReference {
   /** Send this to get the next page, or the next time to get later changes. */
@@ -1207,7 +1266,7 @@ export interface SyncReference {
   template_versions: TemplateVersion[];
   vehicle_types: VehicleType[];
   /** Active vehicles only. */
-  vehicles: Vehicle[];
+  vehicles: SyncVehicle[];
 }
 
 /**
@@ -1437,6 +1496,11 @@ export interface VehicleChanges {
   vin?: string;
 }
 
+export interface VehicleHoldList {
+  items: VehicleHold[];
+  next_cursor: NextCursor | null;
+}
+
 export interface VehicleImportIssue {
   /** The header of the column, or empty if the problem is with the whole row. */
   column: string;
@@ -1462,15 +1526,6 @@ export interface VehicleList {
   items: Vehicle[];
   next_cursor: NextCursor | null;
 }
-
-export type VehicleStatus = typeof VehicleStatus[keyof typeof VehicleStatus];
-
-
-export const VehicleStatus = {
-  ok: 'ok',
-  open_defects: 'open_defects',
-  do_not_operate: 'do_not_operate',
-} as const;
 
 export interface VehicleTypeChanges {
   inspection_types?: AllowedInspectionTypes;
@@ -1816,6 +1871,17 @@ export type ListVehiclesParams = {
 export type ImportVehiclesParams = {
   /** Check the file and answer as the import would, but save nothing. */
   dry_run?: boolean;
+};
+
+export type ListVehicleHoldsParams = {
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
 };
 
 export type HTTPStatusCode1xx = 100 | 101 | 102 | 103;
@@ -4191,7 +4257,7 @@ export const getGetSyncReferenceUrl = (params?: GetSyncReferenceParams,) => {
 }
 
 /**
- * Every role. Holds what the driver app needs to inspect a vehicle without a connection: sites, vehicle types, active vehicles, the current template versions, and tags that are in a zone. Get pages until `more` is false, then apply all of them at once. A record that changes meanwhile can come more than once, and the last one counts.
+ * Every role. Holds what the driver app needs to inspect a vehicle without a connection: sites, vehicle types, active vehicles with their open defects, the current template versions, and tags that are in a zone. Get pages until `more` is false, then apply all of them at once. A record that changes meanwhile can come more than once, and the last one counts.
  * @summary Get what changed since the last sync
  */
 export const getSyncReference = async (params?: GetSyncReferenceParams, options?: RequestInit): Promise<getSyncReferenceResponse> => {
@@ -5949,6 +6015,168 @@ export const updateVehicle = async (vehicleId: Id,
 
   const data: updateVehicleResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as updateVehicleResponse
+}
+
+
+
+export type listVehicleHoldsResponse200 = {
+  data: VehicleHoldList
+  status: 200
+}
+
+export type listVehicleHoldsResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listVehicleHoldsResponseSuccess = (listVehicleHoldsResponse200) & {
+  headers: Headers;
+};
+export type listVehicleHoldsResponseError = (listVehicleHoldsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listVehicleHoldsResponse = (listVehicleHoldsResponseSuccess | listVehicleHoldsResponseError)
+
+export const getListVehicleHoldsUrl = (vehicleId: Id,
+    params?: ListVehicleHoldsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/vehicles/${vehicleId}/holds?${stringifiedParams}` : `/api/v1/vehicles/${vehicleId}/holds`
+}
+
+/**
+ * Mechanics, managers and admins. The latest comes first.
+ * @summary List the holds that a vehicle has had
+ */
+export const listVehicleHolds = async (vehicleId: Id,
+    params?: ListVehicleHoldsParams, options?: RequestInit): Promise<listVehicleHoldsResponse> => {
+
+  const res = await fetch(getListVehicleHoldsUrl(vehicleId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listVehicleHoldsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listVehicleHoldsResponse
+}
+
+
+
+export type placeVehicleHoldResponse201 = {
+  data: VehicleHold
+  status: 201
+}
+
+export type placeVehicleHoldResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 201>
+}
+
+export type placeVehicleHoldResponseSuccess = (placeVehicleHoldResponse201) & {
+  headers: Headers;
+};
+export type placeVehicleHoldResponseError = (placeVehicleHoldResponseDefault) & {
+  headers: Headers;
+};
+
+export type placeVehicleHoldResponse = (placeVehicleHoldResponseSuccess | placeVehicleHoldResponseError)
+
+export const getPlaceVehicleHoldUrl = (vehicleId: Id,) => {
+
+
+
+
+  return `/api/v1/vehicles/${vehicleId}/holds`
+}
+
+/**
+ * Managers and admins. The vehicle is `do_not_operate` until someone releases the hold. Drivers can still inspect it. Fails with `already_held` if there is a hold, and with `vehicle_retired` if the vehicle is retired.
+ * @summary Hold a vehicle
+ */
+export const placeVehicleHold = async (vehicleId: Id,
+    holdReason: HoldReason, options?: RequestInit): Promise<placeVehicleHoldResponse> => {
+
+  const res = await fetch(getPlaceVehicleHoldUrl(vehicleId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', holdReason, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: placeVehicleHoldResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as placeVehicleHoldResponse
+}
+
+
+
+export type releaseVehicleHoldResponse200 = {
+  data: VehicleHold
+  status: 200
+}
+
+export type releaseVehicleHoldResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type releaseVehicleHoldResponseSuccess = (releaseVehicleHoldResponse200) & {
+  headers: Headers;
+};
+export type releaseVehicleHoldResponseError = (releaseVehicleHoldResponseDefault) & {
+  headers: Headers;
+};
+
+export type releaseVehicleHoldResponse = (releaseVehicleHoldResponseSuccess | releaseVehicleHoldResponseError)
+
+export const getReleaseVehicleHoldUrl = (vehicleId: Id,
+    holdId: Id,) => {
+
+
+
+
+  return `/api/v1/vehicles/${vehicleId}/holds/${holdId}/release`
+}
+
+/**
+ * Managers and admins. The vehicle's defects stay as they are, so it can still be `do_not_operate`. Fails with `hold_released` if someone has already released it.
+ * @summary Release a hold
+ */
+export const releaseVehicleHold = async (vehicleId: Id,
+    holdId: Id,
+    holdReason: HoldReason, options?: RequestInit): Promise<releaseVehicleHoldResponse> => {
+
+  const res = await fetch(getReleaseVehicleHoldUrl(vehicleId,holdId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', holdReason, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: releaseVehicleHoldResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as releaseVehicleHoldResponse
 }
 
 

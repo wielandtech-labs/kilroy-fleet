@@ -23,7 +23,7 @@ export default function Layout() {
 function screensFor({ updateRequired, server, proposed, account }: State): [string, ...string[]] {
   if (updateRequired) return ['update']
   if (server === null) return proposed === null ? ['connect', 'scan'] : ['connect', 'scan', 'confirm']
-  return [account?.tokens ? 'home' : 'sign-in']
+  return account?.tokens ? ['home', 'vehicles', 'vehicle'] : ['sign-in']
 }
 
 /** Opens only the screens that fit the state, so no link can skip a step. */
@@ -39,6 +39,8 @@ function Screens() {
     confirm: text('connect.title'),
     'sign-in': organization,
     home: organization,
+    vehicles: text('vehicles.title'),
+    vehicle: '',
     update: text('product'),
   }
   const allowed = screensFor(state)

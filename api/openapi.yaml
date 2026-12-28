@@ -64,6 +64,10 @@ paths:
     $ref: paths/vehicles.yaml#/import
   /api/v1/vehicles/{vehicle_id}:
     $ref: paths/vehicles.yaml#/item
+  /api/v1/vehicles/{vehicle_id}/holds:
+    $ref: paths/vehicles.yaml#/holds
+  /api/v1/vehicles/{vehicle_id}/holds/{hold_id}/release:
+    $ref: paths/vehicles.yaml#/release_hold
   /api/v1/tags:
     $ref: paths/tags.yaml#/collection
   /api/v1/tags/lookup:

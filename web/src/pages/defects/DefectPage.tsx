@@ -74,9 +74,11 @@ function Detail({ detail, vehicle, site, user, nameOf }: Props) {
         <dl className="details">
           <div><dt>{t('defect.reported_at')}</dt><dd>{siteTime(defect.reported_at, site.time_zone)}</dd></div>
           <div><dt>{t('defect.reported_by')}</dt><dd>{nameOf(defect.reported_by)}</dd></div>
+          <div><dt>{t('defect.vehicle')}</dt><dd><StatusBadge kind="vehicle" value={vehicle.vehicle_status} /></dd></div>
           <div><dt>{t('defect.site')}</dt><dd>{site.name}</dd></div>
           <div><dt>{t('defect.assignee')}</dt><dd>{assigneeText(defect, user, nameOf)}</dd></div>
         </dl>
+        <RoleGate roles={['manager', 'mechanic']}><p><Link to={`/vehicles/${vehicle.id}`}>{t('defect.open_vehicle')}</Link></p></RoleGate>
         {defect.inspection_id && (
           <RoleGate roles={['manager']}><p><Link to={`/inspections/${defect.inspection_id}`}>{t('defect.inspection')}</Link></p></RoleGate>
         )}

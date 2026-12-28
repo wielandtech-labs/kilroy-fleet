@@ -3,9 +3,11 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native'
 import { renderRouter, testRouter } from 'expo-router/testing-library'
 import { Alert, AppState } from 'react-native'
 import { failureOf } from '../modules/server-check'
+import { FleetDatabase } from './fleet/database'
 import { unsentWork } from './session/unsent'
 import { text } from './text'
-import { changes, FakeServer, json, kilroyUrl, meta, refuse, vehicle } from './test/server'
+import en from './text/en.json'
+import { changes, defect, FakeServer, hold, json, kilroyUrl, meta, refuse, vehicle } from './test/server'
 
 let mockOnCode: ((event: { data: string }) => void) | undefined
 let mockPermission = { granted: true, canAskAgain: true }
@@ -242,6 +244,86 @@ describe('the fleet on the phone', () => {
     await openHome()
     expect(await screen.findByText(text('fleet.none'))).toBeTruthy()
   })
+})
+
+describe('the status of a vehicle', () => {
+  const syncRoute = 'GET /api/v1/sync/reference'
+  const show = (...vehicles: ReturnType<typeof vehicle>[]) => {
+    server.routes[syncRoute] = () => json(200, changes('1', { reset: true, vehicles }))
+  }
+  const openVehicle = async (name: string) => {
+    await press('Show vehicles')
+    await press(name)
+  }
+
+  test('is in the list, which can be searched', async () => {
+    show(vehicle(1), vehicle(2, { vehicle_status: 'open_defects', pending_defects: [defect('d-1', 'minor')] }))
+    await openHome()
+    await press('Show vehicles')
+    expect(await button('T-1, No open defects')).toBeTruthy()
+    await fill('Search by unit number', ' t-2')
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^T-1/ })).toBeNull())
+    await press('T-2, Open defects')
+    expect(await screen.findByText(/^Minor\s+Front, Lights: Note of d-1$/)).toBeTruthy()
+    expect(screen.getByText(/^Fleet data last updated: .*\. Later changes are not shown\.$/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'I have read this' })).toBeNull()
+  })
+
+  test('a notice covers the screen for a held vehicle, with every reason and the age of the data', async () => {
+    show(vehicle(1, { vehicle_status: 'do_not_operate', hold, pending_defects: [defect('d-1'), defect('d-2', 'minor')] }))
+    await openHome()
+    await openVehicle('T-1, Do not operate')
+    await button('I have read this')
+    expect(screen.getAllByText('A manager placed a hold: Insurance claim')).toHaveLength(2) // the page has it too
+    expect(screen.getByText('Front, Lights: Note of d-1')).toBeTruthy()
+    expect(screen.queryByText('Front, Lights: Note of d-2')).toBeNull() // no reason to stop
+    expect(screen.getAllByText(/^Fleet data last updated: /)).toHaveLength(2)
+    expect(screen.getByText(text('do_not_operate.inspect'))).toBeTruthy()
+    await press('I have read this')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'I have read this' })).toBeNull())
+
+    // Another reason brings it back.
+    show(vehicle(1, { vehicle_status: 'do_not_operate', hold, pending_defects: [defect('d-1'), defect('d-3')] }))
+    await act(async () => mockPull())
+    expect(await button('I have read this')).toBeTruthy()
+    expect(screen.getByText('Front, Lights: Note of d-3')).toBeTruthy()
+    await press('I have read this')
+
+    // So does one that went away and came back, such as a reopened defect.
+    show(vehicle(1))
+    await act(async () => mockPull())
+    expect(await screen.findByText('No open defects')).toBeTruthy()
+    show(vehicle(1, { vehicle_status: 'do_not_operate', pending_defects: [defect('d-3')] }))
+    await act(async () => mockPull())
+    expect(await button('I have read this')).toBeTruthy()
+  })
+
+  test('counts a defect that was just reported, without a connection', async () => {
+    await openHome()
+    await screen.findByText(/^2 vehicles/)
+    server.online = false
+    await screen.unmount()
+    const database = await FleetDatabase.open(kilroyUrl)
+    await database.saveReport({
+      id: 'd-1',
+      vehicle_id: 'vehicle-1',
+      zone_name: 'Front',
+      component_name: 'Lights',
+      severity: 'safety',
+      note: 'Left low beam is out',
+    })
+    await openApp()
+    await openVehicle('T-1, Do not operate')
+    await button('I have read this')
+    expect(screen.getByText('Front, Lights: Left low beam is out')).toBeTruthy()
+    expect(screen.getAllByText(/^Fleet data last updated: /)).toHaveLength(2)
+    await press('I have read this')
+    expect(await screen.findByText(/Reported on this phone\./)).toBeTruthy()
+  })
+})
+
+test('no text says that a vehicle is safe or compliant', () => {
+  expect(JSON.stringify(en)).not.toMatch(/\b(safe|compliant|roadworthy)\b/i)
 })
 
 test('says so when the server ended the session', async () => {
