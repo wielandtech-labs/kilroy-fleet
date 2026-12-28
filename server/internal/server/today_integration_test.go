@@ -78,6 +78,11 @@ func (g garage) wantToday(what string, site *uuid.UUID, days string, want ...int
 			held++
 		}
 	}
+	more.Set("severity", "safety")
+	counts := decode[api.DefectCounts](g.T, send(g.T, g.s, g.manager, http.MethodGet, defectCountsPath+"?"+more.Encode(), ""), http.StatusOK)
+	if counts.Pending != n.SafetyDefects {
+		g.Errorf("%s: the page of defects counts %d safety defects, and Today %d", what, counts.Pending, n.SafetyDefects)
+	}
 	for i, number := range []struct {
 		name       string
 		got, lists int

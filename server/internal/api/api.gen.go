@@ -89,6 +89,24 @@ func (e DefectEventKind) Valid() bool {
 	}
 }
 
+// Defines values for DefectOrder.
+const (
+	DefectOrderMostUrgent DefectOrder = "most_urgent"
+	DefectOrderNewest     DefectOrder = "newest"
+)
+
+// Valid indicates whether the value is a known member of the DefectOrder enum.
+func (e DefectOrder) Valid() bool {
+	switch e {
+	case DefectOrderMostUrgent:
+		return true
+	case DefectOrderNewest:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DefectSeverity.
 const (
 	DefectSeverityMinor  DefectSeverity = "minor"
@@ -815,6 +833,9 @@ type Defect struct {
 	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
 	InspectionId *Id `json:"inspection_id,omitempty"`
 
+	// LastCertification The latest one, if anyone ever certified the defect. It counts only while the defect is resolved or closed; otherwise the defect was reopened after it.
+	LastCertification *Certification `json:"last_certification,omitempty"`
+
 	// Note What the first report said.
 	Note string `json:"note"`
 
@@ -854,6 +875,15 @@ type DefectAssignment struct {
 	//
 	// Example: 3
 	Revision DefectRevision `json:"revision"`
+}
+
+// DefectCounts defines model for DefectCounts.
+type DefectCounts struct {
+	// Fixed Those that are `resolved` or `closed`.
+	Fixed int `json:"fixed"`
+
+	// Pending Those that are `open`, `in_progress` or `waiting_parts`.
+	Pending int `json:"pending"`
 }
 
 // DefectDetail defines model for DefectDetail.
@@ -913,6 +943,9 @@ type DefectList struct {
 	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
 	NextCursor *NextCursor `json:"next_cursor"`
 }
+
+// DefectOrder defines model for DefectOrder.
+type DefectOrder string
 
 // DefectPart defines model for DefectPart.
 type DefectPart struct {
@@ -2748,6 +2781,33 @@ type Limit = int
 // Error An error, as RFC 9457 problem details.
 type Error = Problem
 
+// CountDefectsParams defines parameters for CountDefects.
+type CountDefectsParams struct {
+	// Severity Leave out defects with another severity.
+	Severity *DefectSeverity `form:"severity,omitempty" json:"severity,omitempty"`
+
+	// SiteId Leave out defects of vehicles that are now at another site.
+	SiteId *Id `form:"site_id,omitempty" json:"site_id,omitempty"`
+
+	// VehicleId Leave out defects of other vehicles.
+	VehicleId *Id `form:"vehicle_id,omitempty" json:"vehicle_id,omitempty"`
+
+	// ComponentId Leave out defects of other components.
+	ComponentId *Id `form:"component_id,omitempty" json:"component_id,omitempty"`
+
+	// ComponentName Leave out defects whose component's name does not contain this text, ignoring case. Components with the same name have another ID on each type of vehicle.
+	ComponentName *string `form:"component_name,omitempty" json:"component_name,omitempty"`
+
+	// AssigneeId Leave out defects that are not assigned to this user.
+	AssigneeId *Id `form:"assignee_id,omitempty" json:"assignee_id,omitempty"`
+
+	// From Leave out defects reported before this time.
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Leave out defects reported at or after this time.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+}
+
 // ListDefectsParams defines parameters for ListDefects.
 type ListDefectsParams struct {
 	// Status Leave out defects with another status. Repeat it to allow several.
@@ -2765,6 +2825,9 @@ type ListDefectsParams struct {
 	// ComponentId Leave out defects of other components.
 	ComponentId *Id `form:"component_id,omitempty" json:"component_id,omitempty"`
 
+	// ComponentName Leave out defects whose component's name does not contain this text, ignoring case. Components with the same name have another ID on each type of vehicle.
+	ComponentName *string `form:"component_name,omitempty" json:"component_name,omitempty"`
+
 	// AssigneeId Leave out defects that are not assigned to this user.
 	AssigneeId *Id `form:"assignee_id,omitempty" json:"assignee_id,omitempty"`
 
@@ -2773,6 +2836,9 @@ type ListDefectsParams struct {
 
 	// To Leave out defects reported at or after this time.
 	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// Order `most_urgent` is safety defects first, and then the one reported first. `newest` is the one reported last first, whatever its severity. Use the same for every page.
+	Order *DefectOrder `form:"order,omitempty" json:"order,omitempty"`
 
 	// Limit The most items to return.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
@@ -3200,6 +3266,9 @@ type ServerInterface interface {
 	// ListCertificationStatements Get the statements to sign
 	// (GET /api/v1/certification-statements)
 	ListCertificationStatements(w http.ResponseWriter, r *http.Request)
+	// CountDefects Count the pending and the fixed defects
+	// (GET /api/v1/defect-counts)
+	CountDefects(w http.ResponseWriter, r *http.Request, params CountDefectsParams)
 	// ListDefects List defects
 	// (GET /api/v1/defects)
 	ListDefects(w http.ResponseWriter, r *http.Request, params ListDefectsParams)
@@ -3463,6 +3532,12 @@ func (_ Unimplemented) RefreshAppSession(w http.ResponseWriter, r *http.Request)
 // ListCertificationStatements Get the statements to sign
 // (GET /api/v1/certification-statements)
 func (_ Unimplemented) ListCertificationStatements(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CountDefects Count the pending and the fixed defects
+// (GET /api/v1/defect-counts)
+func (_ Unimplemented) CountDefects(w http.ResponseWriter, r *http.Request, params CountDefectsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4003,6 +4078,130 @@ func (siw *ServerInterfaceWrapper) ListCertificationStatements(w http.ResponseWr
 	handler.ServeHTTP(w, r)
 }
 
+// CountDefects operation middleware
+func (siw *ServerInterfaceWrapper) CountDefects(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CountDefectsParams
+
+	// ------------- Optional query parameter "severity" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "severity", r.URL.Query(), &params.Severity, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "severity"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "severity", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "site_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "site_id", r.URL.Query(), &params.SiteId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "site_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "site_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "vehicle_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "vehicle_id", r.URL.Query(), &params.VehicleId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "vehicle_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "component_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "component_id", r.URL.Query(), &params.ComponentId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "component_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "component_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "component_name" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "component_name", r.URL.Query(), &params.ComponentName, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "component_name"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "component_name", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "assignee_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "assignee_id", r.URL.Query(), &params.AssigneeId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "assignee_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "assignee_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CountDefects(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListDefects operation middleware
 func (siw *ServerInterfaceWrapper) ListDefects(w http.ResponseWriter, r *http.Request) {
 
@@ -4077,6 +4276,19 @@ func (siw *ServerInterfaceWrapper) ListDefects(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	// ------------- Optional query parameter "component_name" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "component_name", r.URL.Query(), &params.ComponentName, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "component_name"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "component_name", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "assignee_id" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "assignee_id", r.URL.Query(), &params.AssigneeId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
@@ -4112,6 +4324,19 @@ func (siw *ServerInterfaceWrapper) ListDefects(w http.ResponseWriter, r *http.Re
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "order" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "order", r.URL.Query(), &params.Order, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "order"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "order", Err: err})
 		}
 		return
 	}
@@ -6983,6 +7208,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/api/v1/certification-statements", wrapper.ListCertificationStatements)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/defect-counts", wrapper.CountDefects)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/defects", wrapper.ListDefects)
 	})
 	r.Group(func(r chi.Router) {
@@ -7336,6 +7564,45 @@ type ListCertificationStatementsdefaultApplicationProblemPlusJSONResponse struct
 }
 
 func (response ListCertificationStatementsdefaultApplicationProblemPlusJSONResponse) VisitListCertificationStatementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountDefectsRequestObject struct {
+	Params CountDefectsParams
+}
+
+type CountDefectsResponseObject interface {
+	VisitCountDefectsResponse(w http.ResponseWriter) error
+}
+
+type CountDefects200JSONResponse DefectCounts
+
+func (response CountDefects200JSONResponse) VisitCountDefectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountDefectsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CountDefectsdefaultApplicationProblemPlusJSONResponse) VisitCountDefectsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -10587,6 +10854,9 @@ type StrictServerInterface interface {
 	// ListCertificationStatements Get the statements to sign
 	// (GET /api/v1/certification-statements)
 	ListCertificationStatements(ctx context.Context, request ListCertificationStatementsRequestObject) (ListCertificationStatementsResponseObject, error)
+	// CountDefects Count the pending and the fixed defects
+	// (GET /api/v1/defect-counts)
+	CountDefects(ctx context.Context, request CountDefectsRequestObject) (CountDefectsResponseObject, error)
 	// ListDefects List defects
 	// (GET /api/v1/defects)
 	ListDefects(ctx context.Context, request ListDefectsRequestObject) (ListDefectsResponseObject, error)
@@ -10953,6 +11223,32 @@ func (sh *strictHandler) ListCertificationStatements(w http.ResponseWriter, r *h
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListCertificationStatementsResponseObject); ok {
 		if err := validResponse.VisitListCertificationStatementsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CountDefects operation middleware
+func (sh *strictHandler) CountDefects(w http.ResponseWriter, r *http.Request, params CountDefectsParams) {
+	var request CountDefectsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CountDefects(ctx, request.(CountDefectsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CountDefects")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CountDefectsResponseObject); ok {
+		if err := validResponse.VisitCountDefectsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

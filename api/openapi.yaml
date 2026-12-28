@@ -98,6 +98,8 @@ paths:
     $ref: paths/today.yaml
   /api/v1/defects:
     $ref: paths/defects.yaml#/collection
+  /api/v1/defect-counts:
+    $ref: paths/defects.yaml#/counts
   /api/v1/defects/{defect_id}:
     $ref: paths/defects.yaml#/item
   /api/v1/defects/{defect_id}/status:

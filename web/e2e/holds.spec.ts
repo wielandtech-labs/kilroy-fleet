@@ -31,3 +31,30 @@ test('a manager holds a vehicle and releases it, which leaves its defects', asyn
   await expect(page.getByText('Do not operate', { exact: true })).toBeVisible() // the defect is still there
   await checkPage(page, 'vehicle-released')
 })
+
+// It uses the two defects that the test above reported.
+test('a manager assigns several defects at once, and the vehicle shows its history', async ({ page }) => {
+  test.setTimeout(120_000) // checkPage looks at each screen twice
+  await page.setViewportSize(sizes[1])
+  await page.goto('/defects')
+  await signIn(page, 'manager@example.com')
+  await expect(page.getByRole('link', { name: 'Pending (2)' })).toBeVisible()
+  await expect(page.locator('.queue > li')).toHaveCount(2)
+  await page.getByLabel('Select T-104: Cup holder is broken').check() // not the link that covers the card
+  await expect(page.getByRole('button', { name: 'Assign 1 defect' })).toBeVisible()
+  await page.getByLabel('Select all on this page').check()
+  await page.getByLabel('Assign the selected to').selectOption('Sam the mechanic')
+  await checkPage(page, 'defects-assign')
+  await page.getByRole('button', { name: 'Assign 2 defects' }).click()
+  await expect(page.getByText('2 defects are assigned to Sam the mechanic.')).toBeVisible()
+  await expect(page.locator('.queue').getByText('Assigned to Sam the mechanic')).toHaveCount(2)
+  await page.getByLabel('Severity').selectOption('Safety-critical')
+  await expect(page.getByRole('link', { name: 'Pending (1)' })).toBeVisible()
+  await expect(page.locator('.queue > li')).toHaveCount(1)
+
+  await page.getByRole('link', { name: 'T-104' }).click()
+  await page.getByRole('link', { name: 'Open the vehicle' }).click()
+  await expect(page.getByRole('region', { name: 'Repair history' }).getByText('Sam the mechanic').first()).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Inspection history' }).getByRole('link').first()).toBeVisible()
+  await checkPage(page, 'vehicle-history')
+})

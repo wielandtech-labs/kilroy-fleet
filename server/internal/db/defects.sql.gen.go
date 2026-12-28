@@ -41,6 +41,56 @@ func (q *Queries) ComponentNames(ctx context.Context, arg ComponentNamesParams) 
 	return i, err
 }
 
+const countDefects = `-- name: CountDefects :one
+SELECT count(*) FILTER (WHERE d.status IN ('open', 'in_progress', 'waiting_parts')) AS pending,
+  count(*) FILTER (WHERE d.status IN ('resolved', 'closed')) AS fixed
+FROM defects d JOIN vehicles v ON v.org_id = d.org_id AND v.id = d.vehicle_id
+WHERE d.org_id = $1
+  AND ($2::text IS NULL OR d.severity = $2)
+  AND ($3::uuid IS NULL OR v.site_id = $3)
+  AND ($4::uuid IS NULL OR d.vehicle_id = $4)
+  AND ($5::uuid IS NULL OR d.component_id = $5)
+  AND ($6::text IS NULL OR strpos(lower(d.component_name), lower($6)) > 0)
+  AND ($7::uuid IS NULL OR d.assignee_id = $7)
+  AND ($8::timestamptz IS NULL OR d.reported_at >= $8)
+  AND ($9::timestamptz IS NULL OR d.reported_at < $9)
+`
+
+type CountDefectsParams struct {
+	OrgID         uuid.UUID
+	Severity      *string
+	SiteID        *uuid.UUID
+	VehicleID     *uuid.UUID
+	ComponentID   *uuid.UUID
+	ComponentName *string
+	AssigneeID    *uuid.UUID
+	FromTime      *time.Time
+	ToTime        *time.Time
+}
+
+type CountDefectsRow struct {
+	Pending int64
+	Fixed   int64
+}
+
+// The filters are those of ListDefects.
+func (q *Queries) CountDefects(ctx context.Context, arg CountDefectsParams) (CountDefectsRow, error) {
+	row := q.db.QueryRow(ctx, countDefects,
+		arg.OrgID,
+		arg.Severity,
+		arg.SiteID,
+		arg.VehicleID,
+		arg.ComponentID,
+		arg.ComponentName,
+		arg.AssigneeID,
+		arg.FromTime,
+		arg.ToTime,
+	)
+	var i CountDefectsRow
+	err := row.Scan(&i.Pending, &i.Fixed)
+	return i, err
+}
+
 const getDefect = `-- name: GetDefect :one
 SELECT d.id, d.vehicle_id, d.component_id, d.zone_name, d.component_name, d.reported_at, d.status, d.severity, d.assignee_id, d.revision,
   e.actor_id, e.inspection_id, e.text, e.photo_ids
@@ -207,17 +257,18 @@ func (q *Queries) InsertDefectEvent(ctx context.Context, arg InsertDefectEventPa
 }
 
 const listCertifications = `-- name: ListCertifications :many
-SELECT id, event_number, kind, reason, statement, statement_version, signer_id, signed_at, record_sha256 FROM certifications
-WHERE org_id = $1 AND defect_id = $2
-ORDER BY event_number
+SELECT defect_id, id, event_number, kind, reason, statement, statement_version, signer_id, signed_at, record_sha256 FROM certifications
+WHERE org_id = $1 AND defect_id = ANY($2::uuid[])
+ORDER BY defect_id, event_number
 `
 
 type ListCertificationsParams struct {
-	OrgID    uuid.UUID
-	DefectID uuid.UUID
+	OrgID     uuid.UUID
+	DefectIds []uuid.UUID
 }
 
 type ListCertificationsRow struct {
+	DefectID         uuid.UUID
 	ID               uuid.UUID
 	EventNumber      int32
 	Kind             string
@@ -230,7 +281,7 @@ type ListCertificationsRow struct {
 }
 
 func (q *Queries) ListCertifications(ctx context.Context, arg ListCertificationsParams) ([]ListCertificationsRow, error) {
-	rows, err := q.db.Query(ctx, listCertifications, arg.OrgID, arg.DefectID)
+	rows, err := q.db.Query(ctx, listCertifications, arg.OrgID, arg.DefectIds)
 	if err != nil {
 		return nil, err
 	}
@@ -239,6 +290,7 @@ func (q *Queries) ListCertifications(ctx context.Context, arg ListCertifications
 	for rows.Next() {
 		var i ListCertificationsRow
 		if err := rows.Scan(
+			&i.DefectID,
 			&i.ID,
 			&i.EventNumber,
 			&i.Kind,
@@ -330,29 +382,35 @@ WHERE d.org_id = $1
   AND ($4::uuid IS NULL OR v.site_id = $4)
   AND ($5::uuid IS NULL OR d.vehicle_id = $5)
   AND ($6::uuid IS NULL OR d.component_id = $6)
-  AND ($7::uuid IS NULL OR d.assignee_id = $7)
-  AND ($8::timestamptz IS NULL OR d.reported_at >= $8)
-  AND ($9::timestamptz IS NULL OR d.reported_at < $9)
-  AND ($10::timestamptz IS NULL
-    OR (d.severity <> 'safety', d.reported_at, d.id) > ($11::boolean, $10, $12::uuid))
-ORDER BY d.severity <> 'safety', d.reported_at, d.id
-LIMIT $13
+  AND ($7::text IS NULL OR strpos(lower(d.component_name), lower($7)) > 0)
+  AND ($8::uuid IS NULL OR d.assignee_id = $8)
+  AND ($9::timestamptz IS NULL OR d.reported_at >= $9)
+  AND ($10::timestamptz IS NULL OR d.reported_at < $10)
+  AND ($11::timestamptz IS NULL OR CASE WHEN $12::boolean
+    THEN (d.reported_at, d.id) < ($11, $13::uuid)
+    ELSE (d.severity <> 'safety', d.reported_at, d.id) > ($14::boolean, $11, $13::uuid) END)
+ORDER BY
+  CASE WHEN NOT $12 THEN d.severity <> 'safety' END, CASE WHEN NOT $12 THEN d.reported_at END, CASE WHEN NOT $12 THEN d.id END,
+  d.reported_at DESC, d.id DESC
+LIMIT $15
 `
 
 type ListDefectsParams struct {
-	OrgID       uuid.UUID
-	Statuses    []string
-	Severity    *string
-	SiteID      *uuid.UUID
-	VehicleID   *uuid.UUID
-	ComponentID *uuid.UUID
-	AssigneeID  *uuid.UUID
-	FromTime    *time.Time
-	ToTime      *time.Time
-	AfterTime   *time.Time
-	AfterMinor  *bool
-	AfterID     *uuid.UUID
-	MaxRows     int32
+	OrgID         uuid.UUID
+	Statuses      []string
+	Severity      *string
+	SiteID        *uuid.UUID
+	VehicleID     *uuid.UUID
+	ComponentID   *uuid.UUID
+	ComponentName *string
+	AssigneeID    *uuid.UUID
+	FromTime      *time.Time
+	ToTime        *time.Time
+	AfterTime     *time.Time
+	Newest        bool
+	AfterID       *uuid.UUID
+	AfterMinor    *bool
+	MaxRows       int32
 }
 
 type ListDefectsRow struct {
@@ -372,8 +430,8 @@ type ListDefectsRow struct {
 	PhotoIds      []uuid.UUID
 }
 
-// Safety defects first, and then the oldest. After the first page, the after values are those
-// of the last defect on the previous page.
+// Safety defects first, and then the oldest, or just the newest first. After the first page, the
+// after values are those of the last defect on the previous page. CountDefects has the same filters.
 func (q *Queries) ListDefects(ctx context.Context, arg ListDefectsParams) ([]ListDefectsRow, error) {
 	rows, err := q.db.Query(ctx, listDefects,
 		arg.OrgID,
@@ -382,12 +440,14 @@ func (q *Queries) ListDefects(ctx context.Context, arg ListDefectsParams) ([]Lis
 		arg.SiteID,
 		arg.VehicleID,
 		arg.ComponentID,
+		arg.ComponentName,
 		arg.AssigneeID,
 		arg.FromTime,
 		arg.ToTime,
 		arg.AfterTime,
-		arg.AfterMinor,
+		arg.Newest,
 		arg.AfterID,
+		arg.AfterMinor,
 		arg.MaxRows,
 	)
 	if err != nil {

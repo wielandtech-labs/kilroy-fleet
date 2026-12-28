@@ -60,6 +60,8 @@ type Defect struct {
 	InspectionID *uuid.UUID // nil if a manager reported it
 	Note         string
 	PhotoIDs     []uuid.UUID
+	// LastCertification counts only while the defect is not pending. Nil if there never was one.
+	LastCertification *Certification
 }
 
 // Component is what has the defect, with the names it had when that was reported.
@@ -106,8 +108,12 @@ type Filter struct {
 	Statuses                                 []string
 	Severity                                 *api.DefectSeverity
 	SiteID, VehicleID, ComponentID, Assignee *uuid.UUID
+	ComponentName                            *string    // a part of it, ignoring case
 	From, To                                 *time.Time // From is included, To is not
 }
+
+// Counts says how many defects still have to be dealt with, and how many do not.
+type Counts struct{ Pending, Fixed int64 }
 
 // New holds the details of a defect that a manager reports.
 type New struct {
@@ -172,33 +178,65 @@ func ParsePosition(cursor string) (Position, error) {
 	return Position{parts[0] != string(api.DefectSeveritySafety), time.UnixMicro(at), id}, nil
 }
 
-// List returns up to limit defects of an org, safety defects first and then the oldest. It
-// starts after the given position, or at the first defect if that is nil.
-func (s Store) List(ctx context.Context, orgID uuid.UUID, f Filter, after *Position, limit int32) ([]Defect, error) {
+// List returns up to limit defects of an org. It starts after the given position, or at the
+// first defect if that is nil.
+func (s Store) List(ctx context.Context, orgID uuid.UUID, f Filter, order api.DefectOrder, after *Position, limit int32) ([]Defect, error) {
 	params := db.ListDefectsParams{
 		OrgID: orgID, Statuses: f.Statuses, Severity: (*string)(f.Severity), SiteID: f.SiteID, VehicleID: f.VehicleID,
-		ComponentID: f.ComponentID, AssigneeID: f.Assignee, FromTime: f.From, ToTime: f.To, MaxRows: limit,
+		ComponentID: f.ComponentID, ComponentName: f.ComponentName, AssigneeID: f.Assignee, FromTime: f.From, ToTime: f.To,
+		Newest: order == api.DefectOrderNewest, MaxRows: limit,
 	}
 	if after != nil {
 		params.AfterMinor, params.AfterTime, params.AfterID = &after.Minor, &after.ReportedAt, &after.ID
 	}
-	rows, err := db.New(s.Pool).ListDefects(ctx, params)
-	found := make([]Defect, len(rows))
-	for i, row := range rows {
-		found[i] = defect(db.GetDefectRow(row))
-	}
+	var found []Defect
+	err := s.reading(ctx, func(q *db.Queries) error {
+		rows, err := q.ListDefects(ctx, params)
+		if err != nil {
+			return err
+		}
+		ids := make([]uuid.UUID, len(rows))
+		for i, row := range rows {
+			ids[i] = row.ID
+		}
+		signed, err := certifications(ctx, q, orgID, ids...)
+		if err != nil {
+			return err
+		}
+		found = make([]Defect, len(rows))
+		for i, row := range rows {
+			found[i] = defect(db.GetDefectRow(row), signed[row.ID])
+		}
+		return nil
+	})
 	return found, err
+}
+
+// Count returns how many defects of an org the filter lets through, whatever its statuses.
+func (s Store) Count(ctx context.Context, orgID uuid.UUID, f Filter) (Counts, error) {
+	row, err := db.New(s.Pool).CountDefects(ctx, db.CountDefectsParams{
+		OrgID: orgID, Severity: (*string)(f.Severity), SiteID: f.SiteID, VehicleID: f.VehicleID,
+		ComponentID: f.ComponentID, ComponentName: f.ComponentName, AssigneeID: f.Assignee, FromTime: f.From, ToTime: f.To,
+	})
+	return Counts(row), err
 }
 
 // Get returns one defect of an org.
 func (s Store) Get(ctx context.Context, orgID, id uuid.UUID) (Detail, error) {
 	var found Detail
-	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+	err := s.reading(ctx, func(q *db.Queries) error {
 		var err error
-		found, err = detail(ctx, db.New(tx), orgID, id)
+		found, err = detail(ctx, q, orgID, id)
 		return err
 	})
 	return found, err
+}
+
+// reading runs queries that all see the same moment.
+func (s Store) reading(ctx context.Context, do func(*db.Queries) error) error {
+	return pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		return do(db.New(tx))
+	})
 }
 
 // Create reports a defect that no inspection found.
@@ -544,6 +582,7 @@ func (s Store) locked(ctx context.Context, actor access.Actor, do func(pgx.Tx, *
 	})
 }
 
+// get returns a defect without its certifications.
 func get(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Defect, error) {
 	row, err := q.GetDefect(ctx, db.GetDefectParams{OrgID: orgID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -551,12 +590,12 @@ func get(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Defect, error
 	} else if err != nil {
 		return Defect{}, err
 	}
-	return defect(row), nil
+	return defect(row, nil), nil
 }
 
 // defect relies on the database, which makes sure that a first event has an actor and a text,
-// and that a component has names.
-func defect(row db.GetDefectRow) Defect {
+// and that a component has names. The certifications are the oldest first.
+func defect(row db.GetDefectRow, signed []Certification) Defect {
 	d := Defect{
 		ID: row.ID, VehicleID: row.VehicleID, Revision: row.Revision,
 		State:      State{api.DefectStatus(row.Status), api.DefectSeverity(row.Severity), row.AssigneeID},
@@ -565,26 +604,28 @@ func defect(row db.GetDefectRow) Defect {
 	if row.ComponentID != nil {
 		d.Component = &Component{*row.ComponentID, *row.ZoneName, *row.ComponentName}
 	}
+	if len(signed) > 0 {
+		d.LastCertification = &signed[len(signed)-1]
+	}
 	return d
 }
 
 func detail(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Detail, error) {
-	d, err := get(ctx, q, orgID, id)
-	if err != nil {
+	row, err := q.GetDefect(ctx, db.GetDefectParams{OrgID: orgID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Detail{}, ErrNotFound
+	} else if err != nil {
 		return Detail{}, err
 	}
 	rows, err := q.ListDefectEvents(ctx, db.ListDefectEventsParams{OrgID: orgID, DefectID: id})
 	if err != nil {
 		return Detail{}, err
 	}
-	certifications, err := q.ListCertifications(ctx, db.ListCertificationsParams{OrgID: orgID, DefectID: id})
+	signed, err := certifications(ctx, q, orgID, id)
 	if err != nil {
 		return Detail{}, err
 	}
-	found := Detail{d, make([]Event, len(rows)), make([]Certification, len(certifications))}
-	for i, row := range certifications {
-		found.Certifications[i] = certification(row)
-	}
+	found := Detail{defect(row, signed[id]), make([]Event, len(rows)), signed[id]}
 	for i, row := range rows {
 		found.Events[i] = Event{
 			Number: row.Number, Kind: api.DefectEventKind(row.Kind), ActorID: row.ActorID, At: row.At,

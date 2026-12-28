@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import type { Certification, Defect, DefectDetail, DefectEvent, User } from '../../api/client.gen.ts'
 import App from '../../App.tsx'
 import { fakeServer, problem, userWith } from '../../test/server.ts'
+import { ages, reportedWithin } from './age.ts'
 
 beforeAll(() => {
   // jsdom has no dialogs that open.
@@ -48,6 +49,7 @@ function open(path: string, user: User, answers: Parameters<typeof fakeServer>[1
       { id: 'kim', name: 'Kim Park', roles: ['mechanic'], active: true },
     ]),
     'GET /api/v1/defects': list([lights, leak]),
+    'GET /api/v1/defect-counts': () => Response.json({ pending: 2, fixed: 7 }),
     'GET /api/v1/defects/d1': () => Response.json(detail()),
     'GET /api/v1/certification-statements': () => Response.json({ statements }),
     ...answers,
@@ -82,11 +84,119 @@ test('the queue filters by site, status and assignee, and a defect leads back to
   await userEvent.selectOptions(screen.getByLabelText('Vehicle’s site'), 'North yard')
   await userEvent.selectOptions(screen.getByLabelText('Status'), 'Waiting for parts')
   await userEvent.selectOptions(screen.getByLabelText('Assigned to'), 'Me')
-  await waitFor(() => expect(asked(server).at(-1)).toBe('?site_id=north&status=waiting_parts&assignee_id=kim'))
+  await waitFor(() => expect(asked(server).at(-1)).toBe('?site_id=north&assignee_id=kim&status=waiting_parts'))
   await userEvent.click(await screen.findByRole('link', { name: /T-1/ }))
   await userEvent.click(await screen.findByRole('link', { name: 'All defects' }))
   await screen.findByRole('link', { name: /T-1/ })
   expect(window.location.search).toBe('?site=north&status=waiting_parts&assigned=me')
+})
+
+const countsAsked = (server: Server) => server.fetch.mock.calls.map(([url]) => url).filter((url) => url.startsWith('/api/v1/defect-counts')).map((url) => new URL(url, 'http://x').search)
+
+test('fixed defects show who certified them, when, and the statement', async () => {
+  const server = open('/defects?site=north&severity=safety&status=open', mechanic, {
+    'GET /api/v1/defects': (url) => list(url.includes('status=resolved') ? [{ ...lights, status: 'resolved', last_certification: signed }] : [lights])(),
+  })
+  await screen.findByRole('link', { name: /T-1/ })
+  expect(screen.queryByText(/^Certified by/)).toBeNull()
+  // The numbers are what each tab holds, so they leave out the status, which opening a tab clears.
+  await userEvent.click(await screen.findByRole('link', { name: 'Fixed (7)' }))
+  expect((await screen.findByText(/^Certified by/)).textContent!.replaceAll('\u202f', ' ')).toBe('Certified by Kim Park, Dec 28, 2026, 9:00 AM CST')
+  expect(screen.getByText('The old wording.')).toBeDefined()
+  expect(screen.getByText('Reason: Only dirt')).toBeDefined()
+  expect(screen.queryByText(/no longer counts/)).toBeNull()
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  expect(window.location.search).toBe('?tab=fixed&site=north&severity=safety')
+  expect(asked(server).at(-1)).toBe('?site_id=north&severity=safety&status=resolved&status=closed&order=newest')
+  expect(new Set(countsAsked(server))).toEqual(new Set(['?site_id=north&severity=safety']))
+  expect(screen.getByRole('link', { name: 'Fixed (7)' }).getAttribute('aria-current')).toBe('page')
+})
+
+test('a reopened defect is pending and still shows its earlier certification', async () => {
+  open('/defects', mechanic, { 'GET /api/v1/defects': list([{ ...lights, last_certification: signed }]) })
+  await screen.findByText(/^Certified by Kim Park/)
+  expect(screen.getByText('The old wording.')).toBeDefined()
+  expect(screen.getByText('The defect was reopened after this, so it no longer counts.')).toBeDefined()
+  expect(screen.getByRole('link', { name: 'Pending (2)' }).getAttribute('aria-current')).toBe('page')
+})
+
+test('a link with just a status opens its tab, which stays when the status is cleared', async () => {
+  const server = open('/defects?status=closed', mechanic)
+  await screen.findByRole('link', { name: /T-1/ })
+  expect(screen.getByRole('link', { name: /^Fixed/ }).getAttribute('aria-current')).toBe('page')
+  await userEvent.selectOptions(screen.getByLabelText('Status'), 'All')
+  await waitFor(() => expect(asked(server).at(-1)).toBe('?status=resolved&status=closed&order=newest'))
+  expect(window.location.search).toBe('?tab=fixed')
+})
+
+test('the list and the counts filter by vehicle, component and age', async () => {
+  const server = open('/defects', mechanic)
+  await screen.findByRole('link', { name: 'T-2' })
+  await userEvent.selectOptions(screen.getByLabelText('Vehicle'), 'T-1')
+  await userEvent.type(screen.getByLabelText('Component'), 'light')
+  await userEvent.selectOptions(screen.getByLabelText('Time since the report'), '7 to 30 days')
+  await waitFor(() => expect(asked(server).at(-1)).toContain('component_name=light'))
+  for (const query of [asked(server).at(-1), countsAsked(server).at(-1)]) {
+    const { vehicle_id, component_name, from, to } = Object.fromEntries(new URLSearchParams(query))
+    expect([vehicle_id, component_name]).toEqual(['t1', 'light'])
+    expect(Date.parse(to) - Date.parse(from)).toBe(23 * 24 * 60 * 60_000)
+  }
+})
+
+test('every time of report has exactly one age', () => {
+  const now = Date.parse('2026-12-28T12:00:00Z')
+  for (const days of [-1, 0, 0.5, 1, 6.9, 7, 29, 30, 400]) {
+    const at = new Date(now - days * 24 * 60 * 60_000).toISOString()
+    const fitting = ages.filter((age) => {
+      const { from, to } = reportedWithin(age, now)
+      return (!from || at >= from) && (!to || at < to)
+    })
+    expect(fitting, `${days} days`).toHaveLength(1)
+  }
+})
+
+test('several defects are assigned at once, and one that changed stays selected', async () => {
+  let isOutdated = true
+  const server = open('/defects', { ...userWith('manager'), id: 'mia', name: 'Mia Chen' }, {
+    'GET /api/v1/defects': () => list([lights, isOutdated ? leak : { ...leak, revision: 5 }])(),
+    'POST /api/v1/defects/d1/assignee': () => Response.json(detail({ assignee_id: 'kim', revision: 2 })),
+    'POST /api/v1/defects/d2/assignee': (_, init) => {
+      if (JSON.parse(init!.body as string).revision === 5) return Response.json(detail({ ...leak, revision: 6 }))
+      isOutdated = false
+      return problem(409, 'defect_changed')
+    },
+  })
+  const vehiclesRead = () => server.fetch.mock.calls.filter(([url]) => url.startsWith('/api/v1/vehicles')).length
+  await userEvent.click(await screen.findByRole('button', { name: 'Assign 0 defects' }))
+  await screen.findByText('Select at least one defect.')
+  await screen.findByText('Choose a person, or nobody.')
+  expect(within(screen.getByLabelText('Assign the selected to')).getAllByRole('option').map((option) => option.textContent))
+    .toEqual(['Choose one', 'Kim Park', 'Mia Chen', 'Nobody']) // no drivers
+
+  await screen.findByRole('checkbox', { name: 'Select T-1, Lights (Front): Left low beam is out' })
+  await userEvent.click(screen.getByLabelText('Select all on this page'))
+  await userEvent.selectOptions(screen.getByLabelText('Assign the selected to'), 'Kim Park')
+  await userEvent.click(button('Assign 2 defects'))
+  await screen.findByText('1 defect is assigned to Kim Park.')
+  await screen.findByText('1 defect changed in the meantime and was not assigned. The list is up to date now.')
+  await waitFor(() => expect(vehiclesRead()).toBe(2)) // their status can have changed too
+  await userEvent.click(button('Assign 1 defect'))
+  await screen.findByRole('button', { name: 'Assign 0 defects' })
+  expect(bodies(server, '/api/v1/defects/d1/assignee')).toEqual([{ revision: 1, assignee_id: 'kim' }])
+  expect(bodies(server, '/api/v1/defects/d2/assignee')).toEqual([{ revision: 1, assignee_id: 'kim' }, { revision: 5, assignee_id: 'kim' }])
+})
+
+test('defects are taken from whoever has them, and a lost connection says so', async () => {
+  const server = open('/defects', mechanic, {
+    'POST /api/v1/defects/d1/assignee': () => { throw new TypeError('no connection') },
+  })
+  await userEvent.click(await screen.findByLabelText('Select all on this page'))
+  await userEvent.selectOptions(screen.getByLabelText('Assign the selected to'), 'Nobody')
+  await userEvent.click(button('Assign 2 defects'))
+  await screen.findByText(/^Not every defect was assigned\./)
+  expect(bodies(server, '/api/v1/defects/d1/assignee')).toEqual([{ revision: 1 }])
+  expect(bodies(server, '/api/v1/defects/d2/assignee')).toEqual([])
+  expect(button('Assign 2 defects')).toBeDefined()
 })
 
 test('one tap starts, pauses, resumes and stops work, and the keyboard stays in place', async () => {

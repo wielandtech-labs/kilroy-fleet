@@ -54,6 +54,28 @@ Defect:
       description: What the first report said.
     photo_ids:
       $ref: inspections.yaml#/PhotoIds
+    last_certification:
+      allOf:
+        - $ref: "#/Certification"
+      description: >-
+        The latest one, if anyone ever certified the defect. It counts only while the defect is
+        resolved or closed; otherwise the defect was reopened after it.
+
+DefectOrder:
+  type: string
+  enum: [most_urgent, newest]
+  default: most_urgent
+
+DefectCounts:
+  type: object
+  required: [pending, fixed]
+  properties:
+    pending:
+      type: integer
+      description: Those that are `open`, `in_progress` or `waiting_parts`.
+    fixed:
+      type: integer
+      description: Those that are `resolved` or `closed`.
 
 DefectList:
   type: object

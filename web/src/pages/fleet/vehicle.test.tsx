@@ -33,6 +33,7 @@ function open(role: Role, now: Partial<Vehicle>, answers: Parameters<typeof fake
     'GET /api/v1/vehicles/truck': () => Response.json({ ...vehicle, ...now }),
     'GET /api/v1/vehicles/truck/holds': list([]),
     'GET /api/v1/defects': list([]),
+    'GET /api/v1/inspection-log': list([]),
     ...answers,
   })
   window.history.pushState(null, '', '/vehicles/truck')
@@ -42,7 +43,7 @@ function open(role: Role, now: Partial<Vehicle>, answers: Parameters<typeof fake
 
 test('shows every reason why a vehicle must not be operated', async () => {
   const server = open('mechanic', { vehicle_status: 'do_not_operate', hold }, {
-    'GET /api/v1/defects': list([defect('d-1', 'safety', 'Brake hose leaks'), defect('d-2', 'minor', 'Wiper squeaks')]),
+    'GET /api/v1/defects': (url) => list(url.includes('resolved') ? [] : [defect('d-1', 'safety', 'Brake hose leaks'), defect('d-2', 'minor', 'Wiper squeaks')])(),
     'GET /api/v1/vehicles/truck/holds': list([hold]),
   })
   expect(await screen.findByText('A manager placed a hold: Insurance claim')).toBeDefined()
@@ -50,10 +51,38 @@ test('shows every reason why a vehicle must not be operated', async () => {
   expect(screen.getByText('Do not operate')).toBeDefined()
   expect(screen.getByRole('rowheader', { name: 'Wiper squeaks' })).toBeDefined()
   expect((await screen.findByText(/^Mia Chen, /)).closest('tr')!.textContent).toContain('Not released')
-  const query = new URL(server.fetch.mock.calls.map(([url]) => url).find((url) => url.startsWith('/api/v1/defects'))!, 'http://x').searchParams
-  expect(query.get('vehicle_id')).toBe('truck')
-  expect(query.toString()).not.toMatch(/resolved|closed/)
+  const queries = server.fetch.mock.calls.map(([url]) => url).filter((url) => url.startsWith('/api/v1/defects'))
+  expect(queries).toContain('/api/v1/defects?vehicle_id=truck&status=open&status=in_progress&status=waiting_parts&limit=200')
   expect(within(screen.getByRole('main')).queryAllByRole('button')).toEqual([]) // only managers change holds
+})
+
+test('shows the inspections to managers, and the repairs with who certified them', async () => {
+  const signed = { id: 'c', revision: 1, kind: 'repaired', statement: 'I certify the repair.', statement_version: 1, signer_id: 'mia', signed_at: '2026-12-28T11:00:00Z', record_sha256: 'ab' }
+  const answers = {
+    'GET /api/v1/defects': (url: string) => list(url.includes('resolved') ? [{ ...defect('d-3', 'minor', 'Horn is silent'), status: 'resolved', last_certification: signed }] : [])(),
+    'GET /api/v1/inspection-log': list([
+      { id: 'i-1', vehicle_id: 'truck', site_id: 'north', inspection_type: 'pre_trip', at: '2026-12-28T09:00:00Z', time_zone: 'UTC', result: 'defects', driver_id: 'mia' },
+      { id: 'e-1', vehicle_id: 'truck', site_id: 'north', inspection_type: 'pre_trip', at: '2026-12-27T09:00:00Z', time_zone: 'UTC', result: 'missed' },
+    ]),
+  }
+  const server = open('manager', {}, answers)
+  const repair = (await screen.findByRole('rowheader', { name: 'Horn is silent' })).closest('tr')!
+  await vi.waitFor(() => expect(repair.textContent).toMatch(/Mia Chen, .*The defect is repaired/))
+  const inspections = within(await screen.findByRole('region', { name: 'Inspection history' }))
+  expect(inspections.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/inspections/i-1'])
+  expect(inspections.getByRole('rowheader', { name: /^Due / }).closest('tr')!.textContent).toContain('Missed')
+  expect(screen.getByRole('link', { name: 'Show them with filters' }).getAttribute('href')).toBe('/inspections?vehicle=truck')
+  const asked = server.fetch.mock.calls.map(([url]) => url)
+  expect(asked).toContain('/api/v1/inspection-log?vehicle_id=truck')
+  expect(asked).toContain('/api/v1/defects?vehicle_id=truck&status=resolved&status=closed&order=newest')
+})
+
+test('a mechanic sees the repairs but not the inspections', async () => {
+  const server = open('mechanic', {})
+  await screen.findByRole('heading', { name: 'Repair history' })
+  await screen.findByText('No fixed defects yet')
+  expect(screen.queryByRole('heading', { name: 'Inspection history' })).toBeNull()
+  expect(server.fetch.mock.calls.some(([url]) => url.startsWith('/api/v1/inspection-log'))).toBe(false)
 })
 
 test('a manager places a hold with a reason and releases it with another', async () => {

@@ -35,19 +35,42 @@ func (s *Server) ListDefects(ctx context.Context, req api.ListDefectsRequestObje
 	if p.Severity != nil && !p.Severity.Valid() {
 		return nil, invalid("there is no severity with this name")
 	}
+	order := api.DefectOrderMostUrgent
+	if p.Order != nil {
+		order = *p.Order
+	}
+	if !order.Valid() {
+		return nil, invalid("there is no order with this name")
+	}
 	filter := defects.Filter{
-		Severity: p.Severity, SiteID: p.SiteId, VehicleID: p.VehicleId, ComponentID: p.ComponentId, Assignee: p.AssigneeId,
-		From: p.From, To: p.To,
+		Severity: p.Severity, SiteID: p.SiteId, VehicleID: p.VehicleId, ComponentID: p.ComponentId, ComponentName: p.ComponentName,
+		Assignee: p.AssigneeId, From: p.From, To: p.To,
 	}
 	if len(statuses) > 0 {
 		filter.Statuses = texts(statuses)
 	}
-	found, err := s.defects().List(ctx, actorFrom(ctx).OrgID, filter, after, page.fetch())
+	found, err := s.defects().List(ctx, actorFrom(ctx).OrgID, filter, order, after, page.fetch())
 	if err != nil {
 		return nil, defectProblem(err)
 	}
 	found, next := cut(page, found, func(d defects.Defect) string { return d.Position().String() })
 	return api.ListDefects200JSONResponse{Items: each(found, apiDefect), NextCursor: next}, nil
+}
+
+// CountDefects counts the defects of the actor's org.
+func (s *Server) CountDefects(ctx context.Context, req api.CountDefectsRequestObject) (api.CountDefectsResponseObject, error) {
+	p := req.Params
+	if p.Severity != nil && !p.Severity.Valid() {
+		return nil, invalid("there is no severity with this name")
+	}
+	counts, err := s.defects().Count(ctx, actorFrom(ctx).OrgID, defects.Filter{
+		Severity: p.Severity, SiteID: p.SiteId, VehicleID: p.VehicleId, ComponentID: p.ComponentId, ComponentName: p.ComponentName,
+		Assignee: p.AssigneeId, From: p.From, To: p.To,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return api.CountDefects200JSONResponse{Pending: int(counts.Pending), Fixed: int(counts.Fixed)}, nil
 }
 
 // GetDefect returns one defect of the actor's org.
@@ -155,19 +178,24 @@ func apiDefect(d defects.Defect) api.Defect {
 	if c := d.Component; c != nil {
 		out.ComponentId, out.ZoneName, out.ComponentName = &c.ID, &c.ZoneName, &c.Name
 	}
+	if c := d.LastCertification; c != nil {
+		out.LastCertification = new(apiCertification(*c))
+	}
 	return out
 }
 
 func apiDefectDetail(d defects.Detail) api.DefectDetail {
 	return api.DefectDetail{
-		Defect: apiDefect(d.Defect),
-		Events: each(d.Events, defects.Event.API),
-		Certifications: each(d.Certifications, func(c defects.Certification) api.Certification {
-			return api.Certification{
-				Id: c.ID, Revision: int(c.Revision), Kind: c.Kind, Reason: c.Reason, Statement: c.Statement,
-				StatementVersion: int(c.StatementVersion), SignerId: c.SignerID, SignedAt: c.SignedAt.UTC(), RecordSha256: c.RecordSHA256,
-			}
-		}),
+		Defect:         apiDefect(d.Defect),
+		Events:         each(d.Events, defects.Event.API),
+		Certifications: each(d.Certifications, apiCertification),
+	}
+}
+
+func apiCertification(c defects.Certification) api.Certification {
+	return api.Certification{
+		Id: c.ID, Revision: int(c.Revision), Kind: c.Kind, Reason: c.Reason, Statement: c.Statement,
+		StatementVersion: int(c.StatementVersion), SignerId: c.SignerID, SignedAt: c.SignedAt.UTC(), RecordSha256: c.RecordSHA256,
 	}
 }
 
