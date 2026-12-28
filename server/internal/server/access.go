@@ -13,6 +13,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/access"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/auth"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/photos"
 )
 
 // sessionCookie holds the dashboard's token. Browsers accept the __Host- prefix only on
@@ -20,6 +21,11 @@ import (
 const sessionCookie = "__Host-kilroy_session"
 
 const maxBody = 1 << 20 // bytes
+
+// largeBodies holds the limits of the operations that take more than maxBody.
+var largeBodies = map[string]int64{
+	"PUT /api/v1/photos/{photo_id}": photos.MaxBytes,
+}
 
 var (
 	adminOnly  = access.Role(api.RoleAdmin)
@@ -98,6 +104,11 @@ var rules = map[string]access.Rule{
 	"POST /api/v1/defects/{defect_id}/comments": shop,
 	"POST /api/v1/defects/{defect_id}/work":     shop,
 
+	// Every role takes photos. Whoever may read a record finds the IDs of its photos there, and
+	// nobody can guess an ID.
+	"GET /api/v1/photos/{photo_id}": access.SignedIn,
+	"PUT /api/v1/photos/{photo_id}": access.SignedIn,
+
 	"GET /api/v1/certification-statements":                                    access.SignedIn,
 	"POST /api/v1/defects/{defect_id}/certifications":                         certifiers,
 	"GET /api/v1/defects/{defect_id}/certifications/{certification_id}/check": defectReaders,
@@ -136,6 +147,7 @@ func (s *Server) authorize(next http.Handler) http.Handler {
 	var csrf http.CrossOriginProtection
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		// Browsers say which site a request comes from, so this stops other sites from
 		// using the cookie of someone who visits them.
 		if err := csrf.Check(r); err != nil {
@@ -144,7 +156,8 @@ func (s *Server) authorize(next http.Handler) http.Handler {
 		}
 		ctx := context.WithValue(r.Context(), userAgentKey{}, r.UserAgent())
 
-		rule := rules[r.Method+" "+chi.RouteContext(ctx).RoutePattern()]
+		operation := r.Method + " " + chi.RouteContext(ctx).RoutePattern()
+		rule := rules[operation]
 		if !rule.IsPublic() {
 			actor, ok := access.ActorFrom(ctx) // which tests can set
 			if !ok {
@@ -160,7 +173,11 @@ func (s *Server) authorize(next http.Handler) http.Handler {
 				return
 			}
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+		limit, ok := largeBodies[operation]
+		if !ok {
+			limit = maxBody
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

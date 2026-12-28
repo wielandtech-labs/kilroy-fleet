@@ -20,6 +20,7 @@ docker compose -f deploy/compose.dev.yaml up --detach --wait
 
 export KILROY_DATABASE_URL='postgres://kilroy:kilroy@127.0.0.1:5433/kilroy?sslmode=disable'
 export KILROY_PUBLIC_URL='http://localhost:5173'
+export KILROY_PHOTO_DIR=server/bin/dev-photos
 server/bin/kilroy migrate
 server/bin/kilroy serve &
 server=$!

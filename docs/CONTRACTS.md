@@ -109,6 +109,17 @@ Reference: NXP application note AN12196.
 - The template version must be for a vehicle type that the vehicle has or once had, because the type can change while a phone is offline. A retired vehicle and an older version are fine.
 - A walkaround has one driver, and one inspection for each vehicle.
 
+## Photos
+
+- A photo is a JPEG of at most 10 MiB, with at most 2048 pixels on its longer side. The device that took it creates the ID, resizes it, and removes the metadata before it saves or sends the photo.
+- The server removes metadata again. It keeps only the color profile and which side is up. The picture itself is not encoded again.
+- The device sends the SHA-256 of the bytes. The server stores that hash, and the hash of what it kept. It checks the second one each time it reads the photo.
+- Two uploads with one ID are the same if their bytes have the same hash. A photo never changes.
+- Photos and records can arrive in any order. A record can name a photo that never arrives.
+- A photo that no record names is deleted 7 days after it was last sent. Sending it again starts the 7 days anew, or brings it back. A device therefore keeps a photo until the server has the record too, and sends the photos again if the record goes out days after them.
+- Everyone in the org can read a photo by its ID. IDs cannot be guessed, and are only in records.
+- A new column that holds photo IDs must be added to `ListUnusedPhotos` in `server/queries/photos.sql`. Records that name photos are saved under the org's lock, so that a photo is not deleted at the same moment.
+
 ## Expected inspections
 
 - A schedule belongs to a site or a vehicle. It has weekdays, and for each inspection type a local deadline and a grace period. A vehicle with its own schedule ignores the one of its site. An empty schedule expects nothing.

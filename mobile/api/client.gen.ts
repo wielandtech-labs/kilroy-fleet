@@ -1543,6 +1543,16 @@ export type ListPeopleParams = {
   cursor?: CursorParameter;
 };
 
+export type UploadPhotoParams = {
+  /**
+   * The SHA-256 of the request body, as lower-case hex.
+   * @minLength 64
+   * @maxLength 64
+   * @pattern ^[0-9a-f]{64}$
+   */
+  sha256: string;
+};
+
 export type ListSchedulesParams = {
   /** Leave out other sites. */
   site_id?: Id;
@@ -3196,6 +3206,121 @@ export const listPeople = async (params?: ListPeopleParams, options?: RequestIni
 
   const data: listPeopleResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as listPeopleResponse
+}
+
+
+
+export type getPhotoResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type getPhotoResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getPhotoResponseSuccess = (getPhotoResponse200) & {
+  headers: Headers;
+};
+export type getPhotoResponseError = (getPhotoResponseDefault) & {
+  headers: Headers;
+};
+
+export type getPhotoResponse = (getPhotoResponseSuccess | getPhotoResponseError)
+
+export const getGetPhotoUrl = (photoId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/photos/${photoId}`
+}
+
+/**
+ * Everyone in the organization. Fails with `not_found` if the photo has not arrived yet.
+ * @summary Get a photo
+ */
+export const getPhoto = async (photoId: Id, options?: RequestInit): Promise<getPhotoResponse> => {
+
+  const res = await fetch(getGetPhotoUrl(photoId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: getPhotoResponse['data'] = body as getPhotoResponse['data']
+  return { data, status: res.status, headers: res.headers } as getPhotoResponse
+}
+
+
+
+export type uploadPhotoResponse204 = {
+  data: void
+  status: 204
+}
+
+export type uploadPhotoResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type uploadPhotoResponseSuccess = (uploadPhotoResponse204) & {
+  headers: Headers;
+};
+export type uploadPhotoResponseError = (uploadPhotoResponseDefault) & {
+  headers: Headers;
+};
+
+export type uploadPhotoResponse = (uploadPhotoResponseSuccess | uploadPhotoResponseError)
+
+export const getUploadPhotoUrl = (photoId: Id,
+    params: UploadPhotoParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${getServerUrl()}/api/v1/photos/${photoId}?${stringifiedParams}` : `${getServerUrl()}/api/v1/photos/${photoId}`
+}
+
+/**
+ * Everyone in the organization. The device that took the photo creates the ID. It is safe to send the same photo again. A photo never changes.
+ *
+ * The photo must be a JPEG of at most 10 MiB and 2048 pixels on its longer side. The server removes metadata such as the location, but clients must remove it before they save or send a photo. A photo that no record names is deleted 7 days after it was last sent.
+ *
+ * Fails with `hash_mismatch` if other bytes arrived than were sent, which sending it again can solve. Fails with `not_a_photo` if the content is not a complete JPEG, with `photo_too_large` if it is over a limit, and with `photo_differs` if this ID was used for another photo.
+ * @summary Upload a photo
+ */
+export const uploadPhoto = async (photoId: Id,
+    uploadPhotoBody: Blob,
+    params: UploadPhotoParams, options?: RequestInit): Promise<uploadPhotoResponse> => {
+
+  const res = await fetch(getUploadPhotoUrl(photoId,params),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'image/jpeg' }, options?.headers),
+    body: uploadPhotoBody
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: uploadPhotoResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as uploadPhotoResponse
 }
 
 

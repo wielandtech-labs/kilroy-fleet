@@ -4,11 +4,12 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-server= postgres=
+server= postgres= photos=
 cleanup() {
 	trap - EXIT INT TERM
 	[ -z "$server" ] || kill "$server" 2>/dev/null || true
 	[ -z "$postgres" ] || docker rm --force --volumes "$postgres" >/dev/null
+	[ -z "$photos" ] || rm -rf "$photos"
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM
@@ -26,6 +27,8 @@ export KILROY_DATABASE_URL="postgres://postgres:kilroy@$(docker port "$postgres"
 export KILROY_LISTEN_ADDR=127.0.0.1:18080
 export KILROY_PUBLIC_URL=http://localhost:18080
 export KILROY_LOG_LEVEL=warn
+photos=$(mktemp -d)
+export KILROY_PHOTO_DIR="$photos"
 server/bin/kilroy migrate
 KILROY_RESET_LINK=$(server/bin/kilroy admin create --org "Example Freight" --name "Dana Reyes" --email dana@example.com | grep '^http')
 export KILROY_RESET_LINK

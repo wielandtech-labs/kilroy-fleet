@@ -33,6 +33,10 @@ func TestMigrateThenServe(t *testing.T) {
 	if err := run(t.Context(), []string{"migrate"}, getenv, t.Output()); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
+	if err := run(t.Context(), []string{"serve"}, getenv, t.Output()); err == nil || !strings.Contains(err.Error(), "KILROY_PHOTO_DIR") {
+		t.Errorf("serve without a place for photos: error = %v, want one that says what to set", err)
+	}
+	env["KILROY_PHOTO_DIR"] = t.TempDir()
 
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
