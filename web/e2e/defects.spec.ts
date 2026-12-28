@@ -119,6 +119,10 @@ test('a mechanic takes a defect from open to resolved on a phone', async ({ brow
   await page.getByRole('link', { name: 'All defects' }).click()
   await expect(page.getByText('No defects to work on')).toBeVisible()
   await checkPage(page, 'defects-empty')
+  await page.getByRole('link', { name: 'Fixed (1)' }).click()
+  await expect(page.getByText(/^Certified by Sam the mechanic, /)).toBeVisible()
+  await expect(page.getByText('I certify that the defect described in this record has been repaired.')).toBeVisible()
+  await checkPage(page, 'defects-fixed')
   await context.close()
 })
 
@@ -175,7 +179,7 @@ test('a manager reopens a defect, lowers its severity and comments, and a mechan
   let page = await office.newPage()
   await page.goto('/defects?status=resolved')
   await signIn(page, 'manager@example.com')
-  await page.getByRole('link', { name }).first().click()
+  await page.getByRole('link', { name }).last().click() // the repaired one, which was reported first
   await expect(page.getByRole('button', { name: 'Lower severity' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Reopen' }).click()
   await page.getByLabel('Why it is reopened').fill('The light went out again')
@@ -213,6 +217,10 @@ test('a manager reopens a defect, lowers its severity and comments, and a mechan
   await expect(page.getByText('commented.')).toBeVisible()
   await expect(page.getByLabel('Comment')).toHaveValue('')
   await checkPage(page, 'defect-reopened')
+  await page.goto('/defects')
+  await expect(page.getByRole('link', { name: 'Pending (1)' })).toBeVisible()
+  await expect(page.getByText('The defect was reopened after this, so it no longer counts.')).toBeVisible()
+  await checkPage(page, 'defects-reopened')
   await office.close()
 
   await shop.reload()

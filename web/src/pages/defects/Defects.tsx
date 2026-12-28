@@ -78,8 +78,10 @@ export default function Defects() {
           <h2><Link to={`/defects/${defect.id}`} state={{ filters: address }}>{name}</Link></h2>
           {canAssign && (
             <label className="pick">
-              <input type="checkbox" checked={picked.has(defect.id)} onChange={(event) => pick([defect.id], event.target.checked)} />
-              <span className="hidden">{t('defects.pick', { name, note: defect.note })}</span>
+              <input
+                type="checkbox" aria-label={t('defects.pick', { name, note: defect.note })}
+                checked={picked.has(defect.id)} onChange={(event) => pick([defect.id], event.target.checked)}
+              />
             </label>
           )}
         </div>
