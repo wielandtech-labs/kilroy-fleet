@@ -44,7 +44,7 @@ const (
 	maxHours    = 1000
 	maxQuantity = 1e6
 	maxMeter    = 1e9
-	maxTime     = 1 << 53 // microseconds since 1970, which is in the year 2255
+	maxTime     = 1 << 53 // microseconds from 1970, about 285 years; a phone's clock can be far off
 )
 
 // Defect is a problem with a vehicle, as it is now.
@@ -148,7 +148,7 @@ func ParsePosition(cursor string) (Position, error) {
 		return Position{}, wrong
 	}
 	at, err := strconv.ParseInt(parts[1], 10, 64)
-	if err != nil || at < 0 || at > maxTime {
+	if err != nil || at < -maxTime || at > maxTime {
 		return Position{}, wrong
 	}
 	id, err := uuid.Parse(parts[2])

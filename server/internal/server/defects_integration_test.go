@@ -325,7 +325,9 @@ func TestTwoPeopleChangeOneDefect(t *testing.T) {
 	t.Parallel()
 	s := newUserServer(t)
 	g := newGarage(t, s, newFleet(t, s))
-	id := g.report(g.truck, "safety").Id
+	sub, d := g.broken("Leaking")
+	g.submit(sub)
+	id := d.Id
 	calls := [][2]string{
 		{"status", `,"status":"in_progress"`}, {"severity", `,"severity":"minor","reason":"Only a drip"`},
 		{"assignee", fmt.Sprintf(`,"assignee_id":%q`, g.mechanic.UserID)}, {"comments", `,"text":"On it"`}, {"work", `,"description":"Cleaned"`},
@@ -346,7 +348,7 @@ func TestTwoPeopleChangeOneDefect(t *testing.T) {
 		t.Errorf("%d changes were saved, and the defect is %+v", saved, got.Defect)
 	}
 	// A driver's report counts as a change, but is never refused itself.
-	sub, d := g.broken("Still leaking")
+	sub, d = g.broken("Still leaking")
 	d.ExistingDefectId = &id
 	g.submit(sub)
 	wantProblem(t, g.post(g.mechanic, id, "comments", 2, `,"text":"Fixed?"`), http.StatusConflict, "defect_changed")
@@ -559,10 +561,29 @@ func TestListDefects(t *testing.T) {
 
 	some := newID().String()
 	for _, query := range []string{
-		"cursor=" + some, "cursor=safety_x_" + some, "cursor=safety_-1_" + some, "cursor=tiny_1_" + some, "cursor=safety_1_x",
+		"cursor=" + some, "cursor=safety_x_" + some, "cursor=tiny_1_" + some, "cursor=safety_1_x",
 		"cursor=safety_9223372036854775807_" + some, "status=lost", "severity=tiny", "limit=0",
 	} {
 		wantProblem(t, send(t, s, g.manager, http.MethodGet, defectsPath+"?"+query, ""), http.StatusBadRequest, "bad_request")
+	}
+}
+
+// A phone's clock can start in 1970, and be corrected to before that.
+func TestDefectFromBefore1970(t *testing.T) {
+	t.Parallel()
+	s := newUserServer(t)
+	g := newGarage(t, s, newFleet(t, s))
+	sub, early := g.broken("Cracked")
+	sub.PhoneTimeAtSync = g.clock.Now().Add(5 * time.Minute)
+	sub.Record.Signature.SignedAt = time.Unix(60, 0)
+	g.submit(sub)
+	late := g.report(g.truck, "safety").Id
+	page := decode[api.DefectList](t, send(t, s, g.mechanic, http.MethodGet, defectsPath+"?limit=1", ""), http.StatusOK)
+	if page.Items[0].Id != early.Id || page.Items[0].ReportedAt.Year() != 1969 {
+		t.Fatalf("the first page is %+v", page)
+	}
+	if got := g.queue("cursor=" + *page.NextCursor); !slices.Equal(got, []uuid.UUID{late}) {
+		t.Errorf("the second page is %v, want %s", got, late)
 	}
 }
 

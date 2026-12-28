@@ -92,10 +92,10 @@ UPDATE answers SET tracked_defect_id = defect_id WHERE defect_id IS NOT NULL;
 ALTER TABLE answers ADD CONSTRAINT answers_defect_is_tracked CHECK ((result = 'defect') = (tracked_defect_id IS NOT NULL)),
   ADD FOREIGN KEY (org_id, tracked_defect_id) REFERENCES defects (org_id, id);
 
+-- History is only added to. The role was never granted these; revoking them also undoes any
+-- default privileges that the database's owner set up. This comes first, because it would take
+-- back the grant of single columns too.
+REVOKE UPDATE, DELETE, TRUNCATE ON defects, defect_events FROM kilroy_app, PUBLIC;
+
 GRANT SELECT, INSERT ON defects, defect_events TO kilroy_app;
 GRANT UPDATE (status, severity, assignee_id, revision) ON defects TO kilroy_app;
-
--- History is only added to. The role was never granted these; revoking them also undoes any
--- default privileges that the database's owner set up.
-REVOKE DELETE, TRUNCATE ON defects, defect_events FROM kilroy_app, PUBLIC;
-REVOKE UPDATE ON defect_events FROM kilroy_app, PUBLIC;

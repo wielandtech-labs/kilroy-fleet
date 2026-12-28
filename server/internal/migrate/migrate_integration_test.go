@@ -208,8 +208,19 @@ func TestDefectsOfOlderInspections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// An owner's default privileges must not open the history.
+	if _, err := pool.Exec(t.Context(), "ALTER DEFAULT PRIVILEGES GRANT ALL ON TABLES TO kilroy_app"); err != nil {
+		t.Fatal(err)
+	}
 	if err := migrate.Up(t.Context(), pool, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
+	}
+	var open, locked bool
+	err = pool.QueryRow(t.Context(), `SELECT has_column_privilege('kilroy_app', 'defects', 'status', 'UPDATE'),
+		NOT has_column_privilege('kilroy_app', 'defects', 'reported_at', 'UPDATE') AND NOT has_table_privilege('kilroy_app', 'defects', 'DELETE, TRUNCATE')
+		AND NOT has_any_column_privilege('kilroy_app', 'defect_events', 'UPDATE') AND NOT has_table_privilege('kilroy_app', 'defect_events', 'DELETE, TRUNCATE')`).Scan(&open, &locked)
+	if err != nil || !open || !locked {
+		t.Errorf("the status can be updated: %v; everything else is locked: %v; %v", open, locked, err)
 	}
 	rows, _ := pool.Query(t.Context(), `SELECT concat_ws(' ', right(d.id::text, 1), right(vehicle_id::text, 1), right(component_id::text, 1), zone_name, component_name,
 		reported_at = '2026-12-02 08:00Z', d.status, d.severity, revision, number, kind, right(actor_id::text, 1), at = '2026-12-02 09:00Z',
