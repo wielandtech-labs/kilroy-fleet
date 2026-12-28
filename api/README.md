@@ -13,6 +13,7 @@
 1. Describe the path in `paths/<area>.yaml`, and the schemas only it uses in `schemas/<area>.yaml`.
 2. Add one line for the path to `openapi.yaml`.
 3. Run `make generate`, and commit the generated files.
+4. Say who may use it in `rules`, in `server/internal/server/access.go`. A test fails until you do.
 
 `make generate` stops if an operation:
 

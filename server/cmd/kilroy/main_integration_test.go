@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/auth"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/testdb"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
 )
@@ -25,6 +26,7 @@ func TestMigrateThenServe(t *testing.T) {
 	env := map[string]string{
 		"KILROY_DATABASE_URL": testdb.URL(testdb.NewEmpty(t)),
 		"KILROY_LISTEN_ADDR":  "127.0.0.1:0",
+		"KILROY_PUBLIC_URL":   "http://localhost",
 	}
 	getenv := func(name string) string { return env[name] }
 
@@ -77,14 +79,18 @@ func TestMigrateThenServe(t *testing.T) {
 
 func TestAdminCreate(t *testing.T) {
 	pool := testdb.NewEmpty(t)
-	getenv := func(name string) string {
-		if name == "KILROY_DATABASE_URL" {
-			return testdb.URL(pool)
-		}
-		return ""
+	env := map[string]string{
+		"KILROY_DATABASE_URL": testdb.URL(pool),
+		"KILROY_PUBLIC_URL":   "https://kilroy.example.com",
 	}
+	getenv := func(name string) string { return env[name] }
 	create := func(email string) error {
-		return run(t.Context(), []string{"admin", "create", "--org", "Example Freight", "--name", "Dana", "--email", email}, getenv, t.Output())
+		var out strings.Builder
+		err := run(t.Context(), []string{"admin", "create", "--org", "Example Freight", "--name", "Dana", "--email", email}, getenv, &out)
+		if err == nil {
+			wantResetLink(t, out.String())
+		}
+		return err
 	}
 	if err := create("dana@example.com"); err == nil || !strings.Contains(err.Error(), "kilroy migrate") {
 		t.Errorf("before migrating: error = %v, want one that says what to run", err)
@@ -115,5 +121,36 @@ func TestAdminCreate(t *testing.T) {
 	}
 	if len(got) != 1 || got[0] != "Example Freight, Dana, admin" {
 		t.Errorf("created %q", got)
+	}
+
+	var email string
+	if err := pool.QueryRow(t.Context(), "SELECT email FROM users").Scan(&email); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if err := run(t.Context(), []string{"admin", "reset-link", "--email", email}, getenv, &out); err != nil {
+		t.Fatal(err)
+	}
+	wantResetLink(t, out.String())
+	err = run(t.Context(), []string{"admin", "reset-link", "--email", "nobody@example.com"}, getenv, t.Output())
+	if !errors.Is(err, auth.ErrUserNotFound) {
+		t.Errorf("link for nobody: error = %v", err)
+	}
+}
+
+// wantResetLink checks that a command printed a link, and not in a log line, because logs
+// are kept.
+func wantResetLink(t *testing.T, out string) {
+	t.Helper()
+	links := 0
+	for line := range strings.Lines(out) {
+		if strings.HasPrefix(line, "https://kilroy.example.com/reset-password#token=") {
+			links++
+		} else if strings.Contains(line, "token=") {
+			t.Errorf("the link is inside another line: %s", line)
+		}
+	}
+	if links != 1 {
+		t.Errorf("printed %d links, want 1:\n%s", links, out)
 	}
 }

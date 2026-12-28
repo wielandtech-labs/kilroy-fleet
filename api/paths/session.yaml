@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+browser:
+  post:
+    operationId: signIn
+    summary: Sign in to the dashboard
+    description: >-
+      Sets the session cookie. Fails with `invalid_credentials`, whether the account
+      or the password is wrong, and with `too_many_attempts` after repeated failures;
+      the `Retry-After` header then gives the seconds to wait. The session ends after
+      24 hours without use, or 30 days after signing in.
+    security: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/session.yaml#/Credentials
+    responses:
+      "200":
+        description: Signed in.
+        headers:
+          Set-Cookie:
+            required: true
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/session.yaml#/Session
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  get:
+    operationId: getSession
+    summary: Get the signed-in user
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The current session.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/session.yaml#/Session
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  delete:
+    operationId: signOut
+    summary: Sign out
+    description: Ends the current session, in the dashboard or the driver app.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "204":
+        description: Signed out.
+        headers:
+          Set-Cookie:
+            required: true
+            description: Removes the cookie.
+            schema:
+              type: string
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+app:
+  post:
+    operationId: signInApp
+    summary: Sign in to the driver app
+    description: >-
+      Adds a device to the user's account. Fails in the same ways as signing in to the
+      dashboard.
+    security: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/session.yaml#/AppCredentials
+    responses:
+      "200":
+        description: Signed in.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/session.yaml#/AppSession
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+refresh:
+  post:
+    operationId: refreshAppSession
+    summary: Get new tokens for the driver app
+    description: >-
+      Replaces both tokens; the old ones stop working at once. Sending a refresh token
+      that was already replaced signs the device out, because someone may have copied
+      it. The app must therefore refresh one request at a time, and store the new
+      token before using it. Fails with `unauthenticated` when the user must sign in
+      again.
+    security: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/session.yaml#/RefreshRequest
+    responses:
+      "200":
+        description: The new tokens.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/session.yaml#/AppSession
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

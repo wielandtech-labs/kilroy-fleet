@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+Credentials:
+  type: object
+  required: [email, password]
+  properties:
+    email:
+      type: string
+      example: dana@example.com
+    password:
+      type: string
+      format: password
+
+AppCredentials:
+  type: object
+  required: [email, password, device_name]
+  properties:
+    email:
+      type: string
+      example: dana@example.com
+    password:
+      type: string
+      format: password
+    device_name:
+      type: string
+      minLength: 1
+      maxLength: 200
+      description: Helps people recognize the phone in a list of devices.
+      example: Dana's Pixel 9
+
+Session:
+  type: object
+  required: [user]
+  properties:
+    user:
+      $ref: users.yaml#/User
+
+AppSession:
+  type: object
+  required: [user, access_token, access_token_expires_at, refresh_token]
+  properties:
+    user:
+      $ref: users.yaml#/User
+    access_token:
+      type: string
+      description: "Send this as `Authorization: Bearer ...`. It works for one hour."
+    access_token_expires_at:
+      type: string
+      format: date-time
+    refresh_token:
+      type: string
+      description: Trade this for new tokens. It works once, within 90 days.
+
+RefreshRequest:
+  type: object
+  required: [refresh_token]
+  properties:
+    refresh_token:
+      type: string
