@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { ReactNode } from 'react'
-import type { Role } from './api/client.gen.ts'
+import DefectPage from './pages/defects/DefectPage.tsx'
+import Defects from './pages/defects/Defects.tsx'
 import Enroll from './pages/Enroll.tsx'
 import ImportVehicles from './pages/fleet/ImportVehicles.tsx'
 import Sites from './pages/fleet/Sites.tsx'
@@ -17,23 +18,28 @@ import Templates from './pages/templates/Templates.tsx'
 import VersionPage from './pages/templates/VersionPage.tsx'
 import UserPage from './pages/users/UserPage.tsx'
 import Users from './pages/users/Users.tsx'
+import type { Access } from './session.ts'
 import { t } from './text/index.ts'
 
-export interface Screen {
+/** Admins can open every screen. */
+export interface Screen extends Access {
   /** The address, such as /vehicles/:vehicleId. */
   path: string
-  /** Who can open it. Admins always can. The server checks again on every request. */
-  roles: Role[]
   /** Its name in the main menu. Leave it out for a screen that is reached another way. */
   menu?: string
   element: ReactNode
 }
 
+// Whoever can sign a certification must be able to read what they sign.
+const defectReaders: Access = { roles: ['manager', 'mechanic'], permission: 'certify_repairs' }
+
 /** Every screen for people who are signed in, in the order of the main menu. */
 export const screens: Screen[] = [
-  { path: '/', roles: ['manager', 'mechanic'], menu: t('nav.home'), element: <Home /> },
+  { path: '/', ...defectReaders, menu: t('nav.home'), element: <Home /> },
   { path: '/inspections', roles: ['manager'], menu: t('nav.inspections'), element: <Inspections /> },
   { path: '/inspections/:inspectionId', roles: ['manager'], element: <InspectionPage /> },
+  { path: '/defects', ...defectReaders, menu: t('nav.defects'), element: <Defects /> },
+  { path: '/defects/:defectId', ...defectReaders, element: <DefectPage /> },
   { path: '/vehicles', roles: ['manager', 'mechanic'], menu: t('nav.vehicles'), element: <Vehicles /> },
   { path: '/vehicles/import', roles: [], element: <ImportVehicles /> },
   { path: '/tags', roles: ['manager'], menu: t('nav.tags'), element: <Tags /> },

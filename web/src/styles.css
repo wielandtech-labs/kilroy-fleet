@@ -245,6 +245,29 @@ output.note { display: block; }
 .components > li:has(.photos) { align-items: flex-start; }
 .photos img { display: block; width: 9rem; height: 9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--background); object-fit: cover; }
 
+/* Defects */
+.queue { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.queue[aria-busy="true"] { opacity: 0.6; }
+/* The link covers the whole card, which is easier to hit than its text. */
+.queue > li { position: relative; display: grid; gap: 0.5rem; padding: 1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.queue > li:hover { border-color: var(--control-line); }
+.queue h2 { font-size: 1.125rem; overflow-wrap: anywhere; }
+.queue a::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
+.queue a:focus-visible { outline: none; }
+.queue a:focus-visible::after { outline: 3px solid #e08a00; outline-offset: 2px; }
+.queue p + p { margin-top: 0; }
+.badges { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.shortened { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.card > * + * { margin-top: 1rem; }
+.narrow { max-width: 40rem; }
+.parts { display: grid; gap: 0.75rem; }
+.part { display: grid; grid-template-columns: minmax(0, 1fr) 6rem; align-items: start; gap: 0.5rem 0.75rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--line); }
+.part button, .parts > button { justify-self: start; }
+.photos li > button { width: 100%; margin-top: 0.5rem; }
+.statement { padding: 0.75rem 1rem; border-left: 4px solid var(--primary); background: #dfe8f4; }
+.statement p + p { margin-top: 0.25rem; }
+.changes .photos { margin-top: 0.75rem; }
+
 /* gallery.html, for developers */
 .gallery { max-width: 64rem; margin: 0 auto; padding: 1rem; }
 .gallery > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; margin-top: 2rem; }

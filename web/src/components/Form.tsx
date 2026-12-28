@@ -130,3 +130,21 @@ export function CheckboxGroup({ label, hint, error, options, ...input }: FieldPr
     </fieldset>
   )
 }
+
+/** Choices of which exactly one counts, all in view. */
+export function RadioGroup({ label, hint, error, options, ...input }: FieldProps & { options: Option[] } & ComponentProps<'input'>) {
+  const { id, ...attributes } = useField({ label, hint, error })
+  return (
+    <fieldset className="field" aria-describedby={attributes['aria-describedby']}>
+      <legend>{label}</legend>
+      {hint && <p className="hint" id={`${id}-hint`}>{hint}</p>}
+      {options.map((option) => (
+        <div className="checkbox" key={option.value}>
+          <input {...input} id={`${id}-${option.value}`} type="radio" value={option.value} />
+          <label htmlFor={`${id}-${option.value}`}>{option.label}</label>
+        </div>
+      ))}
+      {error && <p className="field-error" id={`${id}-error`}>{error}</p>}
+    </fieldset>
+  )
+}

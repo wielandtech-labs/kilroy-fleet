@@ -8,7 +8,7 @@ import { useNotify } from '../components/Notifications.tsx'
 import SignIn from '../pages/SignIn.tsx'
 import UseTheApp from '../pages/UseTheApp.tsx'
 import type { Screen } from '../screens.tsx'
-import { hasRole, setUser, useOrgName, useSession } from '../session.ts'
+import { canOpen, setUser, useOrgName, useSession } from '../session.ts'
 import { t } from '../text/index.ts'
 import Plain from './Plain.tsx'
 
@@ -44,8 +44,8 @@ function SignedIn({ user, screens }: { user: User; screens: Screen[] }) {
     main.current?.focus({ preventScroll: true })
   }, [pathname])
 
-  const driverOnly = user.roles.every((role) => role === 'driver')
-  const menu = driverOnly ? [] : screens.filter((screen) => screen.menu && hasRole(user, screen.roles))
+  const open = screens.filter((screen) => canOpen(user, screen))
+  const menu = open.filter((screen) => screen.menu)
   return (
     <div className="shell">
       <a className="skip" href="#main" onClick={(event) => { event.preventDefault(); main.current?.focus() }}>
@@ -71,7 +71,7 @@ function SignedIn({ user, screens }: { user: User; screens: Screen[] }) {
         </nav>
       )}
       <main id="main" ref={main} tabIndex={-1}>
-        {driverOnly ? <UseTheApp /> : <Outlet />}
+        {open.length === 0 ? <UseTheApp /> : <Outlet />}
       </main>
       <ScrollRestoration />
     </div>

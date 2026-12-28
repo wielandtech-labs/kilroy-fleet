@@ -66,9 +66,10 @@ export function useUsers() {
   })
 }
 
-/** The names of all users, for screens that only admins could otherwise show. */
-export function usePeople() {
+/** The names of all users, for screens that only admins could otherwise show. Mechanics, managers and admins can read them. */
+export function usePeople(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: peopleKey,
     queryFn: () => sorted(readAll((cursor) => call(listPeople({ limit, cursor }))), (person) => person.name),
   })
