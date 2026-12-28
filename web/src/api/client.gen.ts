@@ -121,20 +121,38 @@ export const CertificationKind = {
   repair_unnecessary: 'repair_unnecessary',
 } as const;
 
-export interface Credentials {
-  email: string;
-  password: string;
+export interface Certification {
+  id: Id;
+  kind: CertificationKind;
+  reason?: string;
+  /** The hash of the signed record, in hex. */
+  record_sha256: string;
+  /** The defect's revision that the signer saw. */
+  revision: number;
+  signed_at: string;
+  signer_id: Id;
+  /** The exact text that the signer saw, even if the wording changed since. */
+  statement: string;
+  statement_version: number;
 }
+
+export type DefectEventKind = typeof DefectEventKind[keyof typeof DefectEventKind];
+
+
+export const DefectEventKind = {
+  reported: 'reported',
+  still_present: 'still_present',
+  status_changed: 'status_changed',
+  severity_changed: 'severity_changed',
+  assigned: 'assigned',
+  commented: 'commented',
+  work_recorded: 'work_recorded',
+} as const;
 
 /**
  * The photos do not have to be uploaded yet.
  */
 export type PhotoIds = Id[];
-
-/**
- * The number of the defect's latest event. Send the one that you last read with every change. The change is refused if someone else changed the defect since.
- */
-export type DefectRevision = number;
 
 export type DefectSeverity = typeof DefectSeverity[keyof typeof DefectSeverity];
 
@@ -153,46 +171,6 @@ export const DefectStatus = {
   waiting_parts: 'waiting_parts',
   resolved: 'resolved',
   closed: 'closed',
-} as const;
-
-export interface Defect {
-  assignee_id?: Id;
-  component_id?: Id;
-  /** The component's name when the defect was reported. Set if `component_id` is. */
-  component_name?: string;
-  id: Id;
-  inspection_id?: Id;
-  /** What the first report said. */
-  note: string;
-  photo_ids: PhotoIds;
-  /** When the driver signed the inspection, corrected as `completed_at` is there, or when the manager created the defect. */
-  reported_at: string;
-  reported_by: Id;
-  revision: DefectRevision;
-  severity: DefectSeverity;
-  status: DefectStatus;
-  vehicle_id: Id;
-  /** The name of the component's zone when the defect was reported. Set if `component_id` is. */
-  zone_name?: string;
-}
-
-export interface DefectAssignment {
-  /** Leave it out to assign the defect to nobody. */
-  assignee_id?: Id;
-  revision: DefectRevision;
-}
-
-export type DefectEventKind = typeof DefectEventKind[keyof typeof DefectEventKind];
-
-
-export const DefectEventKind = {
-  reported: 'reported',
-  still_present: 'still_present',
-  status_changed: 'status_changed',
-  severity_changed: 'severity_changed',
-  assigned: 'assigned',
-  commented: 'commented',
-  work_recorded: 'work_recorded',
 } as const;
 
 export type MeterUnit = typeof MeterUnit[keyof typeof MeterUnit];
@@ -232,6 +210,8 @@ export interface DefectEvent {
   assignee_id?: Id;
   /** When the server saved it. */
   at: string;
+  /** The certification that resolved the defect. Set if the new status is `resolved`. */
+  certification_id?: Id;
   /** The inspection that reported it, for `reported` and `still_present`. */
   inspection_id?: Id;
   kind: DefectEventKind;
@@ -247,7 +227,86 @@ export interface DefectEvent {
   work?: DefectWork;
 }
 
+/**
+ * What the signer signed. The hash covers exactly this, in the form that docs/CONTRACTS.md describes.
+ */
+export interface CertificationRecord {
+  component_id?: Id;
+  component_name?: string;
+  defect_id: Id;
+  /** The defect's history up to the revision that the signer saw. */
+  events: DefectEvent[];
+  id: Id;
+  kind: CertificationKind;
+  reason?: string;
+  reported_at: string;
+  signed_at: string;
+  signer_id: Id;
+  statement: string;
+  statement_version: number;
+  vehicle_id: Id;
+  zone_name?: string;
+}
+
+export interface CertificationCheck {
+  /** Whether the record still has the hash from the time of signing. If not, someone changed it in the database. */
+  matches: boolean;
+  record: CertificationRecord;
+  /** The hash from the time of signing, in hex. */
+  record_sha256: string;
+}
+
+export interface CertificationStatement {
+  kind: CertificationKind;
+  text: string;
+  /** Goes up by one when the wording changes. Each kind has its own versions. */
+  version: number;
+}
+
+export interface CertificationStatements {
+  statements: CertificationStatement[];
+}
+
+export interface Credentials {
+  email: string;
+  password: string;
+}
+
+/**
+ * The number of the defect's latest event. Send the one that you last read with every change. The change is refused if someone else changed the defect since.
+ */
+export type DefectRevision = number;
+
+export interface Defect {
+  assignee_id?: Id;
+  component_id?: Id;
+  /** The component's name when the defect was reported. Set if `component_id` is. */
+  component_name?: string;
+  id: Id;
+  inspection_id?: Id;
+  /** What the first report said. */
+  note: string;
+  photo_ids: PhotoIds;
+  /** When the driver signed the inspection, corrected as `completed_at` is there, or when the manager created the defect. */
+  reported_at: string;
+  reported_by: Id;
+  revision: DefectRevision;
+  severity: DefectSeverity;
+  status: DefectStatus;
+  vehicle_id: Id;
+  /** The name of the component's zone when the defect was reported. Set if `component_id` is. */
+  zone_name?: string;
+}
+
+export interface DefectAssignment {
+  /** Leave it out to assign the defect to nobody. */
+  assignee_id?: Id;
+  revision: DefectRevision;
+}
+
 export interface DefectDetail {
+  /** The oldest first. If the defect was reopened, the earlier ones stay here but no longer count. */
+  certifications: Certification[];
   defect: Defect;
   /** The whole history, the oldest event first. Replaying it gives the defect's status, severity and assignee. */
   events: DefectEvent[];
@@ -549,6 +608,18 @@ export interface NewAmendment {
   text: string;
 }
 
+export interface NewCertification {
+  kind: CertificationKind;
+  /**
+     * Why no repair is needed. Only for `repair_unnecessary`, which needs it.
+     * @maxLength 2000
+     */
+  reason?: string;
+  revision: DefectRevision;
+  /** The version of the statement that the signer saw. */
+  statement_version: number;
+}
+
 export interface NewDefect {
   /** A component from any published template of the vehicle's type. */
   component_id?: Id;
@@ -692,6 +763,10 @@ export type NotApplicableItems = NotApplicableItem[];
 export interface PasswordChange {
   current_password: string;
   new_password: NewPassword;
+}
+
+export interface PasswordConfirmation {
+  password: string;
 }
 
 export interface PasswordReset {
@@ -1472,6 +1547,57 @@ export const refreshAppSession = async (refreshRequest: RefreshRequest, options?
 
 
 
+export type listCertificationStatementsResponse200 = {
+  data: CertificationStatements
+  status: 200
+}
+
+export type listCertificationStatementsResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listCertificationStatementsResponseSuccess = (listCertificationStatementsResponse200) & {
+  headers: Headers;
+};
+export type listCertificationStatementsResponseError = (listCertificationStatementsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listCertificationStatementsResponse = (listCertificationStatementsResponseSuccess | listCertificationStatementsResponseError)
+
+export const getListCertificationStatementsUrl = () => {
+
+
+
+
+  return `/api/v1/certification-statements`
+}
+
+/**
+ * Every signed-in user. Show the text in full before someone signs it.
+ * @summary Get the statements to sign
+ */
+export const listCertificationStatements = async ( options?: RequestInit): Promise<listCertificationStatementsResponse> => {
+
+  const res = await fetch(getListCertificationStatementsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listCertificationStatementsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listCertificationStatementsResponse
+}
+
+
+
 export type listDefectsResponse200 = {
   data: DefectList
   status: 200
@@ -1515,7 +1641,7 @@ export const getListDefectsUrl = (params?: ListDefectsParams,) => {
 }
 
 /**
- * Mechanics, managers and admins. Safety defects come first, and then the one reported first.
+ * Mechanics, managers, admins, and anyone with the permission `certify_repairs`. Safety defects come first, and then the one reported first.
  * @summary List defects
  */
 export const listDefects = async (params?: ListDefectsParams, options?: RequestInit): Promise<listDefectsResponse> => {
@@ -1615,7 +1741,7 @@ export const getGetDefectUrl = (defectId: Id,) => {
 }
 
 /**
- * Mechanics, managers and admins.
+ * Mechanics, managers, admins, and anyone with the permission `certify_repairs`.
  * @summary Get a defect with its history
  */
 export const getDefect = async (defectId: Id, options?: RequestInit): Promise<getDefectResponse> => {
@@ -1684,6 +1810,109 @@ export const assignDefect = async (defectId: Id,
 
   const data: assignDefectResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as assignDefectResponse
+}
+
+
+
+export type certifyDefectResponse200 = {
+  data: DefectDetail
+  status: 200
+}
+
+export type certifyDefectResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type certifyDefectResponseSuccess = (certifyDefectResponse200) & {
+  headers: Headers;
+};
+export type certifyDefectResponseError = (certifyDefectResponseDefault) & {
+  headers: Headers;
+};
+
+export type certifyDefectResponse = (certifyDefectResponseSuccess | certifyDefectResponseError)
+
+export const getCertifyDefectUrl = (defectId: Id,) => {
+
+
+
+
+  return `/api/v1/defects/${defectId}/certifications`
+}
+
+/**
+ * Anyone with the permission `certify_repairs`, whatever their role. No role includes it, not even admin. This is the only way to resolve a defect. The signature covers the defect and its history up to `revision`, and cannot be changed or removed. Fails with `confirmation_needed` if the user did not enter their password in the last 5 minutes; confirm it and send this again. Fails with `statement_changed` if `statement_version` is not the latest, with `defect_not_pending` if the defect is resolved or closed, and with `defect_changed` if `revision` is not the latest.
+ * @summary Sign that a defect was repaired or needs no repair
+ */
+export const certifyDefect = async (defectId: Id,
+    newCertification: NewCertification, options?: RequestInit): Promise<certifyDefectResponse> => {
+
+  const res = await fetch(getCertifyDefectUrl(defectId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newCertification, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: certifyDefectResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as certifyDefectResponse
+}
+
+
+
+export type checkCertificationResponse200 = {
+  data: CertificationCheck
+  status: 200
+}
+
+export type checkCertificationResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type checkCertificationResponseSuccess = (checkCertificationResponse200) & {
+  headers: Headers;
+};
+export type checkCertificationResponseError = (checkCertificationResponseDefault) & {
+  headers: Headers;
+};
+
+export type checkCertificationResponse = (checkCertificationResponseSuccess | checkCertificationResponseError)
+
+export const getCheckCertificationUrl = (defectId: Id,
+    certificationId: Id,) => {
+
+
+
+
+  return `/api/v1/defects/${defectId}/certifications/${certificationId}/check`
+}
+
+/**
+ * Mechanics, managers, admins, and anyone with the permission `certify_repairs`. Builds the signed record from what is stored now, and compares its hash with the one from the time of signing.
+ * @summary Check a signature against its record
+ */
+export const checkCertification = async (defectId: Id,
+    certificationId: Id, options?: RequestInit): Promise<checkCertificationResponse> => {
+
+  const res = await fetch(getCheckCertificationUrl(defectId,certificationId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: checkCertificationResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as checkCertificationResponse
 }
 
 
@@ -2309,6 +2538,55 @@ export const changePassword = async (passwordChange: PasswordChange, options?: R
 
   const data: changePasswordResponse['data'] = body ? JSON.parse(body) : undefined
   return { data, status: res.status, headers: res.headers } as changePasswordResponse
+}
+
+
+
+export type confirmPasswordResponse204 = {
+  data: void
+  status: 204
+}
+
+export type confirmPasswordResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type confirmPasswordResponseSuccess = (confirmPasswordResponse204) & {
+  headers: Headers;
+};
+export type confirmPasswordResponseError = (confirmPasswordResponseDefault) & {
+  headers: Headers;
+};
+
+export type confirmPasswordResponse = (confirmPasswordResponseSuccess | confirmPasswordResponseError)
+
+export const getConfirmPasswordUrl = () => {
+
+
+
+
+  return `/api/v1/password/confirm`
+}
+
+/**
+ * Signing a certification needs a password that was entered on the same device within the last 5 minutes. Signing in counts too. Fails with `invalid_credentials` if the password is wrong, and with `too_many_attempts` after repeated failures.
+ * @summary Enter your password again
+ */
+export const confirmPassword = async (passwordConfirmation: PasswordConfirmation, options?: RequestInit): Promise<confirmPasswordResponse> => {
+
+  const res = await fetch(getConfirmPasswordUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', passwordConfirmation, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: confirmPasswordResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as confirmPasswordResponse
 }
 
 

@@ -68,7 +68,7 @@ DefectList:
 
 DefectDetail:
   type: object
-  required: [defect, events]
+  required: [defect, events, certifications]
   properties:
     defect:
       $ref: "#/Defect"
@@ -79,6 +79,13 @@ DefectDetail:
         severity and assignee.
       items:
         $ref: "#/DefectEvent"
+    certifications:
+      type: array
+      description: >-
+        The oldest first. If the defect was reopened, the earlier ones stay here but no longer
+        count.
+      items:
+        $ref: "#/Certification"
 
 DefectEventKind:
   type: string
@@ -124,6 +131,10 @@ DefectEvent:
       $ref: inspections.yaml#/PhotoIds
     work:
       $ref: "#/DefectWork"
+    certification_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: The certification that resolved the defect. Set if the new status is `resolved`.
 
 DefectWork:
   type: object
@@ -256,3 +267,136 @@ NewDefectWork:
       example: 184230
     photo_ids:
       $ref: inspections.yaml#/PhotoIds
+
+CertificationStatement:
+  type: object
+  required: [kind, version, text]
+  properties:
+    kind:
+      $ref: enums.yaml#/CertificationKind
+    version:
+      type: integer
+      description: Goes up by one when the wording changes. Each kind has its own versions.
+      example: 1
+    text:
+      type: string
+
+CertificationStatements:
+  type: object
+  required: [statements]
+  properties:
+    statements:
+      type: array
+      items:
+        $ref: "#/CertificationStatement"
+
+NewCertification:
+  type: object
+  required: [revision, kind, statement_version]
+  properties:
+    revision:
+      $ref: "#/DefectRevision"
+    kind:
+      $ref: enums.yaml#/CertificationKind
+    statement_version:
+      type: integer
+      description: The version of the statement that the signer saw.
+      example: 1
+    reason:
+      type: string
+      maxLength: 2000
+      description: Why no repair is needed. Only for `repair_unnecessary`, which needs it.
+      example: The mark is dirt, not a crack
+
+Certification:
+  type: object
+  required: [id, revision, kind, statement, statement_version, signer_id, signed_at, record_sha256]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    revision:
+      type: integer
+      description: The defect's revision that the signer saw.
+    kind:
+      $ref: enums.yaml#/CertificationKind
+    reason:
+      type: string
+    statement:
+      type: string
+      description: The exact text that the signer saw, even if the wording changed since.
+    statement_version:
+      type: integer
+    signer_id:
+      $ref: common.yaml#/Id
+    signed_at:
+      type: string
+      format: date-time
+    record_sha256:
+      type: string
+      description: The hash of the signed record, in hex.
+
+CertificationRecord:
+  description: >-
+    What the signer signed. The hash covers exactly this, in the form that docs/CONTRACTS.md
+    describes.
+  type: object
+  required:
+    - id
+    - defect_id
+    - vehicle_id
+    - reported_at
+    - events
+    - kind
+    - statement
+    - statement_version
+    - signer_id
+    - signed_at
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    defect_id:
+      $ref: common.yaml#/Id
+    vehicle_id:
+      $ref: common.yaml#/Id
+    component_id:
+      $ref: common.yaml#/Id
+    zone_name:
+      type: string
+    component_name:
+      type: string
+    reported_at:
+      type: string
+      format: date-time
+    events:
+      type: array
+      description: The defect's history up to the revision that the signer saw.
+      items:
+        $ref: "#/DefectEvent"
+    kind:
+      $ref: enums.yaml#/CertificationKind
+    reason:
+      type: string
+    statement:
+      type: string
+    statement_version:
+      type: integer
+    signer_id:
+      $ref: common.yaml#/Id
+    signed_at:
+      type: string
+      format: date-time
+
+CertificationCheck:
+  type: object
+  required: [matches, record_sha256, record]
+  properties:
+    matches:
+      type: boolean
+      description: >-
+        Whether the record still has the hash from the time of signing. If not, someone changed
+        it in the database.
+    record_sha256:
+      type: string
+      description: The hash from the time of signing, in hex.
+    record:
+      $ref: "#/CertificationRecord"

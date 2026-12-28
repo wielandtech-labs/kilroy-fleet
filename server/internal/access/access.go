@@ -6,6 +6,7 @@ package access
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -18,10 +19,21 @@ type Actor struct {
 	SessionID     uuid.UUID // the browser or phone they use
 	Roles         []api.Role
 	Permissions   []api.Permission
+	ConfirmedAt   time.Time // when they last entered their password there; zero if never
 }
 
 // IsAdmin reports whether the actor holds the admin role.
 func (a Actor) IsAdmin() bool { return slices.Contains(a.Roles, api.RoleAdmin) }
+
+// confirmationAge is how long an entered password counts for signing something.
+const confirmationAge = 5 * time.Minute
+
+// ConfirmedRecently reports whether the actor entered their password a short time ago, so that
+// nobody can sign with a device that was left signed in.
+func (a Actor) ConfirmedRecently(now time.Time) bool {
+	age := now.Sub(a.ConfirmedAt)
+	return age >= 0 && age <= confirmationAge
+}
 
 type contextKey struct{}
 
@@ -61,6 +73,11 @@ func Role(roles ...api.Role) Rule {
 // admin.
 func Permission(p api.Permission) Rule {
 	return Rule{allows: func(a Actor) bool { return slices.Contains(a.Permissions, p) }}
+}
+
+// Or lets in users whom either rule lets in.
+func (r Rule) Or(other Rule) Rule {
+	return Rule{allows: func(a Actor) bool { return r.Allows(a) || other.Allows(a) }}
 }
 
 // IsPublic reports whether the operation works without signing in.

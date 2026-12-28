@@ -9,8 +9,8 @@ UPDATE defects SET status = @status, severity = @severity, assignee_id = @assign
 WHERE org_id = @org_id AND id = @id;
 
 -- name: InsertDefectEvent :exec
-INSERT INTO defect_events (org_id, defect_id, number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work)
-VALUES (@org_id, @defect_id, @number, @kind, @actor_id, @at, @status, @severity, @assignee_id, @text, @inspection_id, @photo_ids, @work);
+INSERT INTO defect_events (org_id, defect_id, number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work, certification_id)
+VALUES (@org_id, @defect_id, @number, @kind, @actor_id, @at, @status, @severity, @assignee_id, @text, @inspection_id, @photo_ids, @work, @certification_id);
 
 -- name: GetDefect :one
 SELECT d.id, d.vehicle_id, d.component_id, d.zone_name, d.component_name, d.reported_at, d.status, d.severity, d.assignee_id, d.revision,
@@ -41,9 +41,18 @@ ORDER BY d.severity <> 'safety', d.reported_at, d.id
 LIMIT @max_rows;
 
 -- name: ListDefectEvents :many
-SELECT number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work FROM defect_events
+SELECT number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work, certification_id FROM defect_events
 WHERE org_id = @org_id AND defect_id = @defect_id
 ORDER BY number;
+
+-- name: InsertCertification :exec
+INSERT INTO certifications (id, org_id, defect_id, event_number, kind, reason, statement, statement_version, signer_id, signed_at, record_sha256)
+VALUES (@id, @org_id, @defect_id, @event_number, @kind, @reason, @statement, @statement_version, @signer_id, @signed_at, @record_sha256);
+
+-- name: ListCertifications :many
+SELECT id, event_number, kind, reason, statement, statement_version, signer_id, signed_at, record_sha256 FROM certifications
+WHERE org_id = @org_id AND defect_id = @defect_id
+ORDER BY event_number;
 
 -- name: ComponentNames :one
 -- The names that a component of a vehicle type, and its zone, were last published with.

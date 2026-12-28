@@ -84,6 +84,14 @@ func (s *Server) ChangePassword(ctx context.Context, req api.ChangePasswordReque
 	return api.ChangePassword204Response{}, nil
 }
 
+// ConfirmPassword checks the signed-in user's own password again.
+func (s *Server) ConfirmPassword(ctx context.Context, req api.ConfirmPasswordRequestObject) (api.ConfirmPasswordResponseObject, error) {
+	if err := s.auth().Confirm(ctx, actorFrom(ctx), req.Body.Password); err != nil {
+		return nil, authProblem(err)
+	}
+	return api.ConfirmPassword204Response{}, nil
+}
+
 // ResetPassword sets a password with the token from a reset link.
 func (s *Server) ResetPassword(ctx context.Context, req api.ResetPasswordRequestObject) (api.ResetPasswordResponseObject, error) {
 	if err := s.auth().Reset(ctx, req.Body.Token, req.Body.NewPassword); err != nil {

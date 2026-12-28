@@ -18,6 +18,8 @@ paths:
     $ref: paths/session.yaml#/refresh
   /api/v1/password:
     $ref: paths/password.yaml#/own
+  /api/v1/password/confirm:
+    $ref: paths/password.yaml#/confirm
   /api/v1/password/reset:
     $ref: paths/password.yaml#/reset
   /api/v1/devices:
@@ -94,6 +96,12 @@ paths:
     $ref: paths/defects.yaml#/comments
   /api/v1/defects/{defect_id}/work:
     $ref: paths/defects.yaml#/work
+  /api/v1/defects/{defect_id}/certifications:
+    $ref: paths/defects.yaml#/certifications
+  /api/v1/defects/{defect_id}/certifications/{certification_id}/check:
+    $ref: paths/defects.yaml#/certification_check
+  /api/v1/certification-statements:
+    $ref: paths/defects.yaml#/certification_statements
 
 components:
   securitySchemes:

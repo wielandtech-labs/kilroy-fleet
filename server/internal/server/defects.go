@@ -119,6 +119,32 @@ func (s *Server) RecordDefectWork(ctx context.Context, req api.RecordDefectWorkR
 	return api.RecordDefectWork200JSONResponse(apiDefectDetail(changed)), nil
 }
 
+// CertifyDefect resolves a defect in the actor's org with a signed statement.
+func (s *Server) CertifyDefect(ctx context.Context, req api.CertifyDefectRequestObject) (api.CertifyDefectResponseObject, error) {
+	b := req.Body
+	changed, err := s.defects().Certify(ctx, actorFrom(ctx), req.DefectId, b.Revision, defects.NewCertification{
+		Kind: b.Kind, StatementVersion: b.StatementVersion, Reason: orEmpty(b.Reason),
+	})
+	if err != nil {
+		return nil, defectProblem(err)
+	}
+	return api.CertifyDefect200JSONResponse(apiDefectDetail(changed)), nil
+}
+
+// CheckCertification compares a signature in the actor's org with its record.
+func (s *Server) CheckCertification(ctx context.Context, req api.CheckCertificationRequestObject) (api.CheckCertificationResponseObject, error) {
+	check, err := s.defects().CheckCertification(ctx, actorFrom(ctx).OrgID, req.DefectId, req.CertificationId)
+	if err != nil {
+		return nil, defectProblem(err)
+	}
+	return api.CheckCertification200JSONResponse{Matches: check.Matches, RecordSha256: check.RecordSHA256, Record: check.Record}, nil
+}
+
+// ListCertificationStatements returns what people can sign about a defect.
+func (s *Server) ListCertificationStatements(context.Context, api.ListCertificationStatementsRequestObject) (api.ListCertificationStatementsResponseObject, error) {
+	return api.ListCertificationStatements200JSONResponse{Statements: defects.Statements}, nil
+}
+
 func (s *Server) defects() defects.Store { return defects.Store{Pool: s.Pool, Clock: s.Clock} }
 
 func apiDefect(d defects.Defect) api.Defect {
@@ -133,12 +159,16 @@ func apiDefect(d defects.Defect) api.Defect {
 }
 
 func apiDefectDetail(d defects.Detail) api.DefectDetail {
-	return api.DefectDetail{Defect: apiDefect(d.Defect), Events: each(d.Events, func(e defects.Event) api.DefectEvent {
-		return api.DefectEvent{
-			Number: int(e.Number), Kind: e.Kind, ActorId: e.ActorID, At: e.At.UTC(), Status: e.Status, Severity: e.Severity,
-			AssigneeId: e.AssigneeID, Text: e.Text, InspectionId: e.InspectionID, PhotoIds: e.PhotoIDs, Work: e.Work,
-		}
-	})}
+	return api.DefectDetail{
+		Defect: apiDefect(d.Defect),
+		Events: each(d.Events, defects.Event.API),
+		Certifications: each(d.Certifications, func(c defects.Certification) api.Certification {
+			return api.Certification{
+				Id: c.ID, Revision: int(c.Revision), Kind: c.Kind, Reason: c.Reason, Statement: c.Statement,
+				StatementVersion: int(c.StatementVersion), SignerId: c.SignerID, SignedAt: c.SignedAt.UTC(), RecordSha256: c.RecordSHA256,
+			}
+		}),
+	}
 }
 
 // defectProblem turns the errors that a client can act on into problems.
@@ -154,6 +184,10 @@ func defectProblem(err error) error {
 		return &problemError{status: http.StatusNotFound, code: "not_found", title: "Not found"}
 	case errors.Is(err, defects.ErrLowering):
 		return forbidden(err.Error())
+	case errors.Is(err, defects.ErrNotConfirmed):
+		return &problemError{status: http.StatusForbidden, code: "confirmation_needed", title: "Enter your password again", detail: err.Error()}
+	case errors.Is(err, defects.ErrStatementChanged):
+		return conflict("statement_changed", "Statement changed")
 	case errors.Is(err, defects.ErrChanged):
 		return conflict("defect_changed", "Defect changed")
 	case errors.Is(err, defects.ErrNotPending):

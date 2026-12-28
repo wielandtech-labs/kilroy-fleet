@@ -12,6 +12,33 @@ import (
 	"github.com/google/uuid"
 )
 
+const confirmSession = `-- name: ConfirmSession :execrows
+UPDATE sessions s SET confirmed_at = $1::timestamptz FROM users u
+WHERE s.org_id = $2 AND s.id = $3 AND u.org_id = s.org_id AND u.id = s.user_id AND u.password_hash = $4::text
+`
+
+type ConfirmSessionParams struct {
+	Now          time.Time
+	OrgID        uuid.UUID
+	ID           uuid.UUID
+	PasswordHash string
+}
+
+// Changes nothing if the session has ended, or the password is no longer the one that was
+// checked.
+func (q *Queries) ConfirmSession(ctx context.Context, arg ConfirmSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, confirmSession,
+		arg.Now,
+		arg.OrgID,
+		arg.ID,
+		arg.PasswordHash,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteExpiredSessions = `-- name: DeleteExpiredSessions :exec
 DELETE FROM sessions WHERE org_id = $1 AND user_id = $2 AND expires_at <= $3
 `
@@ -71,7 +98,7 @@ func (q *Queries) DeleteSessions(ctx context.Context, arg DeleteSessionsParams) 
 }
 
 const getSessionByToken = `-- name: GetSessionByToken :one
-SELECT s.id, s.org_id, s.user_id, s.created_at, s.last_seen_at,
+SELECT s.id, s.org_id, s.user_id, s.created_at, s.last_seen_at, s.confirmed_at,
   ARRAY(SELECT r.role FROM user_roles r WHERE r.org_id = s.org_id AND r.user_id = s.user_id)::text[] AS roles,
   ARRAY(SELECT p.permission FROM user_permissions p WHERE p.org_id = s.org_id AND p.user_id = s.user_id)::text[] AS permissions
 FROM sessions s JOIN users u ON u.org_id = s.org_id AND u.id = s.user_id
@@ -91,6 +118,7 @@ type GetSessionByTokenRow struct {
 	UserID      uuid.UUID
 	CreatedAt   time.Time
 	LastSeenAt  time.Time
+	ConfirmedAt *time.Time
 	Roles       []string
 	Permissions []string
 }
@@ -104,6 +132,7 @@ func (q *Queries) GetSessionByToken(ctx context.Context, arg GetSessionByTokenPa
 		&i.UserID,
 		&i.CreatedAt,
 		&i.LastSeenAt,
+		&i.ConfirmedAt,
 		&i.Roles,
 		&i.Permissions,
 	)
@@ -139,9 +168,9 @@ func (q *Queries) GetSignIn(ctx context.Context, email string) (GetSignInRow, er
 }
 
 const insertSession = `-- name: InsertSession :execrows
-INSERT INTO sessions (id, org_id, user_id, kind, name, created_at, last_seen_at, expires_at,
+INSERT INTO sessions (id, org_id, user_id, kind, name, created_at, last_seen_at, expires_at, confirmed_at,
   token_hash, access_expires_at, refresh_family_hash, refresh_hash)
-SELECT $1::uuid, u.org_id, u.id, $2::text, $3::text, $4::timestamptz, $4::timestamptz, $5::timestamptz,
+SELECT $1::uuid, u.org_id, u.id, $2::text, $3::text, $4::timestamptz, $4::timestamptz, $5::timestamptz, $4::timestamptz,
   $6::bytea, $7::timestamptz, $8::bytea, $9::bytea
 FROM users u
 WHERE u.org_id = $10 AND u.id = $11 AND u.active AND u.password_hash = $12::text

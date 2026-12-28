@@ -96,9 +96,20 @@ func (g garage) report(v api.Vehicle, severity string) api.Defect {
 	return g.replayed(send(g.T, g.s, g.manager, http.MethodPost, defectsPath, body), http.StatusCreated).Defect
 }
 
-// force gives a defect a status that no endpoint can give it yet.
+// certifier is the mechanic with the permission, who has just entered their password.
+func (g garage) certifier() access.Actor {
+	a := g.mechanic
+	a.Permissions, a.ConfirmedAt = []api.Permission{api.PermissionCertifyRepairs}, g.clock.Now()
+	return a
+}
+
+// force resolves a defect, or gives it a status that no endpoint can give it yet.
 func (g garage) force(id uuid.UUID, status api.DefectStatus) {
 	g.Helper()
+	if status == api.DefectStatusResolved {
+		g.apply(g.certifier(), id, "certifications", repaired)
+		return
+	}
 	_, err := g.s.Pool.Exec(g.Context(), `WITH d AS (
 		UPDATE defects SET status = $3, revision = revision + 1 WHERE org_id = $1 AND id = $2 RETURNING *)
 		INSERT INTO defect_events (org_id, defect_id, number, kind, at, status, photo_ids)
@@ -142,6 +153,7 @@ func TestDefectFromInspection(t *testing.T) {
 			Number: 1, Kind: "reported", ActorId: &g.driver.UserID, At: g.clock.Now(), Status: new(api.DefectStatusOpen),
 			Severity: new(api.DefectSeveritySafety), Text: &d.Note, InspectionId: &sub.Record.Id, PhotoIds: d.PhotoIds,
 		}},
+		Certifications: []api.Certification{},
 	}
 	if got := g.read(d.Id); !reflect.DeepEqual(got, want) {
 		t.Errorf("read\n%+v, want\n%+v", got, want)
@@ -446,7 +458,10 @@ func TestRandomChangesReplay(t *testing.T) {
 		}
 		i := random.IntN(len(choices))
 		if random.IntN(25) == 0 {
-			g.force(id, []api.DefectStatus{"resolved", "closed"}[random.IntN(2)])
+			if rec := g.post(g.certifier(), id, "certifications", revision, repaired); rec.Code != http.StatusOK {
+				wantProblem(t, rec, http.StatusConflict, "defect_not_pending")
+				g.force(id, "closed")
+			}
 			continue
 		}
 		if rec := g.post(g.manager, id, choices[i][0], revision, choices[i][1]); rec.Code == http.StatusOK {
@@ -608,8 +623,13 @@ func TestDefectAccess(t *testing.T) {
 	certifier := g.driver
 	certifier.Permissions = []api.Permission{api.PermissionCertifyRepairs}
 	for _, c := range calls {
-		for _, actor := range []access.Actor{g.driver, certifier} {
-			wantProblem(t, send(t, s, actor, c[0], c[1], c[2]), http.StatusForbidden, "forbidden")
+		wantProblem(t, send(t, s, g.driver, c[0], c[1], c[2]), http.StatusForbidden, "forbidden")
+		// Whoever can certify a defect can read it, and no more.
+		rec := send(t, s, certifier, c[0], c[1], c[2])
+		if c[0] != http.MethodGet {
+			wantProblem(t, rec, http.StatusForbidden, "forbidden")
+		} else if rec.Code != http.StatusOK {
+			t.Errorf("%s %s = %d, want 200", c[0], c[1], rec.Code)
 		}
 	}
 	wantProblem(t, send(t, s, g.mechanic, calls[0][0], calls[0][1], calls[0][2]), http.StatusForbidden, "forbidden")

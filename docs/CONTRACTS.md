@@ -164,6 +164,16 @@ An inspection's verification level is the weakest verdict among its required zon
 
 Store signer, UTC time, the exact statement shown, and the SHA-256 of the signed record serialized with RFC 8785 (JSON Canonicalization Scheme).
 
+### Certifications
+
+- A certification resolves one defect, in the same transaction. The database refuses a `resolved` event without its own certification.
+- `repair_unnecessary` needs a reason. `repaired` has none; the work is in the history.
+- The signed record is the certification, the defect's vehicle, component and time of report, and every event up to the revision that the signer saw. Later events are not part of it, so reopening does not break it.
+- A field added later to a defect event or to a certification is left out of the JSON when it is not set. Otherwise earlier hashes no longer match.
+- Each kind has its own statement with a version, starting at 1. The signer sends the version they saw, and is refused with `statement_changed` if it is not the latest. The certification keeps the text itself.
+- The signer needs `certify_repairs`, which no role includes. It also lets them read defects, but not change them in another way. They must have entered their password on the same device in the last 5 minutes. Signing in counts, refreshing a token does not. Otherwise the answer is `confirmation_needed`.
+- The hash shows a change to the record. It does not stop someone who can write to the database from replacing the hash too.
+
 ## Design limits
 
 These are project decisions, listed in `docs/SPEC.md`. Do not build any of them, even as a helpful extra:
