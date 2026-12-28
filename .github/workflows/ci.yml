@@ -92,8 +92,8 @@ jobs:
         env:
           BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
 
-  # The driver app builds without store accounts or signing keys. GitHub counts a skipped job as passed,
-  # so an unknown answer builds the app.
+  # The driver app builds without store accounts or signing keys; ios.yml builds it for iPhones. GitHub
+  # counts a skipped job as passed, so an unknown answer builds the app.
   build-android:
     needs: app-changed
     if: ${{ !cancelled() && needs.app-changed.outputs.build != 'false' }}
@@ -108,27 +108,38 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: mobile/package-lock.json
+      # Most changes to the app leave its native code alone, which takes most of the build. A pull request
+      # can read the cache of main, but main never reads one from a pull request.
+      - id: native-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &native-cache-path |
+            ~/.gradle/caches/build-cache-1
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            ~/.cache/ccache
+          key: android-native-${{ hashFiles('mobile/package-lock.json', 'mobile/app.json', 'mobile/modules/**') }}
+          restore-keys: android-native-
+      - run: sudo apt-get update && sudo apt-get install -y ccache
       - run: JAVA_HOME="$JAVA_HOME_17_X64" make build-android
+        env:
+          GRADLE_OPTS: -Dorg.gradle.caching=true
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CCACHE_DIR: /home/runner/.cache/ccache
+          CCACHE_MAXSIZE: 1G
+          # Every run downloads the compiler and the sources again, so their times say nothing.
+          CCACHE_COMPILERCHECK: content
+          CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
+      - run: ccache --show-stats
+      - if: ${{ steps.native-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *native-cache-path
+          key: ${{ steps.native-cache.outputs.cache-primary-key }}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
       - run: sudo chmod 666 /dev/kvm && ./scripts/start-emulator.sh
       - run: make test-android
-
-  build-ios:
-    needs: app-changed
-    if: ${{ !cancelled() && needs.app-changed.outputs.build != 'false' }}
-    # GitHub often has no free Arm Mac, and cancels a job that waits 15 minutes for one.
-    runs-on: macos-26-intel
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: mobile/package-lock.json
-      - run: make build-ios
