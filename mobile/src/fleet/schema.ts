@@ -138,4 +138,32 @@ export const migrations = [
     screens TEXT NOT NULL
   );
   `,
+  `
+  -- Signed inspections, of every driver who used this phone. Signing moves an inspection here from
+  -- the tables above, so that nothing can change it any more. It is not sent while \`sent_at\` is
+  -- NULL, and nothing may delete it then.
+  CREATE TABLE submissions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    walkaround_id TEXT NOT NULL,
+    inspection_type TEXT NOT NULL,
+    unit_number TEXT NOT NULL,
+    signed_at TEXT NOT NULL,
+    -- What the driver signed, as JSON in the form of the API. Every attempt sends exactly this.
+    record TEXT NOT NULL,
+    sent_at TEXT,
+    -- Why the server refused it for good, as JSON. It is only sent again when the driver asks.
+    refusal TEXT
+  );
+  CREATE INDEX submissions_user ON submissions (user_id);
+  -- The photos that these records name, until the server has both and the file is deleted.
+  CREATE TABLE submission_photos (
+    id TEXT PRIMARY KEY,
+    submission_id TEXT NOT NULL REFERENCES submissions (id),
+    sha256 TEXT NOT NULL,
+    sent_at TEXT,
+    refusal TEXT
+  );
+  CREATE INDEX submission_photos_submission ON submission_photos (submission_id);
+  `,
 ]

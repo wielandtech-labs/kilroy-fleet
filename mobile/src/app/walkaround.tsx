@@ -4,9 +4,11 @@ import { Fragment } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { TemplateZone } from '../../api/client.gen'
 import { themed, touchHeight } from '../components/theme'
-import { Button, Heading, Loading, Notice, Paragraph, Problem, Screen } from '../components/ui'
+import { Button, Heading, Loading, Paragraph, Problem, Screen } from '../components/ui'
 import { useTask } from '../components/useTask'
+import { WalkaroundGone } from '../components/WalkaroundGone'
 import { StatusLabel } from '../components/VehicleStatus'
+import { isFinished } from '../sending/sign'
 import { countedText, text } from '../text'
 import { useDelete, useWalkaround } from '../walkaround/context'
 import { canTow, maxTrailers, zoneState, type Inspection } from '../walkaround/walkaround'
@@ -20,9 +22,8 @@ export default function WalkaroundScreen() {
   const confirmDelete = useDelete()
 
   if (walkaround === undefined && !failed) return <Loading />
-  if (!walkaround) return <Screen>{failed ? <Problem>{text('vehicles.failed')}</Problem> : <Paragraph>{text('walkaround.gone')}</Paragraph>}</Screen>
+  if (!walkaround) return failed ? <Screen><Problem>{text('vehicles.failed')}</Problem></Screen> : <WalkaroundGone id={id} />
   const { inspections, type } = walkaround
-  const allDone = inspections.every((inspection) => inspection.version.zones.every((zone) => zoneState(zone, inspection).done))
 
   const remove = ({ id: inspectionId, vehicle }: Inspection) =>
     confirmDelete(
@@ -71,7 +72,11 @@ export default function WalkaroundScreen() {
           )}
         </Fragment>
       ))}
-      {allDone && <Notice>{text('walkaround.all_done')}</Notice>}
+      {isFinished(walkaround) ? (
+        <Button label={text('walkaround.review')} onPress={() => router.push({ pathname: '/review', params: { id } })} />
+      ) : (
+        <Paragraph quiet>{text('walkaround.not_ready')}</Paragraph>
+      )}
       {canTow(inspections[0].typeName) && inspections.length <= maxTrailers && (
         <Button
           label={text('walkaround.add_trailer')}

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHash } from 'node:crypto'
-import type { Meta, SyncReference } from '../../api/client.gen'
+import type { InspectionRecord, InspectionSubmission, Meta, SyncReference } from '../../api/client.gen'
 
 export const kilroyUrl = 'https://kilroy.example.com'
 
@@ -18,7 +18,7 @@ const user = {
   roles: ['driver'],
 }
 
-type Handler = (body: Record<string, string>, token: string | undefined, query: URLSearchParams) => Response | Promise<Response>
+type Handler = (body: Record<string, string>, token: string | undefined, query: URLSearchParams, id: string) => Response | Promise<Response>
 
 export const json = (status: number, body: unknown, headers?: Record<string, string>) =>
   new Response(status === 204 ? null : JSON.stringify(body), { status, headers })
@@ -190,12 +190,29 @@ export class FakeServer {
       if (!this.accepts(token)) return refuse(401, 'unauthenticated')
       return json(200, query.has('cursor') ? changes(query.get('cursor')!) : wholeFleet)
     },
+    // The last part of an address is its ID.
+    'PUT /api/v1/photos/{id}': (_, token, _query, id) => {
+      if (!this.accepts(token)) return refuse(401, 'unauthenticated')
+      this.photos.add(id)
+      return json(204, null)
+    },
+    'PUT /api/v1/inspections/{id}': (body, token, _, id) => {
+      if (!this.accepts(token)) return refuse(401, 'unauthenticated')
+      const { record } = body as unknown as InspectionSubmission
+      const earlier = this.inspections.get(id)
+      if (earlier && JSON.stringify(earlier) !== JSON.stringify(record)) return refuse(409, 'inspection_differs')
+      this.inspections.set(id, record)
+      return json(200, { record })
+    },
     'DELETE /api/v1/session': (_, token) => {
       if (!this.accepts(token)) return refuse(401, 'unauthenticated')
       this.signedOut = true
       return json(204, null)
     },
   }
+  /** What the phone sent, by its ID. */
+  readonly inspections = new Map<string, InspectionRecord>()
+  readonly photos = new Set<string>()
   private expired = 0
 
   constructor() {
@@ -206,7 +223,8 @@ export class FakeServer {
       this.requests.push(`${method} ${origin === kilroyUrl ? '' : origin}${pathname}`)
       const token = new Headers(init.headers).get('Authorization')?.replace('Bearer ', '')
       const body = typeof init.body === 'string' ? JSON.parse(init.body) : {}
-      return this.routes[route](body, token, searchParams)
+      const [, start, id] = /^(.*\/)([^/]+)$/.exec(route)!
+      return (this.routes[route] ?? this.routes[`${start}{id}`])(body, token, searchParams, id)
     }) as typeof fetch
   }
 

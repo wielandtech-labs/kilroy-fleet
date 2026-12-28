@@ -1,35 +1,52 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createContext, use, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { AppState } from 'react-native'
+import { Queue, type QueueState } from '../sending/queue'
 import { useSession } from '../session/context'
 import type { FleetDatabase } from './database'
 import { Fleet, type FleetState } from './fleet'
 
 const FleetContext = createContext<Fleet | null>(null)
+const QueueContext = createContext<Queue | null>(null)
 
-/** Keeps the fleet on the phone up to date while the app is on the screen. */
+/** Keeps the fleet on the phone up to date, and sends signed inspections, while the app is on the screen. */
 export function FleetProvider({ children }: { children: ReactNode }) {
   const { session } = useSession()
   const [fleet] = useState(() => new Fleet(session))
+  const [queue] = useState(() => new Queue(session, fleet))
 
   useEffect(() => {
-    const stop = fleet.start()
+    const stopFleet = fleet.start()
+    const stopQueue = queue.start()
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void fleet.sync()
+      if (state !== 'active') return
+      void fleet.sync()
+      void queue.send()
     })
     return () => {
       subscription.remove()
-      stop()
+      stopQueue()
+      stopFleet()
     }
-  }, [fleet])
+  }, [fleet, queue])
 
-  return <FleetContext value={fleet}>{children}</FleetContext>
+  return (
+    <FleetContext value={fleet}>
+      <QueueContext value={queue}>{children}</QueueContext>
+    </FleetContext>
+  )
 }
 
 export function useFleet(): { fleet: Fleet; state: FleetState } {
   const fleet = use(FleetContext)
   if (fleet === null) throw new Error('useFleet needs a FleetProvider')
   return { fleet, state: useSyncExternalStore(fleet.subscribe, fleet.getState) }
+}
+
+export function useQueue(): { queue: Queue; state: QueueState } {
+  const queue = use(QueueContext)
+  if (queue === null) throw new Error('useQueue needs a FleetProvider')
+  return { queue, state: useSyncExternalStore(queue.subscribe, queue.getState) }
 }
 
 /**

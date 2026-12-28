@@ -86,10 +86,13 @@ export function canBeTowed(typeName: string): boolean {
   return /trailer/i.test(typeName) || !/tractor|truck|bus\b/i.test(typeName)
 }
 
+/** Text that was pasted can have characters that nobody sees, and that the server refuses. */
+export const printable = (value: string): string => value.replace(/[^\P{Cc}\r\n\t]/gu, '').trim()
+
 export function isAnswered(component: TemplateComponent, answer: Answer | undefined): boolean {
   if (answer === undefined) return false
   if (answer.result !== 'defect') return true
-  return answer.note.trim() !== '' && (!component.defect_needs_photo || answer.photos.length > 0)
+  return printable(answer.note) !== '' && (!component.defect_needs_photo || answer.photos.length > 0)
 }
 
 /** Whether the checklist can be opened: a failed scan counts too, once the driver gave a reason. */
@@ -420,39 +423,46 @@ export async function removePhoto({ db }: FleetDatabase, id: string): Promise<vo
   await db.runAsync('DELETE FROM photos WHERE id = ?', id)
 }
 
+type Which = { inspectionId: string } | { walkaroundId: string }
+
 /**
  * Deletes one inspection, or a whole walkaround, that the driver does not want to finish. Returns
  * the IDs of its photos, whose files can then go too.
  */
-export async function deleteInspections(
-  database: FleetDatabase,
-  user: string,
-  which: { inspectionId: string } | { walkaroundId: string },
-): Promise<string[]> {
-  const [column, id] = 'inspectionId' in which ? ['id', which.inspectionId] : ['walkaround_id', which.walkaroundId]
-  const wanted = `SELECT id FROM inspections WHERE ${column} = ? AND user_id = ?`
-  let photos: { id: string }[] = []
+export async function deleteInspections(database: FleetDatabase, user: string, which: Which): Promise<string[]> {
+  let photos: string[] = []
   await database.change(async (inside) => {
-    const { db } = inside
-    photos = await db.getAllAsync(
-      `SELECT id FROM photos WHERE scan_id IN (SELECT id FROM zone_scans WHERE inspection_id IN (${wanted}))
-      OR answer_id IN (SELECT id FROM answers WHERE inspection_id IN (${wanted}))`,
-      id,
-      user,
-      id,
-      user,
-    )
-    const defects = await db.getAllAsync<{ defect_id: string }>(
-      `SELECT defect_id FROM answers WHERE inspection_id IN (${wanted})`,
-      id,
-      user,
+    const [condition, values] = conditionFor(user, which)
+    const defects = await inside.db.getAllAsync<{ defect_id: string }>(
+      `SELECT defect_id FROM answers WHERE inspection_id IN (SELECT id FROM inspections WHERE ${condition})`,
+      ...values,
     )
     for (const { defect_id } of defects) await inside.removeReport(defect_id)
-    await db.runAsync(`DELETE FROM inspections WHERE id IN (${wanted})`, id, user)
-    await db.runAsync(
-      'DELETE FROM walkarounds WHERE user_id = ? AND id NOT IN (SELECT walkaround_id FROM inspections WHERE walkaround_id IS NOT NULL)',
-      user,
-    )
+    photos = await removeInspections(inside, user, which)
   })
-  return photos.map((photo) => photo.id)
+  return photos
+}
+
+const conditionFor = (user: string, which: Which): [string, string[]] =>
+  'inspectionId' in which ? ['id = ? AND user_id = ?', [which.inspectionId, user]] : ['walkaround_id = ? AND user_id = ?', [which.walkaroundId, user]]
+
+/**
+ * Takes inspections out of the tables for unfinished ones, but leaves the defects that the driver
+ * reported. Call it inside `change`. Returns the IDs of the photos.
+ */
+export async function removeInspections({ db }: FleetDatabase, user: string, which: Which): Promise<string[]> {
+  const [condition, values] = conditionFor(user, which)
+  const wanted = `SELECT id FROM inspections WHERE ${condition}`
+  const photos = await db.getAllAsync<{ id: string }>(
+    `SELECT id FROM photos WHERE scan_id IN (SELECT id FROM zone_scans WHERE inspection_id IN (${wanted}))
+    OR answer_id IN (SELECT id FROM answers WHERE inspection_id IN (${wanted}))`,
+    ...values,
+    ...values,
+  )
+  await db.runAsync(`DELETE FROM inspections WHERE ${condition}`, ...values)
+  await db.runAsync(
+    'DELETE FROM walkarounds WHERE user_id = ? AND id NOT IN (SELECT walkaround_id FROM inspections WHERE walkaround_id IS NOT NULL)',
+    user,
+  )
+  return photos.map(({ id }) => id)
 }
