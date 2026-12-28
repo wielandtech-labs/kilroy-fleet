@@ -33,10 +33,7 @@ export default function ImportVehicles() {
   const save = useSave({
     save: (text: string) => call(importVehicles(text)),
     refresh: vehiclesKey,
-    onSaved: async ({ created, updated }) => {
-      notify({ tone: 'success', text: t('import.done', { created, updated }) })
-      await navigate('/vehicles')
-    },
+    onSaved: ({ created, updated }) => notify({ tone: 'success', text: t('import.done', { created, updated }) }),
   })
 
   // The fleet can change after the check, so saving can find mistakes too.
@@ -74,7 +71,10 @@ export default function ImportVehicles() {
               {preview.warnings.length > 0 && <p>{t('import.warnings', { count: preview.warnings.length })}</p>}
             </output>
             <div className="buttons">
-              <button type="button" className="primary" aria-disabled={save.isPending} onClick={() => { if (!save.isPending) save.mutate(check.data.text) }}>
+              <button
+                type="button" className="primary" aria-disabled={save.isPending}
+                onClick={() => { if (!save.isPending) save.mutate(check.data.text, { onSuccess: () => navigate('/vehicles') }) }}
+              >
                 {t('import.submit')}
               </button>
             </div>

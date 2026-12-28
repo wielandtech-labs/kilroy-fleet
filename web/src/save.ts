@@ -5,6 +5,10 @@ interface Options<Input, Output> {
   save: (input: Input) => Promise<Output>
   /** The list that the change makes out of date. It is read again before onSaved. */
   refresh: QueryKey
+  /**
+   * Called after every save, even if the screen or dialog is gone by then, so only say here that it
+   * worked. Close or navigate in mutate(input, { onSuccess }), which is skipped once it is gone.
+   */
   onSaved: (output: Output) => unknown
 }
 
