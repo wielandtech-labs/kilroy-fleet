@@ -19,10 +19,45 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: mobile/package-lock.json
-      - run: JAVA_HOME="$JAVA_HOME_17_X64" make build-android
+      - id: apk
+        uses: actions/cache@v5
+        with:
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+          key: apk-${{ hashFiles('mobile/**') }}
+      - if: steps.apk.outputs.cache-hit != 'true'
+        run: JAVA_HOME="$JAVA_HOME_17_X64" make build-android
+      - uses: actions/cache/save@v5
+        if: steps.apk.outputs.cache-hit != 'true'
+        with:
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+          key: ${{ steps.apk.outputs.cache-primary-key }}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
       - run: sudo chmod 666 /dev/kvm && ./scripts/start-emulator.sh
       - run: make test-android
+
+  boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo chmod 666 /dev/kvm && ./scripts/start-emulator.sh
+      - run: |
+          cat > /tmp/boot.py <<'END'
+          import os, sys, tempfile
+          os.environ.setdefault("KILROY_LISTEN_ADDR", "127.0.0.1:1")
+          sys.path.insert(0, "scripts")
+          import test_android as t
+          folder = tempfile.mkdtemp()
+          t.trust(t.start_proxy(folder))
+          print(t.adb("shell", "ls -laZ /system/etc/security/cacerts | tail -3; ls /system/etc/security/cacerts | wc -l; cat /proc/$(pidof zygote64)/mounts | grep cacerts"))
+          print([t.label(n) for n in t.screen()])
+          t.adb("shell", "am", "start", "-a", "android.settings.SETTINGS")
+          print(t.label(t.find("Network", 30)))
+          print(t.adb("shell", "cmd", "connectivity", "airplane-mode", "enable"))
+          END
+          python3 /tmp/boot.py
