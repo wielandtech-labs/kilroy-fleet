@@ -146,6 +146,11 @@ func TestSyncFollowsTheFleet(t *testing.T) {
 	want[y.kind.Id] = y.kind
 	p.want("edits", want)
 
+	closed := addSite(t, s, y.admin, "Closed")
+	closed = decode[api.Site](t, send(t, s, y.admin, http.MethodPatch, sitesPath+"/"+closed.Id.String(), `{"status":"retired"}`), http.StatusOK)
+	want[closed.Id] = closed
+	p.want("a retired site stays", want)
+
 	y.change(truck, `{"status":"retired"}`)
 	delete(want, truck.Id)
 	p.want("a retired vehicle", want)

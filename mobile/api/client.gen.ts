@@ -1227,6 +1227,7 @@ export interface SyncReference {
   removed_ids: Id[];
   /** True if this page starts from the beginning, because there was no cursor or the server does not know it. Everything received before, on earlier pages too, is then out of date. */
   reset: boolean;
+  /** Retired ones too, because a phone can still have an unsent inspection of a vehicle there. */
   sites: Site[];
   /** Tags that are in a zone. */
   tags: SyncTag[];

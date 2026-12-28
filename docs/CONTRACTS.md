@@ -107,7 +107,7 @@ Reference: NXP application note AN12196.
 
 ## Fleet on the phone
 
-- `GET /api/v1/sync/reference` gives the app what it needs offline: sites, vehicle types, active vehicles, current template versions, and tags that are in a zone. Users do not belong to sites, so every phone gets the whole organization.
+- `GET /api/v1/sync/reference` gives the app what it needs offline: sites (retired ones too), vehicle types, active vehicles, current template versions, and tags that are in a zone. Users do not belong to sites, so every phone gets the whole organization.
 - For the app, the current template version is the latest one for each vehicle type and inspection type. The vehicle type says which inspection types it still uses.
 - Database triggers give every change to one of these records a revision, in `sync_changes`. Changes to one org are committed in the order of their revisions. A new kind of record in this feed needs its own trigger, and existing records need a revision in the migration that adds it.
 - A cursor holds the org's `sync_epoch` and the last revision that the phone has. The app never reads it. With a cursor that the server does not know, the phone gets everything again.

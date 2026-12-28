@@ -16,6 +16,7 @@ SyncReference:
       description: Whether another page follows now.
     sites:
       type: array
+      description: Retired ones too, because a phone can still have an unsent inspection of a vehicle there.
       items:
         $ref: sites.yaml#/Site
     vehicle_types:

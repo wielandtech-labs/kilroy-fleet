@@ -1880,7 +1880,9 @@ type SyncReference struct {
 	RemovedIds []Id `json:"removed_ids"`
 
 	// Reset True if this page starts from the beginning, because there was no cursor or the server does not know it. Everything received before, on earlier pages too, is then out of date.
-	Reset bool   `json:"reset"`
+	Reset bool `json:"reset"`
+
+	// Sites Retired ones too, because a phone can still have an unsent inspection of a vehicle there.
 	Sites []Site `json:"sites"`
 
 	// Tags Tags that are in a zone.
