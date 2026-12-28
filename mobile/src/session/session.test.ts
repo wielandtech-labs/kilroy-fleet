@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import * as SecureStore from 'expo-secure-store'
 import { getSession } from '../../api/client.gen'
-import { FakeServer, kilroyUrl, json } from '../test/server'
+import { FakeServer, json, kilroyUrl, meta } from '../test/server'
+import { deleteApp } from '../test/setup'
 import { Session } from './session'
 
 const refreshRoute = 'POST /api/v1/app-session/refresh'
@@ -140,4 +141,45 @@ test('tokens never go to a server that replaced the current one', async () => {
     'GET https://other.example.com/api/v1/meta',
   ])
   expect(server.count(signOutRoute)).toBe(1)
+})
+
+test('a new installation does not open as the previous driver', async () => {
+  await signedIn()
+  deleteApp()
+  expect((await restarted()).getState()).toMatchObject({ server: null, account: null })
+})
+
+/** Holds back the server's next description until `answer` is called. */
+function delayMeta(server: FakeServer) {
+  const route = server.routes['GET /api/v1/meta']
+  let answer: (response: Response) => void = () => {}
+  server.routes['GET /api/v1/meta'] = () => {
+    server.routes['GET /api/v1/meta'] = route
+    return new Promise((resolve) => (answer = resolve))
+  }
+  return (response: Response) => answer(response)
+}
+
+test('an old check that ends late does not hide a newer one', async () => {
+  const { server, session } = await signedIn()
+  const answer = delayMeta(server)
+  const slow = session.check()
+  await session.check()
+  answer(new Response('', { status: 502 }))
+  await slow
+  expect(session.getState().connection).toBe('connected')
+})
+
+test('an old search that ends late does not replace the server to confirm', async () => {
+  const server = new FakeServer()
+  const session = new Session()
+  await session.load()
+  const answer = delayMeta(server)
+  const slow = session.find('https://slow.example.com')
+  await expect(session.find(kilroyUrl)).resolves.toBe('found')
+  answer(json(200, { ...meta, organization_name: 'Slow Freight' }))
+  await expect(slow).resolves.toBe('stopped')
+  await session.confirmServer()
+  expect(session.getState().server).toEqual({ url: kilroyUrl, organizationName: 'Example Freight' })
+  await session.signIn('dana@example.com', 'correct horse')
 })

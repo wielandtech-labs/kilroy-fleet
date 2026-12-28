@@ -3,6 +3,7 @@
 // The phone's own code does not run in Jest. Values in the secure store last for one test,
 // so rendering the app again within a test acts like a restart.
 const mockValues = new Map<string, string>()
+const mockFiles = new Set<string>()
 
 jest.mock('expo-secure-store', () => ({
   AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 1,
@@ -11,11 +12,27 @@ jest.mock('expo-secure-store', () => ({
   deleteItemAsync: jest.fn(async (key: string) => void mockValues.delete(key)),
 }))
 
+jest.mock('expo-file-system', () => ({
+  Paths: { document: 'document' },
+  File: jest.fn((_folder: string, name: string) => ({
+    get exists() {
+      return mockFiles.has(name)
+    },
+    create: () => void mockFiles.add(name),
+  })),
+}))
+
+/** Deletes the app's files but, like an iPhone, keeps the secure store. */
+export function deleteApp() {
+  mockFiles.clear()
+}
+
 jest.mock('../../modules/server-check', () => ({ failureOf: jest.fn(async () => 'unreachable') }))
 
 const realFetch = globalThis.fetch
 afterEach(() => {
   mockValues.clear()
+  mockFiles.clear()
   globalThis.fetch = realFetch
   jest.restoreAllMocks()
 })

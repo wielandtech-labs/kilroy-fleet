@@ -16,7 +16,7 @@ export default function Confirm() {
       <Paragraph>{text('confirm.text')}</Paragraph>
       {problem !== null && <Problem>{problem}</Problem>}
       <Button label={text('confirm.yes')} onPress={() => void run(() => session.confirmServer())} busy={busy} />
-      <Button label={text('confirm.no')} onPress={() => router.back()} secondary />
+      <Button label={text('confirm.no')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/connect'))} secondary />
     </Screen>
   )
 }

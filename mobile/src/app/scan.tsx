@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { useRouter } from 'expo-router'
-import { useRef, useState } from 'react'
-import { Linking, StyleSheet, View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { AppState, Linking, StyleSheet, View } from 'react-native'
 import { Button, Loading, Paragraph, Problem, Screen } from '../components/ui'
 import { parseEnrollmentCode } from '../server/address'
 import { useSession } from '../session/context'
@@ -11,11 +11,21 @@ import { text } from '../text'
 export default function Scan() {
   const { session } = useSession()
   const router = useRouter()
-  const [permission, requestPermission] = useCameraPermissions()
+  const [permission, requestPermission, readPermission] = useCameraPermissions()
   const [checking, setChecking] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   // The camera reports the same code many times a second.
   const handled = useRef(false)
+
+  useEffect(() => () => session.stopFinding(), [session])
+
+  // The driver may come back from the settings, where the camera can be allowed.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void readPermission()
+    })
+    return () => subscription.remove()
+  }, [readPermission])
 
   const onCode = async (code: string) => {
     if (handled.current) return
@@ -27,9 +37,9 @@ export default function Scan() {
         setProblem(text('scan.not_enrollment'))
         return
       }
-      const failure = 'problem' in address ? address.problem : await session.find(address.url)
-      if (failure !== null) setProblem(text(`connect_problem.${failure}`))
-      else if (session.getState().proposed !== null) router.replace('/confirm')
+      const result = 'problem' in address ? address.problem : await session.find(address.url)
+      if (result === 'found') router.replace('/confirm')
+      else if (result !== 'stopped') setProblem(text(`connect_problem.${result}`))
     } catch {
       setProblem(text('something_wrong'))
     } finally {

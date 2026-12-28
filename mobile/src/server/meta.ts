@@ -12,9 +12,10 @@ export type MetaResult = { meta: Meta } | { problem: ServerProblem }
 
 /**
  * Asks a server to describe itself, and makes it the one that the API client talks to.
+ * With `diagnose`, a failed connection takes longer, to find out why it failed.
  * It does not use the client's own `getMeta`, which hides the status of an answer that is not JSON.
  */
-export async function readMeta(url: string): Promise<MetaResult> {
+export async function readMeta(url: string, { diagnose }: { diagnose: boolean }): Promise<MetaResult> {
   setServerUrl(url)
   const { options, done } = requestOptions()
   let status: number
@@ -24,6 +25,7 @@ export async function readMeta(url: string): Promise<MetaResult> {
     status = response.status
     body = await response.text()
   } catch {
+    if (!diagnose) return { problem: 'unreachable' }
     // `fetch` does not say why it failed in a way that is the same on every phone.
     return { problem: (await failureOf(url).catch(() => null)) ?? 'unreachable' }
   } finally {

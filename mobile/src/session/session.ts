@@ -5,7 +5,7 @@ import { getServerUrl, setServerUrl } from '../../api/server'
 import { readMeta, type ServerProblem } from '../server/meta'
 import { ApiError, NoAnswerError, send, type Reply, type SendOptions, type Success } from '../server/send'
 import { isOlder } from '../server/version'
-import { load, store } from './storage'
+import { forgetEarlierInstallation, load, store } from './storage'
 import { unsentWork } from './unsent'
 
 export const appVersion = Constants.expoConfig?.version ?? '0.0.0'
@@ -55,6 +55,9 @@ export class Session {
   /** Changes with every sign-in and sign-out, so that an old request cannot touch a new session. */
   private generation = 0
   private refreshing: Promise<Tokens> | null = null
+  /** The latest search and check. An older one that answers late is ignored. */
+  private search = 0
+  private checking = 0
 
   getState = (): State => this.state
 
@@ -69,29 +72,40 @@ export class Session {
   }
 
   async load(): Promise<void> {
+    await forgetEarlierInstallation().catch(() => {})
     const [server, account] = await Promise.all([load<Server>('server'), load<Account>('account')])
     if (server !== null) setServerUrl(server.url)
     this.set({ loaded: true, server, account: server === null ? null : account })
   }
 
-  /** Looks for a server. If one answers, it waits in `proposed` for the driver to confirm it. */
-  async find(url: string): Promise<ServerProblem | null> {
-    const result = await readMeta(url)
+  /**
+   * Looks for a server. A server that is `found` waits in `proposed` for the driver to confirm it.
+   * The search is `stopped` if there is nothing to confirm, and nothing to say about it.
+   */
+  async find(url: string): Promise<ServerProblem | 'found' | 'stopped'> {
+    const search = ++this.search
+    const result = await readMeta(url, { diagnose: true })
+    if (this.search !== search) return 'stopped'
     if ('problem' in result) return result.problem
     const { organization_name: organizationName, minimum_app_version: minimum } = result.meta
     if (isOlder(appVersion, minimum)) {
       this.set({ updateRequired: true })
-      return null
+      return 'stopped'
     }
     if (organizationName === '') return 'not_set_up'
     this.set({ proposed: { url, organizationName } })
-    return null
+    return 'found'
+  }
+
+  stopFinding(): void {
+    this.search++
   }
 
   async confirmServer(): Promise<void> {
     const server = this.state.proposed
     if (server === null) return
     await store('server', server)
+    setServerUrl(server.url)
     this.set({ server, proposed: null, connection: 'connected' })
   }
 
@@ -194,8 +208,12 @@ export class Session {
   async check(): Promise<void> {
     const { server } = this.state
     if (server === null) return
-    const [result, unsent] = await Promise.all([readMeta(server.url), unsentWork.count().catch(() => this.state.unsent)])
-    if (this.state.server?.url !== server.url) return
+    const checking = ++this.checking
+    const [result, unsent] = await Promise.all([
+      readMeta(server.url, { diagnose: false }),
+      unsentWork.count().catch(() => this.state.unsent),
+    ])
+    if (this.checking !== checking || this.state.server?.url !== server.url) return
     if ('problem' in result) {
       this.set({ connection: 'offline', unsent })
       return

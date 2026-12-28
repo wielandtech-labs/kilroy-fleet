@@ -1,25 +1,52 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { ReactNode } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native'
+import { useEffect, useState, type ReactNode } from 'react'
+import {
+  ActivityIndicator,
+  Keyboard,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputProps,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { text } from '../text'
 import { colors, touchHeight } from './theme'
+
+/** Android draws the keyboard over the app. iOS makes room for it with a setting of the page. */
+function useCoveredHeight(): number {
+  const [height, setHeight] = useState(0)
+  useEffect(() => {
+    if (Platform.OS !== 'android') return
+    const shown = Keyboard.addListener('keyboardDidShow', (event) => setHeight(event.endCoordinates.height))
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setHeight(0))
+    return () => {
+      shown.remove()
+      hidden.remove()
+    }
+  }, [])
+  return height
+}
 
 /** A page that scrolls when the text is large or the keyboard is open. */
 export function Screen({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets()
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={[
-        styles.content,
-        { paddingBottom: 24 + insets.bottom, paddingLeft: 20 + insets.left, paddingRight: 20 + insets.right },
-      ]}
-      keyboardShouldPersistTaps="handled"
-      automaticallyAdjustKeyboardInsets
-    >
-      {children}
-    </ScrollView>
+    <View style={[styles.screen, { paddingBottom: useCoveredHeight() }]}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: 24 + insets.bottom, paddingLeft: 20 + insets.left, paddingRight: 20 + insets.right },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+      >
+        {children}
+      </ScrollView>
+    </View>
   )
 }
 
@@ -53,17 +80,18 @@ interface ButtonProps {
   onPress: () => void
   secondary?: boolean
   busy?: boolean
+  disabled?: boolean
 }
 
-export function Button({ label, onPress, secondary = false, busy = false }: ButtonProps) {
+export function Button({ label, onPress, secondary = false, busy = false, disabled = busy }: ButtonProps) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ busy, disabled: busy }}
-      disabled={busy}
+      accessibilityState={{ busy, disabled }}
+      disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, secondary && styles.secondary, (pressed || busy) && styles.pressed]}
+      style={({ pressed }) => [styles.button, secondary && styles.secondary, (pressed || disabled) && styles.pressed]}
     >
       {busy && <ActivityIndicator color={secondary ? colors.action : colors.onAction} />}
       <Text style={[styles.buttonText, secondary && styles.secondaryText]}>{label}</Text>

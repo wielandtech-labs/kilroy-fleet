@@ -16,16 +16,16 @@ export default function Connect() {
   const connect = () =>
     void run(async () => {
       const address = parseAddress(typed)
-      const failure = 'problem' in address ? address.problem : await session.find(address.url)
-      if (failure !== null) return text(`connect_problem.${failure}`)
-      if (session.getState().proposed !== null) router.push('/confirm')
+      const result = 'problem' in address ? address.problem : await session.find(address.url)
+      if (result === 'found') router.push('/confirm')
+      else if (result !== 'stopped') return text(`connect_problem.${result}`)
     })
 
   return (
     <Screen>
       <Heading>{text('connect.title')}</Heading>
       <Paragraph>{text('connect.intro')}</Paragraph>
-      <Button label={text('connect.scan')} onPress={() => router.push('/scan')} />
+      <Button label={text('connect.scan')} onPress={() => router.push('/scan')} disabled={busy} />
       <Field
         label={text('connect.address')}
         hint={text('connect.address_hint')}

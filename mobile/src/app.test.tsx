@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native'
-import { renderRouter } from 'expo-router/testing-library'
-import { Alert } from 'react-native'
+import { renderRouter, testRouter } from 'expo-router/testing-library'
+import { Alert, AppState } from 'react-native'
 import { failureOf } from '../modules/server-check'
 import { unsentWork } from './session/unsent'
 import { text } from './text'
@@ -9,12 +9,13 @@ import { FakeServer, json, kilroyUrl, meta, refuse } from './test/server'
 
 let mockOnCode: ((event: { data: string }) => void) | undefined
 let mockPermission = { granted: true, canAskAgain: true }
+const mockReadPermission = jest.fn()
 jest.mock('expo-camera', () => ({
   CameraView: ({ onBarcodeScanned }: { onBarcodeScanned: typeof mockOnCode }) => {
     mockOnCode = onBarcodeScanned
     return null
   },
-  useCameraPermissions: () => [mockPermission, jest.fn()],
+  useCameraPermissions: () => [mockPermission, jest.fn(), mockReadPermission],
 }))
 
 let server: FakeServer
@@ -108,11 +109,27 @@ test('connects by enrollment code, and refuses other codes', async () => {
   expect(server.count('GET /api/v1/meta')).toBe(1)
 })
 
-test('offers the settings when the camera is blocked', async () => {
+test('going back while a code is checked stays on the first screen', async () => {
+  const answers: ((response: Response) => void)[] = []
+  server.routes['GET /api/v1/meta'] = () => new Promise((resolve) => answers.push(resolve))
+  await openApp()
+  await press('Scan the QR code')
+  await waitFor(() => expect(mockOnCode).toBeDefined())
+  await act(async () => mockOnCode!({ data: kilroyUrl }))
+  await testRouter.back('/connect')
+  await act(async () => answers[0](json(200, meta)))
+  expect(await button('Connect')).toBeTruthy()
+  expect(screen.queryByText('Is this your fleet?')).toBeNull()
+})
+
+test('offers the settings when the camera is blocked, and looks again afterwards', async () => {
+  const listen = jest.spyOn(AppState, 'addEventListener')
   mockPermission = { granted: false, canAskAgain: false }
   await openApp()
   await press('Scan the QR code')
   expect(await button('Open settings')).toBeTruthy()
+  await act(async () => listen.mock.calls.forEach(([, listener]) => (listener as (state: string) => void)('active')))
+  expect(mockReadPermission).toHaveBeenCalled()
 })
 
 test('sign-in problems have plain messages', async () => {
