@@ -12,7 +12,8 @@ ORDER BY revision
 LIMIT @max_rows;
 
 -- name: SyncSites :many
-SELECT id, name, time_zone FROM sites WHERE org_id = @org_id AND id = ANY(@ids::uuid[]) ORDER BY id;
+-- Includes retired sites, because a phone can still have an unsent inspection of a vehicle there.
+SELECT id, name, time_zone, status FROM sites WHERE org_id = @org_id AND id = ANY(@ids::uuid[]) ORDER BY id;
 
 -- name: SyncVehicleTypes :many
 SELECT id, name, inspection_types, rule_set FROM vehicle_types

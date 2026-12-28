@@ -6,7 +6,7 @@ import EmptyState from '../../components/EmptyState.tsx'
 import { Filters, useFilters } from '../../components/Filters.tsx'
 import StatusBadge from '../../components/StatusBadge.tsx'
 import { Table, useLocalList, type Column } from '../../components/Table.tsx'
-import { contains, useSites, useVehicles, useVehicleTypes, useVehicleZones } from '../../lists.ts'
+import { contains, siteOptions, useSites, useVehicles, useVehicleTypes, useVehicleZones } from '../../lists.ts'
 import { useIsAdmin } from '../../session.ts'
 import Page from '../../shell/Page.tsx'
 import { t } from '../../text/index.ts'
@@ -108,7 +108,7 @@ export default function Tags() {
         filters={[
           { name: 'q', label: t('tags.search'), type: 'search' },
           { name: 'type', label: t('vehicles.type'), type: 'select', options: named(types) },
-          { name: 'site', label: t('vehicles.site'), type: 'select', options: named(sites) },
+          { name: 'site', label: t('vehicles.site'), type: 'select', options: siteOptions(sites) },
           {
             name: 'show', label: t('tags.show'), type: 'select', unset: t('tags.missing'),
             options: [{ value: 'tagged', label: t('tags.tagged') }, { value: 'all', label: t('tags.all') }],

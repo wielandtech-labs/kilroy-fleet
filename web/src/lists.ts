@@ -5,9 +5,11 @@
 import { useQuery } from '@tanstack/react-query'
 import {
   getTemplateVersion, listPeople, listSites, listTags, listTemplateDrafts, listTemplateVersions, listUsers, listVehicles, listVehicleTypes, listVehicleZones,
-  type NextCursor,
+  type NextCursor, type Site,
 } from './api/client.gen.ts'
 import { call } from './api/errors.ts'
+import type { Option } from './components/Form.tsx'
+import { t } from './text/index.ts'
 
 export const limit = 200 // the most that the server allows
 
@@ -43,6 +45,13 @@ export function useSites() {
     queryKey: sitesKey,
     queryFn: () => sorted(readAll((cursor) => call(listSites({ limit, cursor }))), (site) => site.name),
   })
+}
+
+/** The options of a select. Retired sites come last and say so, because an active one can have the same name. */
+export function siteOptions(sites: Site[] = []): Option[] {
+  const isRetired = (site: Site) => site.status === 'retired'
+  return [...sites.filter((site) => !isRetired(site)), ...sites.filter(isRetired)]
+    .map((site) => ({ value: site.id, label: isRetired(site) ? t('sites.name_retired', { name: site.name }) : site.name }))
 }
 
 export function useVehicleTypes() {

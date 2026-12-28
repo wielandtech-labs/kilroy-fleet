@@ -127,7 +127,7 @@ func (q *Queries) SyncPendingDefects(ctx context.Context, arg SyncPendingDefects
 }
 
 const syncSites = `-- name: SyncSites :many
-SELECT id, name, time_zone FROM sites WHERE org_id = $1 AND id = ANY($2::uuid[]) ORDER BY id
+SELECT id, name, time_zone, status FROM sites WHERE org_id = $1 AND id = ANY($2::uuid[]) ORDER BY id
 `
 
 type SyncSitesParams struct {
@@ -139,8 +139,10 @@ type SyncSitesRow struct {
 	ID       uuid.UUID
 	Name     string
 	TimeZone string
+	Status   string
 }
 
+// Includes retired sites, because a phone can still have an unsent inspection of a vehicle there.
 func (q *Queries) SyncSites(ctx context.Context, arg SyncSitesParams) ([]SyncSitesRow, error) {
 	rows, err := q.db.Query(ctx, syncSites, arg.OrgID, arg.Ids)
 	if err != nil {
@@ -150,7 +152,12 @@ func (q *Queries) SyncSites(ctx context.Context, arg SyncSitesParams) ([]SyncSit
 	var items []SyncSitesRow
 	for rows.Next() {
 		var i SyncSitesRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.TimeZone); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.TimeZone,
+			&i.Status,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

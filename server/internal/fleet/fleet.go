@@ -20,12 +20,13 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
 )
 
-// These errors, users.InvalidError and RowErrors are the caller's doing. Every other error
+// These errors, SiteInUseError, users.InvalidError and RowErrors are the caller's doing. Every other error
 // is a fault.
 var (
 	ErrNotFound        = errors.New("no such record in this organization")
 	ErrNameTaken       = errors.New("another one has this name")
 	ErrUnitNumberTaken = errors.New("another active vehicle has this unit number")
+	ErrSiteRetired     = errors.New("this site is retired; reactivate it first, or choose another one")
 	ErrVehicleRetired  = errors.New("this vehicle is retired")
 	ErrAlreadyHeld     = errors.New("there is already a hold on this vehicle")
 	ErrHoldReleased    = errors.New("someone has already released this hold")
@@ -86,8 +87,6 @@ func refused(err error) error {
 		return ErrUnitNumberTaken
 	case "vehicles_type_fkey":
 		return users.InvalidError("there is no vehicle type with this ID")
-	case "vehicles_site_fkey":
-		return users.InvalidError("there is no site with this ID")
 	}
 	return err
 }

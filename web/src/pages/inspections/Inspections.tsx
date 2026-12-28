@@ -9,7 +9,7 @@ import EmptyState from '../../components/EmptyState.tsx'
 import { Filters, useFilters } from '../../components/Filters.tsx'
 import StatusBadge from '../../components/StatusBadge.tsx'
 import { Table, useList, type Column } from '../../components/Table.tsx'
-import { usePeople, useSites, useVehicles } from '../../lists.ts'
+import { siteOptions, usePeople, useSites, useVehicles } from '../../lists.ts'
 import Page from '../../shell/Page.tsx'
 import { siteTime } from '../../text/dates.ts'
 import { t } from '../../text/index.ts'
@@ -63,7 +63,7 @@ export default function Inspections() {
     <Page title={t('inspections.title')}>
       <Filters
         filters={[
-          { name: 'site', label: t('inspections.site'), type: 'select', options: (sites.data ?? []).map(({ id, name }) => ({ value: id, label: name })) },
+          { name: 'site', label: t('inspections.site'), type: 'select', options: siteOptions(sites.data) },
           { name: 'vehicle', label: t('inspections.vehicle'), type: 'select', options: (vehicles.data ?? []).map(vehicleOption) },
           { name: 'driver', label: t('inspections.driver'), type: 'select', options: (people.data ?? []).map(personOption) },
           { name: 'from', label: t('inspections.from'), type: 'day' },

@@ -187,3 +187,28 @@ test('publishing without edits still shares zones with the other templates', asy
   await userEvent.click(dialog.getByRole('button', { name: 'Publish' }))
   await expect.poll(() => sent(server, 'PUT').map(({ zones }) => zones[0].id)).toEqual(['shared'])
 })
+
+test.each([
+  { leaves: false, then: 'the editor opens', path: '/templates/drafts/d1' },
+  { leaves: true, then: 'someone who left stays where they are', path: '/templates' },
+])('when a draft that was started slowly is there, $then', async ({ leaves, path }) => {
+  let finish = () => {}
+  const server = open('/templates/van/pre_trip', 'admin', {
+    'GET /api/v1/template-drafts': list([]),
+    'POST /api/v1/template-drafts': () => new Promise((resolve) => { finish = () => resolve(Response.json(draft)) }),
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Start with an empty draft' }))
+  await expect.poll(() => sent(server, 'POST')).toHaveLength(1)
+  if (leaves) {
+    await userEvent.click(screen.getByRole('link', { name: 'All templates' }))
+    await screen.findByRole('heading', { level: 1, name: 'Templates' })
+  }
+
+  server.answers['GET /api/v1/template-drafts'] = list([summary])
+  finish()
+  // The list shows the draft just before the editor would open.
+  if (leaves) await screen.findByRole('link', { name: /^Saved/ })
+  else await screen.findByRole('button', { name: 'Save draft' })
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(window.location.pathname).toBe(path)
+})

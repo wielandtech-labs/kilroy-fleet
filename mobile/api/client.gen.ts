@@ -801,6 +801,7 @@ export interface NewExcuse {
 export type NewPassword = string;
 
 /**
+ * No two active sites share one, ignoring case.
  * @minLength 1
  * @maxLength 200
  */
@@ -1031,15 +1032,37 @@ export interface Session {
   user: User;
 }
 
+/**
+ * Whether the fleet still uses the site. An active vehicle is always at an active site.
+ */
+export type SiteLifecycle = typeof SiteLifecycle[keyof typeof SiteLifecycle];
+
+
+export const SiteLifecycle = {
+  active: 'active',
+  retired: 'retired',
+} as const;
+
 export interface Site {
   id: Id;
   name: SiteName;
+  status: SiteLifecycle;
   time_zone: TimeZone;
 }
 
 export interface SiteChanges {
   name?: SiteName;
+  status?: SiteLifecycle;
   time_zone?: TimeZone;
+}
+
+export interface SiteConflictProblem {
+  /** How many active vehicles are at the site. Only there if the `code` is `site_in_use`. */
+  active_vehicles?: number;
+  code: string;
+  detail?: string;
+  status: number;
+  title: string;
 }
 
 export interface SiteHoliday {
@@ -1263,6 +1286,7 @@ export interface SyncReference {
   removed_ids: Id[];
   /** True if this page starts from the beginning, because there was no cursor or the server does not know it. Everything received before, on earlier pages too, is then out of date. */
   reset: boolean;
+  /** Retired ones too, because a phone can still have an unsent inspection of a vehicle there. */
   sites: Site[];
   /** Tags that are in a zone. */
   tags: SyncTag[];
@@ -3954,7 +3978,7 @@ export const getListSitesUrl = (params?: ListSitesParams,) => {
 }
 
 /**
- * Every role. The oldest sites come first.
+ * Every role. Includes retired sites. The oldest ones come first.
  * @summary List the organization's sites
  */
 export const listSites = async (params?: ListSitesParams, options?: RequestInit): Promise<listSitesResponse> => {
@@ -4005,7 +4029,7 @@ export const getCreateSiteUrl = () => {
 }
 
 /**
- * Admins only. Fails with `name_taken` if another site has the name, ignoring case.
+ * Admins only. Fails with `name_taken` if another active site has the name, ignoring case.
  * @summary Add a site
  */
 export const createSite = async (newSite: NewSite, options?: RequestInit): Promise<createSiteResponse> => {
@@ -4031,15 +4055,20 @@ export type updateSiteResponse200 = {
   status: 200
 }
 
+export type updateSiteResponse409 = {
+  data: SiteConflictProblem
+  status: 409
+}
+
 export type updateSiteResponseDefault = {
   data: ErrorResponse
-  status: Exclude<HTTPStatusCodes, 200>
+  status: Exclude<HTTPStatusCodes, 200 | 409>
 }
 
 export type updateSiteResponseSuccess = (updateSiteResponse200) & {
   headers: Headers;
 };
-export type updateSiteResponseError = (updateSiteResponseDefault) & {
+export type updateSiteResponseError = (updateSiteResponse409 | updateSiteResponseDefault) & {
   headers: Headers;
 };
 
@@ -4054,8 +4083,8 @@ export const getUpdateSiteUrl = (siteId: Id,) => {
 }
 
 /**
- * Admins only. Changes only the fields that are sent. Fails with `name_taken` if another site has the name, ignoring case.
- * @summary Edit a site
+ * Admins only. Changes only the fields that are sent. Sites are never deleted. Fails with `name_taken` if another active site has the name, ignoring case, and with `site_in_use` if a site should be retired while active vehicles are at it.
+ * @summary Edit, retire or reactivate a site
  */
 export const updateSite = async (siteId: Id,
     siteChanges: SiteChanges, options?: RequestInit): Promise<updateSiteResponse> => {
@@ -5786,7 +5815,7 @@ export const getCreateVehicleUrl = () => {
 }
 
 /**
- * Admins only. Fails with `unit_number_taken` if another active vehicle has the unit number, ignoring case.
+ * Admins only. Fails with `unit_number_taken` if another active vehicle has the unit number, ignoring case, and with `site_retired` if the site is retired.
  * @summary Add a vehicle
  */
 export const createVehicle = async (newVehicle: NewVehicle, options?: RequestInit): Promise<createVehicleResponse> => {
@@ -5898,7 +5927,7 @@ export const getImportVehiclesUrl = (params?: ImportVehiclesParams,) => {
 }
 
 /**
- * Admins only. The first row holds the headers `unit_number`, `type`, `site`, `vin`, `serial_number`, `plate` and `meter_unit`, in any order. All are required, but the cells under `plate` and under one of `vin` and `serial_number` can be empty. `type` and `site` are names. A row whose unit number belongs to an active vehicle updates that vehicle, and an empty cell clears its value. Every other row adds a vehicle. Vehicles that are not in the file stay as they are. If any row has an error, nothing is saved. The file can be up to 1 MiB.
+ * Admins only. The first row holds the headers `unit_number`, `type`, `site`, `vin`, `serial_number`, `plate` and `meter_unit`, in any order. All are required, but the cells under `plate` and under one of `vin` and `serial_number` can be empty. `type` and `site` are names, and the site must be active. A row whose unit number belongs to an active vehicle updates that vehicle, and an empty cell clears its value. Every other row adds a vehicle. Vehicles that are not in the file stay as they are. If any row has an error, nothing is saved. The file can be up to 1 MiB.
  * @summary Import vehicles from CSV
  */
 export const importVehicles = async (importVehiclesBody: string,
@@ -6001,7 +6030,7 @@ export const getUpdateVehicleUrl = (vehicleId: Id,) => {
 }
 
 /**
- * Admins only. Changes only the fields that are sent. Vehicles are never deleted. Fails with `unit_number_taken` if another active vehicle has the unit number, ignoring case.
+ * Admins only. Changes only the fields that are sent. Vehicles are never deleted. Fails with `unit_number_taken` if another active vehicle has the unit number, ignoring case, and with `site_retired` if the vehicle would move to a retired site, or be active at one.
  * @summary Edit, retire or reactivate a vehicle
  */
 export const updateVehicle = async (vehicleId: Id,

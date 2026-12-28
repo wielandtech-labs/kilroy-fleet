@@ -45,10 +45,8 @@ export default function Users() {
       {isAdding && (
         <UserDialog
           onClose={() => setAdding(false)}
-          onSaved={async (user) => {
-            notify({ tone: 'success', text: t('users.added', { name: user.name }) })
-            await navigate(`/users/${user.id}`)
-          }}
+          onSaved={({ name }) => notify({ tone: 'success', text: t('users.added', { name }) })}
+          onDone={({ id }) => void navigate(`/users/${id}`)}
         />
       )}
     </Page>

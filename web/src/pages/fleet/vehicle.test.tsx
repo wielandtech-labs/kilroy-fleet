@@ -27,7 +27,7 @@ const list = (items: unknown[]) => () => Response.json({ items, next_cursor: nul
 
 function open(role: Role, now: Partial<Vehicle>, answers: Parameters<typeof fakeServer>[1] = {}) {
   const server = fakeServer(userWith(role), {
-    'GET /api/v1/sites': list([{ id: 'north', name: 'North yard', time_zone: 'UTC' }]),
+    'GET /api/v1/sites': list([{ id: 'north', name: 'North yard', time_zone: 'UTC', status: 'active' }]),
     'GET /api/v1/vehicle-types': list([{ id: 'tractor', name: 'Tractor', inspection_types: ['pre_trip'], rule_set: 'none' }]),
     'GET /api/v1/people': list([{ id: 'mia', name: 'Mia Chen', roles: ['manager'], active: true }]),
     'GET /api/v1/vehicles/truck': () => Response.json({ ...vehicle, ...now }),
