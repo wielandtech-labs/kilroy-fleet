@@ -38,6 +38,38 @@ export function useList<T>(key: readonly unknown[], load: (cursor?: string) => P
   }
 }
 
+type List<T> = ReturnType<typeof useList<T>>
+
+/** What useQuery returns for a whole list, or something put together from several. */
+export interface Whole<T> {
+  data?: T[]
+  error: Error | null
+  refetch: () => unknown
+}
+
+const rowsOnPage = 50
+
+/**
+ * Pages through a list that is already in the browser, showing the rows that match. The
+ * filters are what `matches` depends on; a change of them goes back to the first page.
+ */
+export function useLocalList<T>(whole: Whole<T>, filters: Record<string, string>, matches: (row: T) => boolean): List<T> {
+  const id = JSON.stringify(filters)
+  const [place, setPlace] = useState({ id, page: 1 })
+  const found = whole.data?.filter(matches)
+  const last = Math.max(1, Math.ceil((found?.length ?? 0) / rowsOnPage))
+  const page = place.id === id ? Math.min(place.page, last) : 1
+  return {
+    rows: found?.slice((page - 1) * rowsOnPage, page * rowsOnPage),
+    error: whole.error,
+    busy: false,
+    retry: () => void whole.refetch(),
+    page,
+    next: page < last ? () => setPlace({ id, page: page + 1 }) : undefined,
+    previous: page > 1 ? () => setPlace({ id, page: page - 1 }) : undefined,
+  }
+}
+
 export interface Column<T> {
   header: string
   cell: (row: T) => ReactNode
@@ -50,7 +82,7 @@ interface Props<T extends { id: string }> {
   caption: string
   /** The first column names the row. */
   columns: Column<T>[]
-  list: ReturnType<typeof useList<T>>
+  list: List<T>
   /** Shown in place of the table when there are no rows. */
   empty?: ReactNode
 }

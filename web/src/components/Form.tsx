@@ -5,6 +5,11 @@ import { useId, type ComponentProps, type ReactNode, type SubmitEventHandler } f
 import { errorText } from '../api/errors.ts'
 import { t } from '../text/index.ts'
 
+/** Checks for react-hook-form's `validate` that a required text is more than spaces. */
+export function isFilled(value: string): true | string {
+  return value.trim() !== '' || t('form.required')
+}
+
 interface FormProps {
   onSubmit: SubmitEventHandler<HTMLFormElement>
   /** The text of the button that sends the form. */
@@ -105,5 +110,23 @@ export function CheckboxField({ label, hint, error, ...input }: FieldProps & Com
       {hint && <p className="hint" id={`${attributes.id}-hint`}>{hint}</p>}
       {error && <p className="field-error" id={`${attributes.id}-error`}>{error}</p>}
     </div>
+  )
+}
+
+/** Checkboxes that together hold a list of values. */
+export function CheckboxGroup({ label, hint, error, options, ...input }: FieldProps & { options: Option[] } & ComponentProps<'input'>) {
+  const { id, ...attributes } = useField({ label, hint, error })
+  return (
+    <fieldset className="field" aria-describedby={attributes['aria-describedby']}>
+      <legend>{label}</legend>
+      {hint && <p className="hint" id={`${id}-hint`}>{hint}</p>}
+      {options.map((option) => (
+        <div className="checkbox" key={option.value}>
+          <input {...input} id={`${id}-${option.value}`} type="checkbox" value={option.value} aria-invalid={attributes['aria-invalid']} />
+          <label htmlFor={`${id}-${option.value}`}>{option.label}</label>
+        </div>
+      ))}
+      {error && <p className="field-error" id={`${id}-error`}>{error}</p>}
+    </fieldset>
   )
 }

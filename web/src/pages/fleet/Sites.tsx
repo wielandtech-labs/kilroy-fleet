@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { createSite, updateSite, type NewSite, type Site } from '../../api/client.gen.ts'
+import { call } from '../../api/errors.ts'
+import Dialog from '../../components/Dialog.tsx'
+import EmptyState from '../../components/EmptyState.tsx'
+import { Filters, useFilters } from '../../components/Filters.tsx'
+import { Form, isFilled, SelectField, TextField } from '../../components/Form.tsx'
+import { useNotify } from '../../components/Notifications.tsx'
+import { Table, useLocalList } from '../../components/Table.tsx'
+import { contains, sitesKey, useSites } from '../../lists.ts'
+import { useSave } from '../../save.ts'
+import { useIsAdmin } from '../../session.ts'
+import Page from '../../shell/Page.tsx'
+import { t } from '../../text/index.ts'
+
+export default function Sites() {
+  const isAdmin = useIsAdmin()
+  const [editing, setEditing] = useState<Site | 'new' | null>(null)
+  const [filters, setFilters] = useFilters(['q'])
+  const sites = useSites()
+  const list = useLocalList(sites, filters, (site) => contains(filters.q, site.name, site.time_zone))
+  return (
+    <Page
+      title={t('sites.title')}
+      actions={isAdmin && <button type="button" className="primary" onClick={() => setEditing('new')}>{t('sites.add')}</button>}
+    >
+      <Filters filters={[{ name: 'q', label: t('sites.search'), type: 'search' }]} values={filters} onChange={setFilters} />
+      <Table
+        caption={t('sites.title')} list={list}
+        empty={sites.data?.length === 0 && <EmptyState title={t('sites.empty')}>{t('sites.empty_text')}</EmptyState>}
+        columns={[
+          { header: t('sites.name'), cell: (site) => site.name },
+          { header: t('sites.time_zone'), cell: (site) => site.time_zone },
+          ...(isAdmin ? [{
+            header: t('table.actions'),
+            cell: (site: Site) => (
+              <button type="button" aria-label={t('sites.edit_named', { name: site.name })} onClick={() => setEditing(site)}>{t('sites.edit')}</button>
+            ),
+          }] : []),
+        ]}
+      />
+      {editing && <SiteDialog site={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
+    </Page>
+  )
+}
+
+function SiteDialog({ site, onClose }: { site?: Site; onClose: () => void }) {
+  const notify = useNotify()
+  const { register, handleSubmit, formState: { errors } } = useForm<NewSite>({
+    defaultValues: { name: site?.name, time_zone: site?.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone },
+  })
+  const save = useSave({
+    save: (values: NewSite) => (site ? call(updateSite(site.id, values)) : call(createSite(values))),
+    refresh: sitesKey,
+    onSaved: ({ name }) => {
+      notify({ tone: 'success', text: t('sites.saved', { name }) })
+      onClose()
+    },
+  })
+  return (
+    <Dialog title={site ? t('sites.edit_title') : t('sites.add')} onClose={onClose}>
+      <Form
+        submit={t('form.save')} busy={save.isPending} error={save.error} onSubmit={handleSubmit((values) => save.mutate(values))}
+        actions={<button type="button" onClick={onClose}>{t('form.cancel')}</button>}
+      >
+        <TextField label={t('sites.name')} maxLength={200} error={errors.name?.message} {...register('name', { validate: isFilled })} />
+        <SelectField
+          label={t('sites.time_zone')} hint={t('sites.time_zone_hint')} options={timeZones(site?.time_zone)}
+          error={errors.time_zone?.message} {...register('time_zone', { required: t('form.required') })}
+        />
+      </Form>
+    </Dialog>
+  )
+}
+
+/** Every time zone the browser knows, and the site's own, which can go by an older name. */
+function timeZones(current?: string) {
+  const names = new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])
+  if (current) names.add(current)
+  return [...names].sort().map((name) => ({ value: name, label: name.replaceAll('_', ' ') }))
+}

@@ -2,7 +2,7 @@
 import { vi, type Mock } from 'vitest'
 import type { Role, User } from '../api/client.gen.ts'
 
-type Answer = () => Response | Promise<Response>
+type Answer = (url: string, init?: RequestInit) => Response | Promise<Response>
 
 export function problem(status: number, code: string, headers?: HeadersInit): Response {
   return Response.json({ title: code, status, code }, { status, headers })
@@ -30,7 +30,7 @@ export function fakeServer(user: User | null, answers: Record<string, Answer> = 
     next: null,
     answers: {
       'GET /api/v1/meta': () =>
-        Response.json({ server_version: '1.0.0', organization_name: 'Example Freight', minimum_app_version: '0.0.0' }),
+        Response.json({ server_version: '1.0.0', organization_name: 'Example Freight', minimum_app_version: '0.0.0', public_url: 'https://kilroy.example.com' }),
       'GET /api/v1/session': () => (server.user ? Response.json({ user: server.user }) : problem(401, 'unauthenticated')),
       'POST /api/v1/session': () => {
         server.user = server.next
@@ -44,7 +44,7 @@ export function fakeServer(user: User | null, answers: Record<string, Answer> = 
     },
     fetch: vi.fn(async (url: string, init?: RequestInit) => {
       const path = url.split('?')[0]
-      return server.answers[`${init?.method ?? 'GET'} ${path}`]?.() ?? problem(404, 'not_found')
+      return server.answers[`${init?.method ?? 'GET'} ${path}`]?.(url, init) ?? problem(404, 'not_found')
     }),
   }
   vi.stubGlobal('fetch', server.fetch)

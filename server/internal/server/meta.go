@@ -23,5 +23,6 @@ func (s *Server) GetMeta(ctx context.Context, _ api.GetMetaRequestObject) (api.G
 		ServerVersion:     s.Version,
 		OrganizationName:  name,
 		MinimumAppVersion: minimumAppVersion,
+		PublicUrl:         s.PublicURL,
 	}, nil
 }

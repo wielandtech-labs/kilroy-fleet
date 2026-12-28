@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// The lists that several screens share. Each is read whole, because the server has no search
+// and the screens show names where the records hold IDs.
+import { useQuery } from '@tanstack/react-query'
+import { listSites, listUsers, listVehicles, listVehicleTypes, type NextCursor } from './api/client.gen.ts'
+import { call } from './api/errors.ts'
+
+const limit = 200 // the most that the server allows
+
+async function readAll<T>(load: (cursor?: string) => Promise<{ items: T[]; next_cursor: NextCursor }>): Promise<T[]> {
+  const all: T[] = []
+  let cursor: string | undefined
+  do {
+    const page = await load(cursor)
+    all.push(...page.items)
+    cursor = page.next_cursor ?? undefined
+  } while (cursor)
+  return all
+}
+
+const { compare } = new Intl.Collator('en', { numeric: true }) // T-9 comes before T-10
+
+async function sorted<T>(rows: Promise<T[]>, name: (row: T) => string): Promise<T[]> {
+  return (await rows).sort((a, b) => compare(name(a), name(b)))
+}
+
+export const sitesKey = ['sites']
+export const vehicleTypesKey = ['vehicle-types']
+export const vehiclesKey = ['vehicles']
+export const usersKey = ['users']
+
+export function useSites() {
+  return useQuery({
+    queryKey: sitesKey,
+    queryFn: () => sorted(readAll((cursor) => call(listSites({ limit, cursor }))), (site) => site.name),
+  })
+}
+
+export function useVehicleTypes() {
+  return useQuery({
+    queryKey: vehicleTypesKey,
+    queryFn: () => sorted(readAll((cursor) => call(listVehicleTypes({ limit, cursor }))), (type) => type.name),
+  })
+}
+
+export function useVehicles() {
+  return useQuery({
+    queryKey: vehiclesKey,
+    queryFn: () => sorted(readAll((cursor) => call(listVehicles({ limit, cursor }))), (vehicle) => vehicle.unit_number),
+  })
+}
+
+export function useUsers() {
+  return useQuery({
+    queryKey: usersKey,
+    queryFn: () => sorted(readAll((cursor) => call(listUsers({ limit, cursor }))), (user) => user.name),
+  })
+}
+
+/** Whether any of the texts contains what was searched for, ignoring case. */
+export function contains(search: string, ...texts: (string | null)[]): boolean {
+  const wanted = search.toLowerCase()
+  return texts.some((text) => text?.toLowerCase().includes(wanted))
+}
