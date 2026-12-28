@@ -22,6 +22,9 @@ const maxCounter = 1<<24 - 1
 
 const redacted = "[redacted key]"
 
+// ErrNoMasterKey means that the server does not have the master key that a tag was written with.
+var ErrNoMasterKey = errors.New("no tag master key has version")
+
 // UID is the serial number of an NFC chip.
 type UID [7]byte
 
@@ -59,7 +62,7 @@ func hide[T any](key T) secret[T] { return func() T { return key } }
 func (m MasterKeys) DeriveTagKey(version uint8, orgID uuid.UUID, uid UID, keyNumber uint8) (TagKey, error) {
 	master, ok := m.keys[version]
 	if !ok {
-		return TagKey{}, fmt.Errorf("no tag master key has version %d", version)
+		return TagKey{}, fmt.Errorf("%w %d", ErrNoMasterKey, version)
 	}
 	masterKey := master()
 	info := append([]byte("kilroy/tag/v1"), uid[:]...)
@@ -79,6 +82,12 @@ func (k TagKey) Verify(tap Tap) bool {
 	}
 	want := sign(k.key(), k.uid, tap.Counter)
 	return subtle.ConstantTimeCompare(want[:], tap.Code[:]) == 1
+}
+
+// Tap returns what this key's tag sends when its counter has this value. Only simulated tags
+// need it.
+func (k TagKey) Tap(counter uint32) Tap {
+	return Tap{UID: k.uid, Counter: counter, Code: sign(k.key(), k.uid, counter)}
 }
 
 // Bytes returns a copy of the key itself, for writing to the tag. Never log it.

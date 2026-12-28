@@ -37,7 +37,6 @@ PhotoIds:
 
 ZoneScan:
   type: object
-  description: The method `nfc_secure` is not accepted yet.
   required: [id, zone_id, method, phone_time, photo_ids]
   properties:
     id:
@@ -167,6 +166,12 @@ Inspection:
       description: >-
         When the driver signed, corrected by how far the phone's clock was off at sync. Never
         later than `received_at`.
+    verification_level:
+      allOf:
+        - $ref: enums.yaml#/ScanVerdict
+      description: >-
+        The weakest verdict among the zones that need a scan, counting the best scan of each
+        zone. It is `pending` while any scan is. Left out if the template version needs no scans.
     verdicts:
       type: array
       description: The latest verdict of each scan, in the order of `scans`.
@@ -187,7 +192,7 @@ Inspection:
 
 ScanVerdictDetail:
   type: object
-  required: [scan_id, verdict, reasons]
+  required: [scan_id, verdict, reasons, flags]
   properties:
     scan_id:
       $ref: common.yaml#/Id
@@ -199,6 +204,14 @@ ScanVerdictDetail:
       items:
         type: string
         example: wrong_zone
+    flags:
+      type: array
+      description: >-
+        Hints for a review, which do not change the verdict: codes from the verdict rules in
+        docs/CONTRACTS.md. More can be added later.
+      items:
+        type: string
+        example: clock_skew
 
 InspectionSummary:
   type: object

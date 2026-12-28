@@ -915,6 +915,9 @@ type Inspection struct {
 
 	// Verdicts The latest verdict of each scan, in the order of `scans`.
 	Verdicts []ScanVerdictDetail `json:"verdicts"`
+
+	// VerificationLevel The weakest verdict among the zones that need a scan, counting the best scan of each zone. It is `pending` while any scan is. Left out if the template version needs no scans.
+	VerificationLevel *ScanVerdict `json:"verification_level,omitempty"`
 }
 
 // InspectionAnswer defines model for InspectionAnswer.
@@ -1363,6 +1366,9 @@ type ScanVerdict string
 
 // ScanVerdictDetail defines model for ScanVerdictDetail.
 type ScanVerdictDetail struct {
+	// Flags Hints for a review, which do not change the verdict: codes from the verdict rules in docs/CONTRACTS.md. More can be added later.
+	Flags []string `json:"flags"`
+
 	// Reasons Reason codes from the verdict rules in docs/CONTRACTS.md. More can be added later.
 	Reasons []string `json:"reasons"`
 
@@ -2050,7 +2056,7 @@ type VehicleZonesList struct {
 	NextCursor *NextCursor `json:"next_cursor"`
 }
 
-// ZoneScan The method `nfc_secure` is not accepted yet.
+// ZoneScan defines model for ZoneScan.
 type ZoneScan struct {
 	// Id A UUIDv7.
 	//

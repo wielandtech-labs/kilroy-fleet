@@ -125,17 +125,24 @@ Apply in order. The first match sets the verdict. Store every reason that applie
 
 Flags are added without changing the verdict:
 
-- `counter_order`: for one tag, counter order disagrees with the order of corrected scan times. This is a review hint, because offline phones can sync out of order.
+- `counter_order`: for one tag, counter order disagrees with the order of corrected scan times. This is a review hint, because a phone's clock can be changed between a scan and the sync. The flag goes to the scan that was judged later. It does not say which of the two is wrong.
 - `clock_skew`: the phone clock was off by more than 5 minutes at sync.
 - `secure_tag_basic_scan`: a secure tag was scanned by QR or read without a code.
 
-Counter gaps are normal and never flagged. Until M2, `nfc_secure` is not accepted by the API.
+Counter gaps are normal and never flagged.
 
-Corrected scan time = phone time + (server time at sync - phone time at sync).
+Corrected scan time = phone time + (server time at sync - phone time at sync), but never later than the server time at sync.
+
+- A secure tag is one with a recorded UID, master key version and file-read key number. One chip is one tag of an org.
+- A code is valid only if the UID in the address is the one recorded for the tag, because the code does not cover the public ID. A secure scan without complete tap values, or of a tag that is not secure, has an invalid code.
+- Only a valid code uses a counter, and only a scan with a valid code can be a `replay` or have the flag `counter_order`. Otherwise an invented counter could spoil a genuine tap. A scan with a valid code uses its counter even if another rule rejects it.
+- The first scan that is judged with a valid code uses the counter for good.
+- An unknown tag gets no other reason, because nothing else can be checked.
+- If the server lacks the master key of a tag, its secure scans stay `pending`. The driver cannot help it. `kilroy verdicts recompute` judges them once the key is there.
 
 A scan has the verdict `pending` until it is judged. Each time it is judged, the verdict is added to the earlier ones, and the latest counts. A text that is not a tag address counts as an unknown tag. A required zone without any scan counts as `unverified`.
 
-An inspection's verification level is the weakest verdict among its required zones, in this order: `rejected`, `unverified`, `basic`, `strong`. While any scan is `pending`, the level is `pending`.
+An inspection's verification level is the weakest verdict among its required zones, in this order: `rejected`, `unverified`, `basic`, `strong`. If a zone has several scans, the best one counts, so a second try can make up for a failed one. While any scan is `pending`, the level is `pending`. If the template version requires no scan, there is no level.
 
 ## Defects
 

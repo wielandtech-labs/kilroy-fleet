@@ -39,6 +39,30 @@ func (q *Queries) InsertOrg(ctx context.Context, arg InsertOrgParams) error {
 	return err
 }
 
+const listOrgIDs = `-- name: ListOrgIDs :many
+SELECT id FROM orgs ORDER BY id
+`
+
+func (q *Queries) ListOrgIDs(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listOrgIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockOrg = `-- name: LockOrg :exec
 SELECT id FROM orgs WHERE id = $1 FOR NO KEY UPDATE
 `

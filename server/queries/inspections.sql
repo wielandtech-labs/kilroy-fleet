@@ -17,8 +17,8 @@ INSERT INTO zone_scans (id, org_id, inspection_id, zone_id, method, raw, no_scan
 VALUES (@id, @org_id, @inspection_id, @zone_id, @method, @raw, @no_scan_reason, @phone_time, @photo_ids);
 
 -- name: InsertScanVerdict :batchexec
-INSERT INTO scan_verdicts (org_id, scan_id, number, verdict, reasons, judged_at)
-VALUES (@org_id, @scan_id, @number, @verdict, @reasons, @judged_at);
+INSERT INTO scan_verdicts (org_id, scan_id, number, verdict, reasons, flags, judged_at)
+VALUES (@org_id, @scan_id, @number, @verdict, @reasons, @flags, @judged_at);
 
 -- name: InsertAnswer :batchexec
 INSERT INTO answers (id, org_id, inspection_id, component_id, result, defect_id, defect_note, defect_photo_ids, existing_defect_id, tracked_defect_id)
@@ -39,11 +39,12 @@ FROM inspections i JOIN signatures s ON s.org_id = i.org_id AND s.inspection_id 
 WHERE i.org_id = @org_id AND i.id = @id;
 
 -- name: ListZoneScans :many
--- With the latest verdict of each scan.
+-- With the latest verdict of each scan. Its number is 0 if there is none.
 SELECT s.id, s.zone_id, s.method, s.raw, s.no_scan_reason, s.phone_time, s.photo_ids,
-  coalesce(v.verdict, 'pending')::text AS verdict, coalesce(v.reasons, '{}')::text[] AS reasons
+  coalesce(v.number, 0)::integer AS verdict_number, coalesce(v.verdict, 'pending')::text AS verdict,
+  coalesce(v.reasons, '{}')::text[] AS reasons, coalesce(v.flags, '{}')::text[] AS flags
 FROM zone_scans s LEFT JOIN LATERAL (
-  SELECT verdict, reasons FROM scan_verdicts
+  SELECT number, verdict, reasons, flags FROM scan_verdicts
   WHERE org_id = s.org_id AND scan_id = s.id
   ORDER BY number DESC
   LIMIT 1
@@ -82,10 +83,31 @@ LIMIT @max_rows;
 
 -- name: TagAt :one
 -- A tag, and where it was at a time. It was in at most one zone.
-SELECT t.retired_at, a.vehicle_id, a.zone_id
+SELECT t.id, t.retired_at, t.uid, t.key_version, t.read_key_number, a.vehicle_id, a.zone_id
 FROM tags t LEFT JOIN tag_assignments a ON a.org_id = t.org_id AND a.tag_id = t.id
   AND a.started_at <= @at AND (a.ended_at IS NULL OR a.ended_at > @at)
 WHERE t.org_id = @org_id AND t.public_id = @public_id;
+
+-- name: UseCounter :exec
+-- Does nothing if a scan has used this read of the tag already.
+INSERT INTO used_counters (org_id, tag_id, counter, scan_id, scanned_at)
+VALUES (@org_id, @tag_id, @counter, @scan_id, @scanned_at)
+ON CONFLICT (org_id, tag_id, counter) DO NOTHING;
+
+-- name: GetUsedCounter :one
+-- The scan that used a read of a tag, and whether the order of counters disagrees with the
+-- order of times between it and any scan judged before it.
+SELECT c.scan_id, EXISTS (
+  SELECT FROM used_counters o
+  WHERE o.org_id = c.org_id AND o.tag_id = c.tag_id AND o.number < c.number
+    AND (o.counter < c.counter AND o.scanned_at > c.scanned_at OR o.counter > c.counter AND o.scanned_at < c.scanned_at)
+) AS out_of_order
+FROM used_counters c
+WHERE c.org_id = @org_id AND c.tag_id = @tag_id AND c.counter = @counter;
+
+-- name: ListInspectionIDs :many
+-- In the order that they arrived in.
+SELECT id FROM inspections WHERE org_id = @org_id ORDER BY received_at, id;
 
 -- name: VehicleHadType :one
 -- The audit log has every type that a vehicle was changed from.

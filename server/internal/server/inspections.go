@@ -88,7 +88,7 @@ func (s *Server) AmendInspection(ctx context.Context, req api.AmendInspectionReq
 }
 
 func (s *Server) inspections() inspections.Store {
-	return inspections.Store{Pool: s.Pool, Clock: s.Clock}
+	return inspections.Store{Pool: s.Pool, Clock: s.Clock, TagKeys: s.TagKeys, Logger: s.Logger}
 }
 
 // onlyOwn returns the actor's ID if they may see only the inspections that they signed, or nil
@@ -104,7 +104,7 @@ func apiInspection(i inspections.Inspection) api.Inspection {
 	return api.Inspection{
 		Record: i.Record, RecordSha256: i.RecordSHA256, InspectionType: i.InspectionType,
 		PhoneTimeAtSync: i.PhoneTime.UTC(), ReceivedAt: i.ReceivedAt.UTC(), CompletedAt: i.CompletedAt.UTC(),
-		Verdicts: i.Verdicts, UnscannedZoneIds: i.Unscanned, Amendments: each(i.Amendments, apiAmendment),
+		VerificationLevel: i.Level, Verdicts: i.Verdicts, UnscannedZoneIds: i.Unscanned, Amendments: each(i.Amendments, apiAmendment),
 	}
 }
 

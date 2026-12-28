@@ -13,6 +13,8 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"slices"
+	"strings"
 	"syscall"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -22,11 +24,13 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/config"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/dashboard"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/inspections"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/jobs"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/logs"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/migrate"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/server"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/verdict"
 )
 
 // version is set by release builds with -ldflags "-X main.version=1.2.3".
@@ -42,6 +46,10 @@ const usage = `usage: kilroy COMMAND
   admin reset-link
                 print a new link for choosing a user's password
                   --email ADDRESS
+  verdicts recompute
+                judge all scans again and print each verdict that would change;
+                nothing is saved without the option
+                  --save
 `
 
 var errUsage = errors.New("invalid command")
@@ -63,7 +71,7 @@ func main() {
 
 // run writes its logs, and any reset link it makes, to out.
 func run(ctx context.Context, args []string, getenv func(string) string, out io.Writer) error {
-	command, admin, err := parse(args)
+	command, opts, err := parse(args)
 	if err != nil {
 		return err
 	}
@@ -88,22 +96,25 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		}
 		logger.InfoContext(ctx, "database is up to date")
 		return nil
-	case "admin create", "admin reset-link":
+	case "admin create", "admin reset-link", "verdicts recompute":
 		if pending, err := migrate.Pending(ctx, pool); pending || db.IsRoleMissing(err) {
 			return errors.New("the database is not up to date; run `kilroy migrate` first")
 		} else if err != nil {
 			return err
 		}
+		if command == "verdicts recompute" {
+			return recompute(ctx, cfg, pool, logger, opts.save, out)
+		}
 		if command == "admin create" {
 			store := users.Store{Pool: pool, Clock: clock.System{}}
-			orgID, user, err := store.CreateFirst(ctx, admin.org, users.New{Name: admin.name, Email: admin.email})
+			orgID, user, err := store.CreateFirst(ctx, opts.org, users.New{Name: opts.name, Email: opts.email})
 			if err != nil {
 				return err
 			}
 			logger.InfoContext(ctx, "created the organization and its admin", "org_id", orgID, "user_id", user.ID)
 		}
 		store := auth.Store{Pool: pool, Clock: clock.System{}, Logger: logger}
-		link, err := store.IssueResetByEmail(ctx, admin.email, cfg.PublicURL)
+		link, err := store.IssueResetByEmail(ctx, opts.email, cfg.PublicURL)
 		if err != nil {
 			return err
 		}
@@ -131,35 +142,91 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *s
 	}
 	srv := &server.Server{
 		Pool: pool, Jobs: client, Logger: logger, Clock: clock.System{}, Version: version,
-		PublicURL: cfg.PublicURL, TrustedProxies: cfg.TrustedProxies, Dashboard: pages,
+		PublicURL: cfg.PublicURL, TagKeys: cfg.TagKeys, TrustedProxies: cfg.TrustedProxies, Dashboard: pages,
 	}
 	return srv.Run(ctx, listener)
 }
 
-// adminFlags holds the flags of the `kilroy admin` commands.
-type adminFlags struct{ org, name, email string }
+// recompute prints each change before it is saved.
+func recompute(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, save bool, out io.Writer) error {
+	store := inspections.Store{Pool: pool, Clock: clock.System{}, TagKeys: cfg.TagKeys, Logger: logger}
+	done, err := store.Recompute(ctx, save, func(c inspections.Change) error {
+		_, err := fmt.Fprintf(out, "Inspection %s, scan %s: %s, now %s\n", c.InspectionID, c.ScanID, describe(c.Old), describe(c.New))
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if done.Unchecked > 0 {
+		_, err = fmt.Fprintf(out, "Scans left as they are, because KILROY_TAG_KEYS lacks the master key of their tag: %d\n", done.Unchecked)
+		if err != nil {
+			return err
+		}
+	}
+	result := "Nothing to save."
+	if done.Changed > 0 && save {
+		result = "The new verdicts are saved."
+	} else if done.Changed > 0 {
+		result = "Nothing was saved. Add --save to save the new verdicts."
+	}
+	_, err = fmt.Fprintf(out, "Scans judged: %d. Verdicts that differ: %d. %s\n", done.Scans-done.Unchecked, done.Changed, result)
+	return err
+}
+
+// describe writes a verdict as in "rejected (wrong_zone, replay) [clock_skew]".
+func describe(v verdict.Verdict) string {
+	text := string(v.Verdict)
+	if len(v.Reasons) > 0 {
+		text += " (" + strings.Join(v.Reasons, ", ") + ")"
+	}
+	if len(v.Flags) > 0 {
+		text += " [" + strings.Join(v.Flags, ", ") + "]"
+	}
+	return text
+}
+
+// options holds the options of the commands that have any.
+type options struct {
+	org, name, email string
+	save             bool
+}
 
 // parse returns the command's full name. Its errors wrap errUsage.
-func parse(args []string) (command string, admin adminFlags, err error) {
+func parse(args []string) (command string, opts options, err error) {
 	if len(args) == 1 && (args[0] == "serve" || args[0] == "migrate") {
-		return args[0], admin, nil
+		return args[0], opts, nil
 	}
-	if len(args) < 2 || args[0] != "admin" || args[1] != "create" && args[1] != "reset-link" {
-		return "", admin, errUsage
+	if len(args) < 2 {
+		return "", opts, errUsage
 	}
-	command = "admin " + args[1]
+	command = args[0] + " " + args[1]
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard) // main prints the usage
-	flags.StringVar(&admin.email, "email", "", "")
-	if command == "admin create" {
-		flags.StringVar(&admin.org, "org", "", "")
-		flags.StringVar(&admin.name, "name", "", "")
+	var required []*string
+	text := func(value *string, name string) {
+		flags.StringVar(value, name, "", "")
+		required = append(required, value)
+	}
+	switch command {
+	case "admin create":
+		text(&opts.org, "org")
+		text(&opts.name, "name")
+		text(&opts.email, "email")
+	case "admin reset-link":
+		text(&opts.email, "email")
+	case "verdicts recompute":
+		flags.BoolVar(&opts.save, "save", false, "")
+	default:
+		return "", opts, errUsage
 	}
 	if err := flags.Parse(args[2:]); err != nil {
-		return "", admin, fmt.Errorf("%w: %w", errUsage, err)
+		return "", opts, fmt.Errorf("%w: %w", errUsage, err)
 	}
-	if command == "admin create" && (admin.org == "" || admin.name == "") || admin.email == "" || flags.NArg() > 0 {
-		return "", admin, fmt.Errorf("%w: %s needs every option listed below", errUsage, command)
+	if flags.NArg() > 0 {
+		return "", opts, fmt.Errorf("%w: %s takes only the options listed below", errUsage, command)
 	}
-	return command, admin, nil
+	if slices.ContainsFunc(required, func(value *string) bool { return *value == "" }) {
+		return "", opts, fmt.Errorf("%w: %s needs every option listed below", errUsage, command)
+	}
+	return command, opts, nil
 }

@@ -29,6 +29,7 @@ Start with "Repository scaffold, licenses and CI". The field test of NFC tags on
 | `kilroy migrate` | Updates the database |
 | `kilroy admin create --org "Example Freight" --name "Dana Reyes" --email dana@example.com` | Adds the first organization and its first admin, once. Prints a link for choosing the admin's password |
 | `kilroy admin reset-link --email dana@example.com` | Prints a new link for choosing a user's password, if the first was lost or has expired |
+| `kilroy verdicts recompute` | Judges all scans again from the stored data, and prints each verdict that would change. Add `--save` to save the new verdicts; the old ones stay on record. Phones cannot submit inspections while it runs, but they try again |
 | `kilroy serve` | Runs the server |
 
 They read their settings from environment variables:

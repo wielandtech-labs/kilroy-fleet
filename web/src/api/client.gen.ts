@@ -443,9 +443,6 @@ export const NoScanReason = {
   other: 'other',
 } as const;
 
-/**
- * The method `nfc_secure` is not accepted yet.
- */
 export interface ZoneScan {
   id: Id;
   method: ScanMethod;
@@ -501,6 +498,8 @@ export const ScanVerdict = {
 } as const;
 
 export interface ScanVerdictDetail {
+  /** Hints for a review, which do not change the verdict: codes from the verdict rules in docs/CONTRACTS.md. More can be added later. */
+  flags: string[];
   /** Reason codes from the verdict rules in docs/CONTRACTS.md. More can be added later. */
   reasons: string[];
   scan_id: Id;
@@ -526,6 +525,8 @@ export interface Inspection {
   unscanned_zone_ids: Id[];
   /** The latest verdict of each scan, in the order of `scans`. */
   verdicts: ScanVerdictDetail[];
+  /** The weakest verdict among the zones that need a scan, counting the best scan of each zone. It is `pending` while any scan is. Left out if the template version needs no scans. */
+  verification_level?: ScanVerdict;
 }
 
 export interface InspectionSummary {
