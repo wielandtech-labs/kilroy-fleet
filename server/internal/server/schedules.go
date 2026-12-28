@@ -158,6 +158,12 @@ func scheduleProblem(err error) error {
 		return conflict("day_started", "Day has started")
 	case errors.Is(err, schedules.ErrDayTaken):
 		return conflict("day_taken", "Day already marked")
+	case errors.Is(err, schedules.ErrDone):
+		return conflict("inspection_done", "Inspection was done")
+	case errors.Is(err, schedules.ErrExcused):
+		return conflict("already_excused", "Already excused")
+	case errors.Is(err, schedules.ErrNotExcused):
+		return conflict("not_excused", "Not excused")
 	}
 	return err
 }

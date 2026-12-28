@@ -26,7 +26,7 @@ const (
 	hardStop = 2 * time.Second
 )
 
-// Worker is the code for one kind of job. Make one with Work or Daily.
+// Worker is the code for one kind of job. Make one with Work or Every.
 type Worker func(*river.Config)
 
 // Work wraps a River worker for New.
@@ -34,13 +34,13 @@ func Work[T river.JobArgs](w river.Worker[T]) Worker {
 	return func(cfg *river.Config) { river.AddWorker(cfg.Workers, w) }
 }
 
-// Daily is Work for a job that also runs by itself, once the server has started and then every
-// 24 hours. It must be safe to run more often, because every start counts.
-func Daily[T river.JobArgs](w river.Worker[T], args T) Worker {
+// Every is Work for a job that also runs by itself, once the server has started and then at
+// each interval. It must be safe to run more often, because every start counts.
+func Every[T river.JobArgs](interval time.Duration, w river.Worker[T], args T) Worker {
 	return func(cfg *river.Config) {
 		river.AddWorker(cfg.Workers, w)
 		cfg.PeriodicJobs = append(cfg.PeriodicJobs, river.NewPeriodicJob(
-			river.PeriodicInterval(24*time.Hour),
+			river.PeriodicInterval(interval),
 			func() (river.JobArgs, *river.InsertOpts) { return args, nil },
 			&river.PeriodicJobOpts{RunOnStart: true},
 		))

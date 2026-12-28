@@ -118,6 +118,12 @@ paths:
     $ref: paths/schedules.yaml#/unused_days
   /api/v1/unused-days/{unused_day_id}:
     $ref: paths/schedules.yaml#/unused_day
+  /api/v1/expected-inspections:
+    $ref: paths/expected_inspections.yaml#/collection
+  /api/v1/expected-inspections/{expected_inspection_id}:
+    $ref: paths/expected_inspections.yaml#/item
+  /api/v1/expected-inspections/{expected_inspection_id}/excuse:
+    $ref: paths/expected_inspections.yaml#/excuse
 
 components:
   securitySchemes:

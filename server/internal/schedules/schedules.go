@@ -33,6 +33,9 @@ var (
 	ErrNotFound   = errors.New("no such record in this organization")
 	ErrDayStarted = errors.New("only days after today can change, because this day has already started at the site")
 	ErrDayTaken   = errors.New("there is already an entry for this day")
+	ErrDone       = errors.New("this inspection was done on time, so there is nothing to excuse")
+	ErrExcused    = errors.New("this inspection is already excused; undo that first to give another reason")
+	ErrNotExcused = errors.New("this inspection is not excused")
 )
 
 const maxGrace = 24 * 60 // minutes

@@ -6,7 +6,6 @@ package server
 
 import (
 	"fmt"
-	"log/slog"
 	"net/http"
 	"reflect"
 	"slices"
@@ -20,9 +19,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/clock"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/jobs"
-	"github.com/wielandtech-labs/kilroy-fleet/server/internal/migrate"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/schedules"
-	"github.com/wielandtech-labs/kilroy-fleet/server/internal/testdb"
 )
 
 const (
@@ -585,20 +582,17 @@ func TestScheduleChangesAreAudited(t *testing.T) {
 // Only rows that are still due follow the schedule, so an excuse for a day ahead stays.
 func TestRowsWithAnotherStatusAreKept(t *testing.T) {
 	t.Parallel()
-	owner := testdb.NewEmpty(t)
-	if err := migrate.Up(t.Context(), owner, slog.New(slog.DiscardHandler)); err != nil {
-		t.Fatal(err)
-	}
-	s := newTestServer(t.Output())
-	s.Pool = testdb.AsApp(t, owner)
+	s := newUserServer(t)
 	y := newYard(t, s, newFleet(t, s))
 	y.add("T-1", "")
 	path := siteSchedulePath(y.site.Id)
 	y.setSchedule(path, `["monday","tuesday"]`, preTrip8)
-	if _, err := owner.Exec(t.Context(), "UPDATE expected_inspections SET status = 'excused' WHERE day = '2026-12-28'"); err != nil {
-		t.Fatal(err)
-	}
+	monday := decode[api.ExpectedInspectionList](t, send(t, s, y.admin, http.MethodGet, expectedPath+"?day=2026-12-28", ""), http.StatusOK).Items[0]
+	y.do(http.MethodPost, excusePath(monday.Id), `{"reason":"Trade show"}`, http.StatusOK)
 	kept := y.withIDs("e.status = 'excused'")
+	if len(kept) != 1 {
+		t.Fatalf("excused rows = %v, want 1", kept)
+	}
 	for _, weekdays := range []string{`["wednesday"]`, everyDay} {
 		y.setSchedule(path, weekdays, preTrip8)
 		wantRows(t, "excused rows", y.withIDs("e.day = '2026-12-28'"), kept)
@@ -614,7 +608,7 @@ func TestDailyJobRunsAtStart(t *testing.T) {
 	y.add("T-1", "")
 	y.setSchedule(siteSchedulePath(y.site.Id), everyDay, preTrip8)
 	now.Advance(24 * time.Hour)
-	startServer(t, setup.Pool, jobs.Daily(schedules.Worker{Store: setup.schedules(), Logger: setup.Logger}, schedules.Args{}))
+	startServer(t, setup.Pool, jobs.Every(24*time.Hour, schedules.Worker{Store: setup.schedules(), Logger: setup.Logger}, schedules.Args{}))
 	const want = "12-27 12-28 12-29 12-30 12-31 01-01 01-02 01-03"
 	deadline := time.After(30 * time.Second)
 	for y.days("T-1") != want {

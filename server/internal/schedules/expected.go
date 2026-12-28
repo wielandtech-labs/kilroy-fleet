@@ -51,9 +51,16 @@ func (w Worker) Work(ctx context.Context, _ *river.Job[Args]) error {
 	return nil
 }
 
-// RefreshAll updates the expected inspections of every org. A problem in one org does not
-// keep it from the others.
+// RefreshAll updates the expected inspections of every org.
 func (s Store) RefreshAll(ctx context.Context) error {
+	return s.eachOrg(ctx, func(tx pgx.Tx, orgID uuid.UUID) error {
+		return Refresh(ctx, tx, orgID, nil, s.Clock.Now())
+	})
+}
+
+// eachOrg runs do for every org, in a transaction that holds the lock on it. A problem in one
+// org does not keep do from the others.
+func (s Store) eachOrg(ctx context.Context, do func(tx pgx.Tx, orgID uuid.UUID) error) error {
 	orgIDs, err := db.New(s.Pool).ListOrgIDs(ctx)
 	if err != nil {
 		return err
@@ -64,7 +71,7 @@ func (s Store) RefreshAll(ctx context.Context) error {
 			if err := db.New(tx).LockOrg(ctx, orgID); err != nil {
 				return err
 			}
-			return Refresh(ctx, tx, orgID, nil, s.Clock.Now())
+			return do(tx, orgID)
 		})
 		if err != nil {
 			problems = append(problems, fmt.Errorf("expected inspections of org %s: %w", orgID, err))

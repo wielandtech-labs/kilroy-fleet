@@ -120,6 +120,10 @@ Reference: NXP application note AN12196.
 - Only rows that are `due` follow later changes. A row for a day ahead with another status stays.
 - Deadlines are clock times. If clocks show a time twice on a day, the second one counts. If they skip it, the deadline moves on by as much, so 02:30 becomes 03:30.
 - The grace period is how long after the deadline the server waits before a row is `missed`.
+- An inspection belongs to the row of its vehicle, inspection type and local day of completion. If there are several, the one completed first counts, in whatever order they arrive. The others are extra: they are kept, and are not an error.
+- With an inspection, a row is `done` if it was completed by the deadline, and otherwise `late`, even after the grace period. Without one it is `due`, and `missed` from the end of the grace period. A `missed` row still changes when its inspection syncs later, and a `late` one when an inspection that was completed earlier does.
+- A manager can excuse a row that is `due`, `late` or `missed`, with a reason. It stays `excused` until that is undone, even if an inspection arrives. It then gets the status that it would have had. A row for a day ahead follows the schedule again.
+- Each change of status is kept with its cause: `inspection`, `grace_ended`, `excused` or `excuse_undone`. If a row for a day ahead is deleted after an excuse was undone, only the audit log keeps the excuse.
 
 ## Verdict rules
 

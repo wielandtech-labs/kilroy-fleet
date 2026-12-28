@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+collection:
+  get:
+    operationId: listExpectedInspections
+    summary: List expected inspections
+    description: >-
+      Managers and admins. Goes up to 7 days ahead. The records created first come first.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - name: day
+        in: query
+        description: Leave out other days.
+        schema:
+          $ref: ../schemas/schedules.yaml#/Day
+      - name: site_id
+        in: query
+        description: Leave out other sites.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - name: vehicle_id
+        in: query
+        description: Leave out other vehicles.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - name: status
+        in: query
+        description: Leave out those with another status.
+        schema:
+          $ref: ../schemas/enums.yaml#/ExpectedStatus
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of expected inspections.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/schedules.yaml#/ExpectedInspectionList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+item:
+  parameters:
+    - name: expected_inspection_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  get:
+    operationId: getExpectedInspection
+    summary: Read an expected inspection and the history of its status
+    description: Managers and admins.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The expected inspection.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/schedules.yaml#/ExpectedInspectionDetail
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+excuse:
+  parameters:
+    - name: expected_inspection_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  post:
+    operationId: excuseExpectedInspection
+    summary: Excuse an expected inspection
+    description: >-
+      Managers and admins. It stays excused even if an inspection arrives later. Fails with
+      `inspection_done` if the inspection was done on time, and with `already_excused` if it is
+      excused.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/schedules.yaml#/NewExcuse
+    responses:
+      "200":
+        description: The expected inspection, now excused.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/schedules.yaml#/ExpectedInspectionDetail
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  delete:
+    operationId: undoExpectedInspectionExcuse
+    summary: Undo the excuse of an expected inspection
+    description: >-
+      Managers and admins. The expected inspection gets the status that it would have without the
+      excuse. If its day is still ahead, it follows the schedule again, and is gone if the
+      schedule no longer asks for it. Fails with `not_excused` if it is not excused.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "204":
+        description: The excuse is undone.
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

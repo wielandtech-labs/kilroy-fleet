@@ -68,6 +68,53 @@ func (q *Queries) DeleteUnusedDay(ctx context.Context, arg DeleteUnusedDayParams
 	return err
 }
 
+const getExpectedInspection = `-- name: GetExpectedInspection :one
+SELECT e.id, e.vehicle_id, e.site_id, e.inspection_type, e.day, e.time_zone, e.deadline_at, e.grace_ends_at, e.status,
+  e.inspection_id, i.completed_at, i.received_at
+FROM expected_inspections e LEFT JOIN inspections i ON i.org_id = e.org_id AND i.id = e.inspection_id
+WHERE e.org_id = $1 AND e.id = $2
+`
+
+type GetExpectedInspectionParams struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
+type GetExpectedInspectionRow struct {
+	ID             uuid.UUID
+	VehicleID      uuid.UUID
+	SiteID         uuid.UUID
+	InspectionType string
+	Day            time.Time
+	TimeZone       string
+	DeadlineAt     time.Time
+	GraceEndsAt    time.Time
+	Status         string
+	InspectionID   *uuid.UUID
+	CompletedAt    *time.Time
+	ReceivedAt     *time.Time
+}
+
+func (q *Queries) GetExpectedInspection(ctx context.Context, arg GetExpectedInspectionParams) (GetExpectedInspectionRow, error) {
+	row := q.db.QueryRow(ctx, getExpectedInspection, arg.OrgID, arg.ID)
+	var i GetExpectedInspectionRow
+	err := row.Scan(
+		&i.ID,
+		&i.VehicleID,
+		&i.SiteID,
+		&i.InspectionType,
+		&i.Day,
+		&i.TimeZone,
+		&i.DeadlineAt,
+		&i.GraceEndsAt,
+		&i.Status,
+		&i.InspectionID,
+		&i.CompletedAt,
+		&i.ReceivedAt,
+	)
+	return i, err
+}
+
 const getSiteHoliday = `-- name: GetSiteHoliday :one
 SELECT id, site_id, day, name FROM site_holidays WHERE org_id = $1 AND id = $2
 `
@@ -122,6 +169,41 @@ func (q *Queries) GetUnusedDay(ctx context.Context, arg GetUnusedDayParams) (Get
 		&i.Reason,
 	)
 	return i, err
+}
+
+const insertExpectedInspectionChange = `-- name: InsertExpectedInspectionChange :exec
+INSERT INTO expected_inspection_changes (org_id, expected_inspection_id, number, from_status, to_status, cause, inspection_id, actor_id, reason, changed_at)
+SELECT $1, $2, coalesce(max(c.number), 0) + 1, $3, $4, $5,
+  $6, $7, $8, $9
+FROM expected_inspection_changes c
+WHERE c.org_id = $1 AND c.expected_inspection_id = $2
+`
+
+type InsertExpectedInspectionChangeParams struct {
+	OrgID                uuid.UUID
+	ExpectedInspectionID uuid.UUID
+	FromStatus           string
+	ToStatus             string
+	Cause                string
+	InspectionID         *uuid.UUID
+	ActorID              *uuid.UUID
+	Reason               *string
+	ChangedAt            time.Time
+}
+
+func (q *Queries) InsertExpectedInspectionChange(ctx context.Context, arg InsertExpectedInspectionChangeParams) error {
+	_, err := q.db.Exec(ctx, insertExpectedInspectionChange,
+		arg.OrgID,
+		arg.ExpectedInspectionID,
+		arg.FromStatus,
+		arg.ToStatus,
+		arg.Cause,
+		arg.InspectionID,
+		arg.ActorID,
+		arg.Reason,
+		arg.ChangedAt,
+	)
+	return err
 }
 
 const insertSchedule = `-- name: InsertSchedule :exec
@@ -194,6 +276,137 @@ func (q *Queries) InsertUnusedDay(ctx context.Context, arg InsertUnusedDayParams
 		arg.Reason,
 	)
 	return err
+}
+
+const listExpectedInspectionChanges = `-- name: ListExpectedInspectionChanges :many
+SELECT number, from_status, to_status, cause, inspection_id, actor_id, reason, changed_at
+FROM expected_inspection_changes
+WHERE org_id = $1 AND expected_inspection_id = $2
+ORDER BY number
+`
+
+type ListExpectedInspectionChangesParams struct {
+	OrgID                uuid.UUID
+	ExpectedInspectionID uuid.UUID
+}
+
+type ListExpectedInspectionChangesRow struct {
+	Number       int32
+	FromStatus   string
+	ToStatus     string
+	Cause        string
+	InspectionID *uuid.UUID
+	ActorID      *uuid.UUID
+	Reason       *string
+	ChangedAt    time.Time
+}
+
+func (q *Queries) ListExpectedInspectionChanges(ctx context.Context, arg ListExpectedInspectionChangesParams) ([]ListExpectedInspectionChangesRow, error) {
+	rows, err := q.db.Query(ctx, listExpectedInspectionChanges, arg.OrgID, arg.ExpectedInspectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListExpectedInspectionChangesRow
+	for rows.Next() {
+		var i ListExpectedInspectionChangesRow
+		if err := rows.Scan(
+			&i.Number,
+			&i.FromStatus,
+			&i.ToStatus,
+			&i.Cause,
+			&i.InspectionID,
+			&i.ActorID,
+			&i.Reason,
+			&i.ChangedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExpectedInspections = `-- name: ListExpectedInspections :many
+SELECT e.id, e.vehicle_id, e.site_id, e.inspection_type, e.day, e.time_zone, e.deadline_at, e.grace_ends_at, e.status,
+  e.inspection_id, i.completed_at, i.received_at
+FROM expected_inspections e LEFT JOIN inspections i ON i.org_id = e.org_id AND i.id = e.inspection_id
+WHERE e.org_id = $1 AND e.id > $2
+  AND ($3::date IS NULL OR e.day = $3)
+  AND ($4::uuid IS NULL OR e.site_id = $4)
+  AND ($5::uuid IS NULL OR e.vehicle_id = $5)
+  AND ($6::text IS NULL OR e.status = $6)
+ORDER BY e.id
+LIMIT $7
+`
+
+type ListExpectedInspectionsParams struct {
+	OrgID     uuid.UUID
+	AfterID   uuid.UUID
+	Day       *time.Time
+	SiteID    *uuid.UUID
+	VehicleID *uuid.UUID
+	Status    *string
+	MaxRows   int32
+}
+
+type ListExpectedInspectionsRow struct {
+	ID             uuid.UUID
+	VehicleID      uuid.UUID
+	SiteID         uuid.UUID
+	InspectionType string
+	Day            time.Time
+	TimeZone       string
+	DeadlineAt     time.Time
+	GraceEndsAt    time.Time
+	Status         string
+	InspectionID   *uuid.UUID
+	CompletedAt    *time.Time
+	ReceivedAt     *time.Time
+}
+
+func (q *Queries) ListExpectedInspections(ctx context.Context, arg ListExpectedInspectionsParams) ([]ListExpectedInspectionsRow, error) {
+	rows, err := q.db.Query(ctx, listExpectedInspections,
+		arg.OrgID,
+		arg.AfterID,
+		arg.Day,
+		arg.SiteID,
+		arg.VehicleID,
+		arg.Status,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListExpectedInspectionsRow
+	for rows.Next() {
+		var i ListExpectedInspectionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VehicleID,
+			&i.SiteID,
+			&i.InspectionType,
+			&i.Day,
+			&i.TimeZone,
+			&i.DeadlineAt,
+			&i.GraceEndsAt,
+			&i.Status,
+			&i.InspectionID,
+			&i.CompletedAt,
+			&i.ReceivedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listExpectedInspectionsFrom = `-- name: ListExpectedInspectionsFrom :many
@@ -284,6 +497,65 @@ func (q *Queries) ListExpectedTimeZones(ctx context.Context, arg ListExpectedTim
 			return nil, err
 		}
 		items = append(items, time_zone)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExpectedToMatch = `-- name: ListExpectedToMatch :many
+SELECT e.id, e.day, e.time_zone, e.deadline_at, e.status, i.completed_at
+FROM expected_inspections e LEFT JOIN inspections i ON i.org_id = e.org_id AND i.id = e.inspection_id
+WHERE e.org_id = $1 AND e.vehicle_id = $2 AND e.inspection_type = $3
+  AND e.day BETWEEN $4 AND $5
+`
+
+type ListExpectedToMatchParams struct {
+	OrgID          uuid.UUID
+	VehicleID      uuid.UUID
+	InspectionType string
+	FromDay        time.Time
+	ToDay          time.Time
+}
+
+type ListExpectedToMatchRow struct {
+	ID          uuid.UUID
+	Day         time.Time
+	TimeZone    string
+	DeadlineAt  time.Time
+	Status      string
+	CompletedAt *time.Time
+}
+
+// The rows of one vehicle and inspection type on a range of days, with the time at which the
+// inspection that they have was completed.
+func (q *Queries) ListExpectedToMatch(ctx context.Context, arg ListExpectedToMatchParams) ([]ListExpectedToMatchRow, error) {
+	rows, err := q.db.Query(ctx, listExpectedToMatch,
+		arg.OrgID,
+		arg.VehicleID,
+		arg.InspectionType,
+		arg.FromDay,
+		arg.ToDay,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListExpectedToMatchRow
+	for rows.Next() {
+		var i ListExpectedToMatchRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Day,
+			&i.TimeZone,
+			&i.DeadlineAt,
+			&i.Status,
+			&i.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -571,6 +843,70 @@ func (q *Queries) ListVehiclesToSchedule(ctx context.Context, arg ListVehiclesTo
 		return nil, err
 	}
 	return items, nil
+}
+
+const markMissedInspections = `-- name: MarkMissedInspections :execrows
+WITH missed AS (
+  UPDATE expected_inspections e SET status = 'missed'
+  WHERE e.org_id = $1 AND e.status = 'due' AND e.grace_ends_at <= $2
+  RETURNING e.org_id, e.id
+)
+INSERT INTO expected_inspection_changes (org_id, expected_inspection_id, number, from_status, to_status, cause, changed_at)
+SELECT m.org_id, m.id, 1 + (
+  SELECT coalesce(max(c.number), 0) FROM expected_inspection_changes c
+  WHERE c.org_id = m.org_id AND c.expected_inspection_id = m.id
+), 'due', 'missed', 'grace_ended', $2
+FROM missed m
+`
+
+type MarkMissedInspectionsParams struct {
+	OrgID uuid.UUID
+	Now   time.Time
+}
+
+// Rows that are due have no inspection.
+func (q *Queries) MarkMissedInspections(ctx context.Context, arg MarkMissedInspectionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markMissedInspections, arg.OrgID, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const matchExpectedInspection = `-- name: MatchExpectedInspection :exec
+UPDATE expected_inspections SET status = $1, inspection_id = $2::uuid WHERE org_id = $3 AND id = $4
+`
+
+type MatchExpectedInspectionParams struct {
+	Status       string
+	InspectionID uuid.UUID
+	OrgID        uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) MatchExpectedInspection(ctx context.Context, arg MatchExpectedInspectionParams) error {
+	_, err := q.db.Exec(ctx, matchExpectedInspection,
+		arg.Status,
+		arg.InspectionID,
+		arg.OrgID,
+		arg.ID,
+	)
+	return err
+}
+
+const setExpectedStatus = `-- name: SetExpectedStatus :exec
+UPDATE expected_inspections SET status = $1 WHERE org_id = $2 AND id = $3
+`
+
+type SetExpectedStatusParams struct {
+	Status string
+	OrgID  uuid.UUID
+	ID     uuid.UUID
+}
+
+func (q *Queries) SetExpectedStatus(ctx context.Context, arg SetExpectedStatusParams) error {
+	_, err := q.db.Exec(ctx, setExpectedStatus, arg.Status, arg.OrgID, arg.ID)
+	return err
 }
 
 const updateSchedule = `-- name: UpdateSchedule :exec

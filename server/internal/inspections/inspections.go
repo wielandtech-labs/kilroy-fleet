@@ -25,6 +25,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/defects"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/records"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/schedules"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/tagcrypto"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/templates"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
@@ -181,6 +182,12 @@ func (s Store) insert(ctx context.Context, tx pgx.Tx, q *db.Queries, actor acces
 	})
 	if err != nil {
 		return refused(err)
+	}
+	err = schedules.Match(ctx, q, orgID, schedules.Completed{
+		InspectionID: r.Id, VehicleID: r.VehicleId, InspectionType: version.InspectionType, At: completedAt,
+	}, now)
+	if err != nil {
+		return err
 	}
 	reported := defects.Inspection{
 		ID: r.Id, OrgID: orgID, VehicleID: r.VehicleId, DriverID: actor.UserID, CompletedAt: completedAt, ReceivedAt: now,

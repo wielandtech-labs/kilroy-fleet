@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -131,9 +132,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 }
 
 func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) error {
-	client, err := jobs.New(pool, logger, jobs.Daily(schedules.Worker{
-		Store: schedules.Store{Pool: pool, Clock: clock.System{}}, Logger: logger,
-	}, schedules.Args{}))
+	expected := schedules.Store{Pool: pool, Clock: clock.System{}}
+	client, err := jobs.New(pool, logger,
+		jobs.Every(24*time.Hour, schedules.Worker{Store: expected, Logger: logger}, schedules.Args{}),
+		jobs.Every(time.Minute, schedules.MissedWorker{Store: expected, Logger: logger}, schedules.MissedArgs{}),
+	)
 	if err != nil {
 		return err
 	}
