@@ -251,6 +251,51 @@ func (e MeterUnit) Valid() bool {
 	}
 }
 
+// Defines values for MissingPart.
+const (
+	MissingPartAnswer MissingPart = "answer"
+	MissingPartNote   MissingPart = "note"
+	MissingPartPhoto  MissingPart = "photo"
+)
+
+// Valid indicates whether the value is a known member of the MissingPart enum.
+func (e MissingPart) Valid() bool {
+	switch e {
+	case MissingPartAnswer:
+		return true
+	case MissingPartNote:
+		return true
+	case MissingPartPhoto:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NoScanReason.
+const (
+	NoScanReasonOther         NoScanReason = "other"
+	NoScanReasonPhoneNoNfc    NoScanReason = "phone_no_nfc"
+	NoScanReasonTagMissing    NoScanReason = "tag_missing"
+	NoScanReasonTagUnreadable NoScanReason = "tag_unreadable"
+)
+
+// Valid indicates whether the value is a known member of the NoScanReason enum.
+func (e NoScanReason) Valid() bool {
+	switch e {
+	case NoScanReasonOther:
+		return true
+	case NoScanReasonPhoneNoNfc:
+		return true
+	case NoScanReasonTagMissing:
+		return true
+	case NoScanReasonTagUnreadable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Permission.
 const (
 	PermissionCertifyRepairs Permission = "certify_repairs"
@@ -443,6 +488,21 @@ type AllowedAnswers = []AnswerResult
 // AllowedInspectionTypes The inspections that vehicles of this type can have.
 type AllowedInspectionTypes = []InspectionType
 
+// Amendment defines model for Amendment.
+type Amendment struct {
+	// AuthorId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	AuthorId  Id        `json:"author_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id   Id     `json:"id"`
+	Text string `json:"text"`
+}
+
 // AnswerResult defines model for AnswerResult.
 type AnswerResult string
 
@@ -531,8 +591,161 @@ type FmcsaItems = []FmcsaItem
 // Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
 type Id = openapi_types.UUID
 
+// Inspection defines model for Inspection.
+type Inspection struct {
+	// Amendments The oldest comes first.
+	Amendments []Amendment `json:"amendments"`
+
+	// CompletedAt When the driver signed, corrected by how far the phone's clock was off at sync.
+	CompletedAt     time.Time      `json:"completed_at"`
+	InspectionType  InspectionType `json:"inspection_type"`
+	PhoneTimeAtSync time.Time      `json:"phone_time_at_sync"`
+
+	// ReceivedAt The server's time when the record first arrived.
+	ReceivedAt time.Time `json:"received_at"`
+
+	// Record What the driver signed. The server returns it with times in UTC, cut to microseconds, and with each list in the order of its IDs. The signature's hash covers exactly that form, as described in docs/CONTRACTS.md.
+	Record InspectionRecord `json:"record"`
+
+	// RecordSha256 The SHA-256 of `record` in the form of RFC 8785, in hex.
+	RecordSha256 string `json:"record_sha256"`
+
+	// UnscannedZoneIds Zones where the template version requires a scan, but the record has none, not even a failed one.
+	UnscannedZoneIds []Id `json:"unscanned_zone_ids"`
+
+	// Verdicts The latest verdict of each scan, in the order of `scans`.
+	Verdicts []ScanVerdictDetail `json:"verdicts"`
+}
+
+// InspectionAnswer defines model for InspectionAnswer.
+type InspectionAnswer struct {
+	// ComponentId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	ComponentId Id `json:"component_id"`
+
+	// Defect Needed for the result `defect`, and only allowed there.
+	Defect *ReportedDefect `json:"defect,omitempty"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id     Id           `json:"id"`
+	Result AnswerResult `json:"result"`
+}
+
+// InspectionList defines model for InspectionList.
+type InspectionList struct {
+	Items []InspectionSummary `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// InspectionRecord What the driver signed. The server returns it with times in UTC, cut to microseconds, and with each list in the order of its IDs. The signature's hash covers exactly that form, as described in docs/CONTRACTS.md.
+type InspectionRecord struct {
+	// Answers One for each component of the template version.
+	Answers []InspectionAnswer `json:"answers"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// Scans Every scan, and every zone that could not be scanned. A zone can have several, or none.
+	Scans     []ZoneScan          `json:"scans"`
+	Signature InspectionSignature `json:"signature"`
+
+	// TemplateVersionId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	TemplateVersionId Id `json:"template_version_id"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id `json:"vehicle_id"`
+
+	// WalkaroundId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	WalkaroundId Id `json:"walkaround_id"`
+}
+
+// InspectionSignature defines model for InspectionSignature.
+type InspectionSignature struct {
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// SignedAt When the driver signed, by the phone's clock.
+	SignedAt time.Time `json:"signed_at"`
+
+	// SignerId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	SignerId Id `json:"signer_id"`
+
+	// Statement The exact text that the driver saw and signed.
+	Statement string `json:"statement"`
+}
+
+// InspectionSubmission defines model for InspectionSubmission.
+type InspectionSubmission struct {
+	// PhoneTimeAtSync The phone's clock when it sends this request. It can differ each time the same record is sent, and the server keeps the first one.
+	PhoneTimeAtSync time.Time `json:"phone_time_at_sync"`
+
+	// Record What the driver signed. The server returns it with times in UTC, cut to microseconds, and with each list in the order of its IDs. The signature's hash covers exactly that form, as described in docs/CONTRACTS.md.
+	Record InspectionRecord `json:"record"`
+}
+
+// InspectionSummary defines model for InspectionSummary.
+type InspectionSummary struct {
+	CompletedAt time.Time `json:"completed_at"`
+
+	// DriverId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	DriverId Id `json:"driver_id"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id             Id             `json:"id"`
+	InspectionType InspectionType `json:"inspection_type"`
+	ReceivedAt     time.Time      `json:"received_at"`
+
+	// TemplateVersionId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	TemplateVersionId Id `json:"template_version_id"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id `json:"vehicle_id"`
+
+	// WalkaroundId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	WalkaroundId Id `json:"walkaround_id"`
+}
+
 // InspectionType defines model for InspectionType.
 type InspectionType string
+
+// InspectionUnfinishedProblem defines model for InspectionUnfinishedProblem.
+type InspectionUnfinishedProblem struct {
+	// Code Example: inspection_unfinished
+	Code   string  `json:"code"`
+	Detail *string `json:"detail,omitempty"`
+
+	// Missing Everything that is missing, in template order.
+	Missing []MissingFromInspection `json:"missing"`
+	Status  int                     `json:"status"`
+	Title   string                  `json:"title"`
+}
 
 // LabelSize The label sheet to print on, both US Letter. `square_2in` has 12 labels of 2 by 2 inches, as Avery 22806. `wide_2x4in` has 10 labels of 2 by 4 inches, as Avery 5163.
 type LabelSize string
@@ -560,6 +773,33 @@ type Meta struct {
 
 // MeterUnit defines model for MeterUnit.
 type MeterUnit string
+
+// MissingFromInspection defines model for MissingFromInspection.
+type MissingFromInspection struct {
+	// ComponentId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	ComponentId   Id     `json:"component_id"`
+	ComponentName string `json:"component_name"`
+
+	// Missing `note` and `photo` are missing from a defect.
+	Missing MissingPart `json:"missing"`
+
+	// ZoneId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	ZoneId   Id     `json:"zone_id"`
+	ZoneName string `json:"zone_name"`
+}
+
+// MissingPart `note` and `photo` are missing from a defect.
+type MissingPart string
+
+// NewAmendment defines model for NewAmendment.
+type NewAmendment struct {
+	// Text Example: The unit number on the trailer was misread. It was T-114.
+	Text string `json:"text"`
+}
 
 // NewPassword defines model for NewPassword.
 type NewPassword = string
@@ -650,6 +890,9 @@ type NewVehicleType struct {
 // NextCursor Send this as `cursor` to get the next page. Null on the last page.
 type NextCursor = string
 
+// NoScanReason Why there was no scan. Needed for the method `none`, and only allowed there.
+type NoScanReason string
+
 // NotApplicableItem defines model for NotApplicableItem.
 type NotApplicableItem struct {
 	Item FmcsaItem `json:"item"`
@@ -686,6 +929,9 @@ type PasswordResetLink struct {
 // Permission defines model for Permission.
 type Permission string
 
+// PhotoIds The photos do not have to be uploaded yet.
+type PhotoIds = []Id
+
 // Problem An error, as RFC 9457 problem details.
 type Problem struct {
 	// Code A stable name for the error. Clients decide what to do from this, never from the text.
@@ -709,6 +955,20 @@ type RefreshRequest struct {
 	RefreshToken string `json:"refresh_token"`
 }
 
+// ReportedDefect Needed for the result `defect`, and only allowed there.
+type ReportedDefect struct {
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// Note Example: Left low beam is out
+	Note string `json:"note"`
+
+	// PhotoIds The photos do not have to be uploaded yet.
+	PhotoIds PhotoIds `json:"photo_ids"`
+}
+
 // Role defines model for Role.
 type Role string
 
@@ -720,6 +980,18 @@ type ScanMethod string
 
 // ScanVerdict defines model for ScanVerdict.
 type ScanVerdict string
+
+// ScanVerdictDetail defines model for ScanVerdictDetail.
+type ScanVerdictDetail struct {
+	// Reasons Reason codes from the verdict rules in docs/CONTRACTS.md. More can be added later.
+	Reasons []string `json:"reasons"`
+
+	// ScanId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	ScanId  Id          `json:"scan_id"`
+	Verdict ScanVerdict `json:"verdict"`
+}
 
 // Session defines model for Session.
 type Session struct {
@@ -1398,6 +1670,32 @@ type VehicleZonesList struct {
 	NextCursor *NextCursor `json:"next_cursor"`
 }
 
+// ZoneScan The method `nfc_secure` is not accepted yet.
+type ZoneScan struct {
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id     Id         `json:"id"`
+	Method ScanMethod `json:"method"`
+
+	// PhoneTime When the phone read the tag, by its own clock.
+	PhoneTime time.Time `json:"phone_time"`
+
+	// PhotoIds The photos do not have to be uploaded yet.
+	PhotoIds PhotoIds `json:"photo_ids"`
+
+	// Raw The whole text that the phone read, whatever it is. Needed for every method except `none`, which cannot have it.
+	Raw *string `json:"raw,omitempty"`
+
+	// Reason Why there was no scan. Needed for the method `none`, and only allowed there.
+	Reason *NoScanReason `json:"reason,omitempty"`
+
+	// ZoneId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	ZoneId Id `json:"zone_id"`
+}
+
 // Cursor defines model for Cursor.
 type Cursor = string
 
@@ -1411,6 +1709,33 @@ type Error = Problem
 type ListDevicesParams struct {
 	// UserId Whose devices to list. Leave it out for your own.
 	UserId *Id `form:"user_id,omitempty" json:"user_id,omitempty"`
+
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListInspectionsParams defines parameters for ListInspections.
+type ListInspectionsParams struct {
+	// VehicleId Leave out other vehicles.
+	VehicleId *Id `form:"vehicle_id,omitempty" json:"vehicle_id,omitempty"`
+
+	// DriverId Leave out inspections that other people signed.
+	DriverId *Id `form:"driver_id,omitempty" json:"driver_id,omitempty"`
+
+	// WalkaroundId Leave out other walkarounds.
+	WalkaroundId *Id `form:"walkaround_id,omitempty" json:"walkaround_id,omitempty"`
+
+	// InspectionType Leave out other inspection types.
+	InspectionType *InspectionType `form:"inspection_type,omitempty" json:"inspection_type,omitempty"`
+
+	// From Leave out inspections completed before this time.
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Leave out inspections completed at or after this time.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
 
 	// Limit The most items to return.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
@@ -1542,6 +1867,12 @@ type SignInAppJSONRequestBody = AppCredentials
 // RefreshAppSessionJSONRequestBody defines body for RefreshAppSession for application/json ContentType.
 type RefreshAppSessionJSONRequestBody = RefreshRequest
 
+// SubmitInspectionJSONRequestBody defines body for SubmitInspection for application/json ContentType.
+type SubmitInspectionJSONRequestBody = InspectionSubmission
+
+// AmendInspectionJSONRequestBody defines body for AmendInspection for application/json ContentType.
+type AmendInspectionJSONRequestBody = NewAmendment
+
 // ChangePasswordJSONRequestBody defines body for ChangePassword for application/json ContentType.
 type ChangePasswordJSONRequestBody = PasswordChange
 
@@ -1616,6 +1947,18 @@ type ServerInterface interface {
 	// RevokeDevice Sign a device out
 	// (DELETE /api/v1/devices/{device_id})
 	RevokeDevice(w http.ResponseWriter, r *http.Request, deviceId Id)
+	// ListInspections List submitted inspections
+	// (GET /api/v1/inspections)
+	ListInspections(w http.ResponseWriter, r *http.Request, params ListInspectionsParams)
+	// GetInspection Get a submitted inspection
+	// (GET /api/v1/inspections/{inspection_id})
+	GetInspection(w http.ResponseWriter, r *http.Request, inspectionId Id)
+	// SubmitInspection Submit a finished inspection
+	// (PUT /api/v1/inspections/{inspection_id})
+	SubmitInspection(w http.ResponseWriter, r *http.Request, inspectionId Id)
+	// AmendInspection Add a correction to a submitted inspection
+	// (POST /api/v1/inspections/{inspection_id}/amendments)
+	AmendInspection(w http.ResponseWriter, r *http.Request, inspectionId Id)
 	// GetMeta Describe this server
 	// (GET /api/v1/meta)
 	GetMeta(w http.ResponseWriter, r *http.Request)
@@ -1759,6 +2102,30 @@ func (_ Unimplemented) ListDevices(w http.ResponseWriter, r *http.Request, param
 // RevokeDevice Sign a device out
 // (DELETE /api/v1/devices/{device_id})
 func (_ Unimplemented) RevokeDevice(w http.ResponseWriter, r *http.Request, deviceId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListInspections List submitted inspections
+// (GET /api/v1/inspections)
+func (_ Unimplemented) ListInspections(w http.ResponseWriter, r *http.Request, params ListInspectionsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetInspection Get a submitted inspection
+// (GET /api/v1/inspections/{inspection_id})
+func (_ Unimplemented) GetInspection(w http.ResponseWriter, r *http.Request, inspectionId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SubmitInspection Submit a finished inspection
+// (PUT /api/v1/inspections/{inspection_id})
+func (_ Unimplemented) SubmitInspection(w http.ResponseWriter, r *http.Request, inspectionId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AmendInspection Add a correction to a submitted inspection
+// (POST /api/v1/inspections/{inspection_id}/amendments)
+func (_ Unimplemented) AmendInspection(w http.ResponseWriter, r *http.Request, inspectionId Id) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2109,6 +2476,208 @@ func (siw *ServerInterfaceWrapper) RevokeDevice(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeDevice(w, r, deviceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListInspections operation middleware
+func (siw *ServerInterfaceWrapper) ListInspections(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListInspectionsParams
+
+	// ------------- Optional query parameter "vehicle_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "vehicle_id", r.URL.Query(), &params.VehicleId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "vehicle_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "driver_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "driver_id", r.URL.Query(), &params.DriverId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "driver_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "driver_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "walkaround_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "walkaround_id", r.URL.Query(), &params.WalkaroundId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "walkaround_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "walkaround_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "inspection_type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "inspection_type", r.URL.Query(), &params.InspectionType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "inspection_type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "inspection_type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListInspections(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetInspection operation middleware
+func (siw *ServerInterfaceWrapper) GetInspection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "inspection_id" -------------
+	var inspectionId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "inspection_id", chi.URLParam(r, "inspection_id"), &inspectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "inspection_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetInspection(w, r, inspectionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SubmitInspection operation middleware
+func (siw *ServerInterfaceWrapper) SubmitInspection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "inspection_id" -------------
+	var inspectionId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "inspection_id", chi.URLParam(r, "inspection_id"), &inspectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "inspection_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SubmitInspection(w, r, inspectionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AmendInspection operation middleware
+func (siw *ServerInterfaceWrapper) AmendInspection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "inspection_id" -------------
+	var inspectionId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "inspection_id", chi.URLParam(r, "inspection_id"), &inspectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "inspection_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AmendInspection(w, r, inspectionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3396,6 +3965,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/api/v1/devices/{device_id}", wrapper.RevokeDevice)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/inspections", wrapper.ListInspections)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/inspections/{inspection_id}", wrapper.GetInspection)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/inspections/{inspection_id}", wrapper.SubmitInspection)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/inspections/{inspection_id}/amendments", wrapper.AmendInspection)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/meta", wrapper.GetMeta)
 	})
 	r.Group(func(r chi.Router) {
@@ -3657,6 +4238,178 @@ type RevokeDevicedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RevokeDevicedefaultApplicationProblemPlusJSONResponse) VisitRevokeDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInspectionsRequestObject struct {
+	Params ListInspectionsParams
+}
+
+type ListInspectionsResponseObject interface {
+	VisitListInspectionsResponse(w http.ResponseWriter) error
+}
+
+type ListInspections200JSONResponse InspectionList
+
+func (response ListInspections200JSONResponse) VisitListInspectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInspectionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListInspectionsdefaultApplicationProblemPlusJSONResponse) VisitListInspectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInspectionRequestObject struct {
+	InspectionId Id `json:"inspection_id"`
+}
+
+type GetInspectionResponseObject interface {
+	VisitGetInspectionResponse(w http.ResponseWriter) error
+}
+
+type GetInspection200JSONResponse Inspection
+
+func (response GetInspection200JSONResponse) VisitGetInspectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInspectiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetInspectiondefaultApplicationProblemPlusJSONResponse) VisitGetInspectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SubmitInspectionRequestObject struct {
+	InspectionId Id `json:"inspection_id"`
+	Body         *SubmitInspectionJSONRequestBody
+}
+
+type SubmitInspectionResponseObject interface {
+	VisitSubmitInspectionResponse(w http.ResponseWriter) error
+}
+
+type SubmitInspection200JSONResponse Inspection
+
+func (response SubmitInspection200JSONResponse) VisitSubmitInspectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SubmitInspection422ApplicationProblemPlusJSONResponse InspectionUnfinishedProblem
+
+func (response SubmitInspection422ApplicationProblemPlusJSONResponse) VisitSubmitInspectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SubmitInspectiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SubmitInspectiondefaultApplicationProblemPlusJSONResponse) VisitSubmitInspectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AmendInspectionRequestObject struct {
+	InspectionId Id `json:"inspection_id"`
+	Body         *AmendInspectionJSONRequestBody
+}
+
+type AmendInspectionResponseObject interface {
+	VisitAmendInspectionResponse(w http.ResponseWriter) error
+}
+
+type AmendInspection201JSONResponse Amendment
+
+func (response AmendInspection201JSONResponse) VisitAmendInspectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AmendInspectiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AmendInspectiondefaultApplicationProblemPlusJSONResponse) VisitAmendInspectionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -5269,6 +6022,18 @@ type StrictServerInterface interface {
 	// RevokeDevice Sign a device out
 	// (DELETE /api/v1/devices/{device_id})
 	RevokeDevice(ctx context.Context, request RevokeDeviceRequestObject) (RevokeDeviceResponseObject, error)
+	// ListInspections List submitted inspections
+	// (GET /api/v1/inspections)
+	ListInspections(ctx context.Context, request ListInspectionsRequestObject) (ListInspectionsResponseObject, error)
+	// GetInspection Get a submitted inspection
+	// (GET /api/v1/inspections/{inspection_id})
+	GetInspection(ctx context.Context, request GetInspectionRequestObject) (GetInspectionResponseObject, error)
+	// SubmitInspection Submit a finished inspection
+	// (PUT /api/v1/inspections/{inspection_id})
+	SubmitInspection(ctx context.Context, request SubmitInspectionRequestObject) (SubmitInspectionResponseObject, error)
+	// AmendInspection Add a correction to a submitted inspection
+	// (POST /api/v1/inspections/{inspection_id}/amendments)
+	AmendInspection(ctx context.Context, request AmendInspectionRequestObject) (AmendInspectionResponseObject, error)
 	// GetMeta Describe this server
 	// (GET /api/v1/meta)
 	GetMeta(ctx context.Context, request GetMetaRequestObject) (GetMetaResponseObject, error)
@@ -5537,6 +6302,124 @@ func (sh *strictHandler) RevokeDevice(w http.ResponseWriter, r *http.Request, de
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeDeviceResponseObject); ok {
 		if err := validResponse.VisitRevokeDeviceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListInspections operation middleware
+func (sh *strictHandler) ListInspections(w http.ResponseWriter, r *http.Request, params ListInspectionsParams) {
+	var request ListInspectionsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListInspections(ctx, request.(ListInspectionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListInspections")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListInspectionsResponseObject); ok {
+		if err := validResponse.VisitListInspectionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetInspection operation middleware
+func (sh *strictHandler) GetInspection(w http.ResponseWriter, r *http.Request, inspectionId Id) {
+	var request GetInspectionRequestObject
+
+	request.InspectionId = inspectionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetInspection(ctx, request.(GetInspectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetInspection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetInspectionResponseObject); ok {
+		if err := validResponse.VisitGetInspectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SubmitInspection operation middleware
+func (sh *strictHandler) SubmitInspection(w http.ResponseWriter, r *http.Request, inspectionId Id) {
+	var request SubmitInspectionRequestObject
+
+	request.InspectionId = inspectionId
+
+	var body SubmitInspectionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SubmitInspection(ctx, request.(SubmitInspectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SubmitInspection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SubmitInspectionResponseObject); ok {
+		if err := validResponse.VisitSubmitInspectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AmendInspection operation middleware
+func (sh *strictHandler) AmendInspection(w http.ResponseWriter, r *http.Request, inspectionId Id) {
+	var request AmendInspectionRequestObject
+
+	request.InspectionId = inspectionId
+
+	var body AmendInspectionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AmendInspection(ctx, request.(AmendInspectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AmendInspection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AmendInspectionResponseObject); ok {
+		if err := validResponse.VisitAmendInspectionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

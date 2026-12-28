@@ -1,0 +1,423 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Package inspections accepts finished inspections and reads them back. It never changes one:
+// corrections are separate records.
+package inspections
+
+import (
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/access"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/audit"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/clock"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/tagcrypto"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/templates"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
+)
+
+// These errors, UnfinishedError and users.InvalidError are the caller's doing. Every other
+// error is a fault.
+var (
+	ErrNotFound         = errors.New("no such inspection in this organization")
+	ErrVehicleNotFound  = errors.New("there is no vehicle with this ID")
+	ErrTemplateNotFound = errors.New("there is no template version with this ID")
+	ErrNotSigner        = errors.New("only the person who signed an inspection can submit it")
+	ErrDiffers          = errors.New("this inspection was already submitted with other content")
+	ErrWalkaroundTaken  = errors.New("this walkaround belongs to another driver")
+	ErrVehicleInspected = errors.New("this walkaround already has an inspection of this vehicle")
+	ErrIDInUse          = errors.New("another record already uses the ID of a scan, answer, defect or signature")
+)
+
+// Inspection is a submitted record with what the server added to it.
+type Inspection struct {
+	Record         api.InspectionRecord
+	RecordSHA256   string // in hex
+	InspectionType api.InspectionType
+	PhoneTime      time.Time // at sync
+	ReceivedAt     time.Time
+	CompletedAt    time.Time // when it was signed, corrected for the phone's clock
+	Verdicts       []api.ScanVerdictDetail
+	Unscanned      []uuid.UUID
+	Amendments     []Amendment
+}
+
+// Amendment is a correction to an inspection.
+type Amendment struct {
+	ID, AuthorID uuid.UUID
+	CreatedAt    time.Time
+	Text         string
+}
+
+// Summary is an inspection in a list.
+type Summary struct {
+	ID, WalkaroundID, VehicleID, DriverID, TemplateVersionID uuid.UUID
+	InspectionType                                           string
+	CompletedAt, ReceivedAt                                  time.Time
+}
+
+// Filter limits a list. Nil lets everything through.
+type Filter struct {
+	VehicleID, DriverID, WalkaroundID *uuid.UUID
+	InspectionType                    *api.InspectionType
+	From, To                          *time.Time // From is included, To is not
+}
+
+// Store reads and adds inspections.
+type Store struct {
+	Pool  *pgxpool.Pool
+	Clock clock.Clock
+}
+
+// Submit saves a finished inspection that the actor signed. Sending the same record again
+// changes nothing and returns the inspection as it is.
+func (s Store) Submit(ctx context.Context, actor access.Actor, r api.InspectionRecord, phoneTime time.Time) (Inspection, error) {
+	r, err := normal(r)
+	if err != nil {
+		return Inspection{}, err
+	}
+	if phoneTime, err = normalTime("phone_time_at_sync", phoneTime); err != nil {
+		return Inspection{}, err
+	}
+	if r.Signature.SignerId != actor.UserID {
+		return Inspection{}, ErrNotSigner
+	}
+	hash, err := hashRecord(r)
+	if err != nil {
+		return Inspection{}, err
+	}
+
+	var saved Inspection
+	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		// Requests for one org run one at a time, so that a retry sees what the first one
+		// saved, and tags do not move while their scans are judged.
+		if err := q.LockOrg(ctx, actor.OrgID); err != nil {
+			return err
+		}
+		saved, err = get(ctx, q, actor.OrgID, r.Id)
+		if err == nil {
+			if saved.RecordSHA256 != hex.EncodeToString(hash[:]) {
+				return ErrDiffers
+			}
+			return nil
+		} else if !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		if err := s.insert(ctx, tx, q, actor, r, hash[:], phoneTime); err != nil {
+			return err
+		}
+		saved, err = get(ctx, q, actor.OrgID, r.Id)
+		return err
+	})
+	return saved, err
+}
+
+func (s Store) insert(ctx context.Context, tx pgx.Tx, q *db.Queries, actor access.Actor, r api.InspectionRecord, hash []byte, phoneTime time.Time) error {
+	orgID, now := actor.OrgID, s.now()
+	offset := now.Sub(phoneTime)
+
+	// The phone may have been offline while the vehicle was retired or a newer version was
+	// published, so neither matters.
+	if _, err := q.GetVehicle(ctx, db.GetVehicleParams{OrgID: orgID, ID: r.VehicleId}); errors.Is(err, pgx.ErrNoRows) {
+		return ErrVehicleNotFound
+	} else if err != nil {
+		return err
+	}
+	_, content, err := getTemplate(ctx, q, orgID, r.TemplateVersionId)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrTemplateNotFound
+	} else if err != nil {
+		return err
+	}
+	if err := checkAgainst(r, content); err != nil {
+		return err
+	}
+
+	err = q.InsertWalkaround(ctx, db.InsertWalkaroundParams{ID: r.WalkaroundId, OrgID: orgID, DriverID: actor.UserID, CreatedAt: now})
+	if err != nil {
+		return err
+	}
+	driver, err := q.WalkaroundDriver(ctx, db.WalkaroundDriverParams{OrgID: orgID, ID: r.WalkaroundId})
+	if err != nil {
+		return err
+	}
+	if driver != actor.UserID {
+		return ErrWalkaroundTaken
+	}
+	err = q.InsertInspection(ctx, db.InsertInspectionParams{
+		ID: r.Id, OrgID: orgID, WalkaroundID: r.WalkaroundId, VehicleID: r.VehicleId, TemplateVersionID: r.TemplateVersionId,
+		PhoneTimeAtSync: phoneTime, ReceivedAt: now, CompletedAt: r.Signature.SignedAt.Add(offset),
+	})
+	if err != nil {
+		return refused(err)
+	}
+	if err := insertAnswers(ctx, q, orgID, r); err != nil {
+		return err
+	}
+	if err := insertScans(ctx, q, orgID, r, offset, now); err != nil {
+		return err
+	}
+	err = q.InsertSignature(ctx, db.InsertSignatureParams{
+		ID: r.Signature.Id, OrgID: orgID, InspectionID: r.Id, SignerID: r.Signature.SignerId,
+		SignedAt: r.Signature.SignedAt, Statement: r.Signature.Statement, RecordSha256: hash,
+	})
+	if err != nil {
+		return refused(err)
+	}
+	return s.log(ctx, tx, actor, "submitted", r.Id, now, struct {
+		VehicleID    uuid.UUID `json:"vehicle_id"`
+		RecordSHA256 string    `json:"record_sha256"`
+	}{r.VehicleId, hex.EncodeToString(hash)})
+}
+
+func insertAnswers(ctx context.Context, q *db.Queries, orgID uuid.UUID, r api.InspectionRecord) error {
+	rows := make([]db.InsertAnswerParams, len(r.Answers))
+	for i, a := range r.Answers {
+		rows[i] = db.InsertAnswerParams{ID: a.Id, OrgID: orgID, InspectionID: r.Id, ComponentID: a.ComponentId, Result: string(a.Result)}
+		if d := a.Defect; d != nil {
+			rows[i].DefectID, rows[i].DefectNote, rows[i].DefectPhotoIds = &d.Id, &d.Note, d.PhotoIds
+		}
+	}
+	return firstError(q.InsertAnswer(ctx, rows).Exec)
+}
+
+// insertScans saves the scans, each with its first verdict. The offset is how far the phone's
+// clock was behind.
+func insertScans(ctx context.Context, q *db.Queries, orgID uuid.UUID, r api.InspectionRecord, offset time.Duration, now time.Time) error {
+	scans, verdicts := make([]db.InsertZoneScanParams, len(r.Scans)), make([]db.InsertScanVerdictParams, len(r.Scans))
+	for i, scan := range r.Scans {
+		scans[i] = db.InsertZoneScanParams{
+			ID: scan.Id, OrgID: orgID, InspectionID: r.Id, ZoneID: scan.ZoneId, Method: string(scan.Method),
+			NoScanReason: (*string)(scan.Reason), PhoneTime: scan.PhoneTime, PhotoIds: scan.PhotoIds,
+		}
+		if scan.Raw != nil {
+			scans[i].Raw = []byte(*scan.Raw)
+		}
+		at := scan.PhoneTime.Add(offset)
+		tag, err := findTag(ctx, q, orgID, scan, at)
+		if err != nil {
+			return err
+		}
+		v := judge(scan, r.VehicleId, at, tag)
+		verdicts[i] = db.InsertScanVerdictParams{
+			OrgID: orgID, ScanID: scan.Id, Number: 1, Verdict: string(v.verdict), Reasons: v.reasons, JudgedAt: now,
+		}
+	}
+	if err := firstError(q.InsertZoneScan(ctx, scans).Exec); err != nil {
+		return err
+	}
+	return firstError(q.InsertScanVerdict(ctx, verdicts).Exec)
+}
+
+// findTag returns nil if the scan names no tag of the org.
+func findTag(ctx context.Context, q *db.Queries, orgID uuid.UUID, scan api.ZoneScan, at time.Time) (*tagState, error) {
+	if scan.Raw == nil {
+		return nil, nil
+	}
+	// Tap values do not matter to a plain scan, so neither do bad ones.
+	address, err := tagcrypto.ParseAddress(*scan.Raw)
+	if errors.Is(err, tagcrypto.ErrNotTagAddress) {
+		return nil, nil
+	}
+	row, err := q.TagAt(ctx, db.TagAtParams{OrgID: orgID, PublicID: address.PublicID, At: at})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	tag := &tagState{retiredAt: row.RetiredAt}
+	if row.VehicleID != nil && row.ZoneID != nil {
+		tag.at = &place{*row.VehicleID, *row.ZoneID}
+	}
+	return tag, nil
+}
+
+// Get returns one inspection of an org. A driver ID limits it to those that the driver signed.
+func (s Store) Get(ctx context.Context, orgID uuid.UUID, driverID *uuid.UUID, id uuid.UUID) (Inspection, error) {
+	var found Inspection
+	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		var err error
+		found, err = get(ctx, db.New(tx), orgID, id)
+		return err
+	})
+	if err == nil && driverID != nil && found.Record.Signature.SignerId != *driverID {
+		return Inspection{}, ErrNotFound
+	}
+	return found, err
+}
+
+// get builds the record from its rows, so that its hash shows whether they are still what the
+// driver signed.
+func get(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Inspection, error) {
+	row, err := q.GetInspection(ctx, db.GetInspectionParams{OrgID: orgID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Inspection{}, ErrNotFound
+	} else if err != nil {
+		return Inspection{}, err
+	}
+	inspectionType, content, err := getTemplate(ctx, q, orgID, row.TemplateVersionID)
+	if err != nil {
+		return Inspection{}, err
+	}
+	scans, err := q.ListZoneScans(ctx, db.ListZoneScansParams{OrgID: orgID, InspectionID: id})
+	if err != nil {
+		return Inspection{}, err
+	}
+	answers, err := q.ListAnswers(ctx, db.ListAnswersParams{OrgID: orgID, InspectionID: id})
+	if err != nil {
+		return Inspection{}, err
+	}
+	amendments, err := q.ListAmendments(ctx, db.ListAmendmentsParams{OrgID: orgID, InspectionID: id})
+	if err != nil {
+		return Inspection{}, err
+	}
+
+	r := api.InspectionRecord{
+		Id: row.ID, WalkaroundId: row.WalkaroundID, VehicleId: row.VehicleID, TemplateVersionId: row.TemplateVersionID,
+		Scans: make([]api.ZoneScan, len(scans)), Answers: make([]api.InspectionAnswer, len(answers)),
+		Signature: api.InspectionSignature{Id: row.SignatureID, SignerId: row.SignerID, SignedAt: row.SignedAt.UTC(), Statement: row.Statement},
+	}
+	verdicts := make([]api.ScanVerdictDetail, len(scans))
+	for i, scan := range scans {
+		r.Scans[i] = api.ZoneScan{
+			Id: scan.ID, ZoneId: scan.ZoneID, Method: api.ScanMethod(scan.Method), Reason: (*api.NoScanReason)(scan.NoScanReason),
+			PhoneTime: scan.PhoneTime.UTC(), PhotoIds: scan.PhotoIds,
+		}
+		if scan.Raw != nil {
+			raw := string(scan.Raw)
+			r.Scans[i].Raw = &raw
+		}
+		verdicts[i] = api.ScanVerdictDetail{ScanId: scan.ID, Verdict: api.ScanVerdict(scan.Verdict), Reasons: scan.Reasons}
+	}
+	for i, a := range answers {
+		r.Answers[i] = api.InspectionAnswer{Id: a.ID, ComponentId: a.ComponentID, Result: api.AnswerResult(a.Result)}
+		if a.DefectID != nil && a.DefectNote != nil {
+			r.Answers[i].Defect = &api.ReportedDefect{Id: *a.DefectID, Note: *a.DefectNote, PhotoIds: a.DefectPhotoIds}
+		}
+	}
+	found := Inspection{
+		Record: r, RecordSHA256: hex.EncodeToString(row.RecordSha256), InspectionType: inspectionType,
+		PhoneTime: row.PhoneTimeAtSync, ReceivedAt: row.ReceivedAt, CompletedAt: row.CompletedAt,
+		Verdicts: verdicts, Unscanned: unscanned(r, content), Amendments: make([]Amendment, len(amendments)),
+	}
+	for i, a := range amendments {
+		found.Amendments[i] = Amendment(a)
+	}
+	return found, nil
+}
+
+func getTemplate(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (api.InspectionType, templates.Content, error) {
+	var content templates.Content
+	row, err := q.GetTemplateVersion(ctx, db.GetTemplateVersionParams{OrgID: orgID, ID: id})
+	if err != nil {
+		return "", content, err
+	}
+	if err := json.Unmarshal(row.Content, &content); err != nil {
+		return "", content, fmt.Errorf("read a template version: %w", err)
+	}
+	return api.InspectionType(row.InspectionType), content, nil
+}
+
+// List returns up to limit inspections of an org, the one completed last first. It starts
+// after the inspection with the given ID, unless that is zero.
+func (s Store) List(ctx context.Context, orgID uuid.UUID, f Filter, after uuid.UUID, limit int32) ([]Summary, error) {
+	q := db.New(s.Pool)
+	params := db.ListInspectionsParams{
+		OrgID: orgID, VehicleID: f.VehicleID, DriverID: f.DriverID, WalkaroundID: f.WalkaroundID,
+		InspectionType: (*string)(f.InspectionType), FromTime: f.From, ToTime: f.To, MaxRows: limit,
+	}
+	if after != uuid.Nil {
+		last, err := q.GetInspection(ctx, db.GetInspectionParams{OrgID: orgID, ID: after})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, users.InvalidError("the inspection that the cursor names is gone; start again from the first page")
+		} else if err != nil {
+			return nil, err
+		}
+		params.BeforeTime, params.BeforeID = &last.CompletedAt, &last.ID
+	}
+	rows, err := q.ListInspections(ctx, params)
+	found := make([]Summary, len(rows))
+	for i, row := range rows {
+		found[i] = Summary(row)
+	}
+	return found, err
+}
+
+// Amend adds a correction to an inspection in the actor's org. A driver ID limits it to those
+// that the driver signed.
+func (s Store) Amend(ctx context.Context, actor access.Actor, driverID *uuid.UUID, id uuid.UUID, text string) (Amendment, error) {
+	if isBlank(text) {
+		return Amendment{}, users.InvalidError("the text is missing")
+	}
+	if err := checkText("text", text); err != nil {
+		return Amendment{}, err
+	}
+	amendmentID, err := uuid.NewV7()
+	if err != nil {
+		return Amendment{}, err
+	}
+	a := Amendment{ID: amendmentID, AuthorID: actor.UserID, CreatedAt: s.now(), Text: text}
+	return a, pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		row, err := q.GetInspection(ctx, db.GetInspectionParams{OrgID: actor.OrgID, ID: id})
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && driverID != nil && row.SignerID != *driverID {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		err = q.InsertAmendment(ctx, db.InsertAmendmentParams{
+			ID: a.ID, OrgID: actor.OrgID, InspectionID: id, AuthorID: a.AuthorID, CreatedAt: a.CreatedAt, Text: a.Text,
+		})
+		if err != nil {
+			return err
+		}
+		return s.log(ctx, tx, actor, "amended", id, a.CreatedAt, struct {
+			AmendmentID uuid.UUID `json:"amendment_id"`
+		}{a.ID})
+	})
+}
+
+// firstError runs a batch and returns its first error, if any.
+func firstError(exec func(func(int, error))) error {
+	var first error
+	exec(func(_ int, err error) {
+		if first == nil {
+			first = err
+		}
+	})
+	return refused(first)
+}
+
+// refused explains an ID that is already taken.
+func refused(err error) error {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	if !ok || pgErr.Code != "23505" { // unique_violation
+		return err
+	}
+	if pgErr.ConstraintName == "inspections_one_per_vehicle" {
+		return ErrVehicleInspected
+	}
+	return ErrIDInUse
+}
+
+func (s Store) log(ctx context.Context, tx pgx.Tx, actor access.Actor, verb string, id uuid.UUID, at time.Time, after any) error {
+	return audit.Write(ctx, tx, audit.Entry{
+		OrgID: actor.OrgID, Actor: audit.User(actor.UserID), Action: "inspection." + verb,
+		Target: audit.Target{Kind: "inspection", ID: id}, At: at, After: after,
+	})
+}
+
+// now leaves out what Postgres does not store, so that a time reads the same later.
+func (s Store) now() time.Time { return s.Clock.Now().Truncate(time.Microsecond) }
