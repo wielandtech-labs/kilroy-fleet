@@ -148,16 +148,18 @@ func (s Store) ChangePassword(ctx context.Context, actor access.Actor, current, 
 
 // Confirm notes that the actor entered their password again on the device they use.
 func (s Store) Confirm(ctx context.Context, actor access.Actor, password string) error {
-	_, account, err := s.checkOwnPassword(ctx, actor, password)
+	row, account, err := s.checkOwnPassword(ctx, actor, password)
 	if err != nil {
 		return err
 	}
-	confirmed, err := db.New(s.Pool).ConfirmSession(ctx, db.ConfirmSessionParams{Now: s.Clock.Now(), OrgID: actor.OrgID, ID: actor.SessionID})
+	confirmed, err := db.New(s.Pool).ConfirmSession(ctx, db.ConfirmSessionParams{
+		Now: s.Clock.Now(), OrgID: actor.OrgID, ID: actor.SessionID, PasswordHash: *row.PasswordHash,
+	})
 	if err != nil {
 		return err
 	}
 	if confirmed == 0 {
-		return ErrUnauthenticated
+		return ErrCredentials
 	}
 	s.Limits.forget(account)
 	return nil

@@ -4,8 +4,8 @@ collection:
     operationId: listDefects
     summary: List defects
     description: >-
-      Mechanics, managers and admins. Safety defects come first, and then the one reported
-      first.
+      Mechanics, managers, admins, and anyone with the permission `certify_repairs`. Safety
+      defects come first, and then the one reported first.
     security:
       - session: []
       - bearer: []
@@ -99,7 +99,7 @@ item:
   get:
     operationId: getDefect
     summary: Get a defect with its history
-    description: Mechanics, managers and admins.
+    description: Mechanics, managers, admins, and anyone with the permission `certify_repairs`.
     security:
       - session: []
       - bearer: []
@@ -330,8 +330,9 @@ certification_check:
     operationId: checkCertification
     summary: Check a signature against its record
     description: >-
-      Mechanics, managers and admins. Builds the signed record from what is stored now, and
-      compares its hash with the one from the time of signing.
+      Mechanics, managers, admins, and anyone with the permission `certify_repairs`. Builds the
+      signed record from what is stored now, and compares its hash with the one from the time of
+      signing.
     security:
       - session: []
       - bearer: []

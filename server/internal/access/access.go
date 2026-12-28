@@ -75,6 +75,11 @@ func Permission(p api.Permission) Rule {
 	return Rule{allows: func(a Actor) bool { return slices.Contains(a.Permissions, p) }}
 }
 
+// Or lets in users whom either rule lets in.
+func (r Rule) Or(other Rule) Rule {
+	return Rule{allows: func(a Actor) bool { return r.Allows(a) || other.Allows(a) }}
+}
+
 // IsPublic reports whether the operation works without signing in.
 func (r Rule) IsPublic() bool { return r.public }
 

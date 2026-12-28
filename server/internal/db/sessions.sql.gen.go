@@ -13,18 +13,26 @@ import (
 )
 
 const confirmSession = `-- name: ConfirmSession :execrows
-UPDATE sessions SET confirmed_at = $1::timestamptz WHERE org_id = $2 AND id = $3
+UPDATE sessions s SET confirmed_at = $1::timestamptz FROM users u
+WHERE s.org_id = $2 AND s.id = $3 AND u.org_id = s.org_id AND u.id = s.user_id AND u.password_hash = $4::text
 `
 
 type ConfirmSessionParams struct {
-	Now   time.Time
-	OrgID uuid.UUID
-	ID    uuid.UUID
+	Now          time.Time
+	OrgID        uuid.UUID
+	ID           uuid.UUID
+	PasswordHash string
 }
 
-// Changes nothing if the session has ended, which a new password causes too.
+// Changes nothing if the session has ended, or the password is no longer the one that was
+// checked.
 func (q *Queries) ConfirmSession(ctx context.Context, arg ConfirmSessionParams) (int64, error) {
-	result, err := q.db.Exec(ctx, confirmSession, arg.Now, arg.OrgID, arg.ID)
+	result, err := q.db.Exec(ctx, confirmSession,
+		arg.Now,
+		arg.OrgID,
+		arg.ID,
+		arg.PasswordHash,
+	)
 	if err != nil {
 		return 0, err
 	}

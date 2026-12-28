@@ -23,6 +23,7 @@ import (
 
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/access"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/defects"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/testdb"
 )
@@ -379,4 +380,26 @@ func TestCertifyingNeedsARecentPassword(t *testing.T) {
 		browser.wantProblem(http.MethodPost, confirmPath, api.PasswordConfirmation{Password: "wrong"}, http.StatusForbidden, "invalid_credentials")
 	}
 	browser.wantProblem(http.MethodPost, confirmPath, api.PasswordConfirmation{Password: testPassword}, http.StatusTooManyRequests, "too_many_attempts")
+}
+
+// A password that is replaced while it is being checked must not count.
+func TestConfirmingAnOldPassword(t *testing.T) {
+	t.Parallel()
+	f := newSignInFleet(t)
+	newClient(t, f.Server).signIn("dana@example.com", testPassword)
+	q := db.New(f.Pool)
+	var id uuid.UUID
+	if err := f.Pool.QueryRow(t.Context(), "SELECT id FROM sessions").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	row, err := q.GetPassword(t.Context(), db.GetPasswordParams{OrgID: f.dana.OrgID, ID: f.dana.UserID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for hash, want := range map[string]int64{*row.PasswordHash: 1, "another hash": 0} {
+		got, err := q.ConfirmSession(t.Context(), db.ConfirmSessionParams{Now: f.now.Now(), OrgID: f.dana.OrgID, ID: id, PasswordHash: hash})
+		if err != nil || got != want {
+			t.Errorf("confirmed %d sessions, %v, want %d", got, err, want)
+		}
+	}
 }

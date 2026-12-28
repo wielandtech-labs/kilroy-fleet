@@ -1641,7 +1641,7 @@ export const getListDefectsUrl = (params?: ListDefectsParams,) => {
 }
 
 /**
- * Mechanics, managers and admins. Safety defects come first, and then the one reported first.
+ * Mechanics, managers, admins, and anyone with the permission `certify_repairs`. Safety defects come first, and then the one reported first.
  * @summary List defects
  */
 export const listDefects = async (params?: ListDefectsParams, options?: RequestInit): Promise<listDefectsResponse> => {
@@ -1741,7 +1741,7 @@ export const getGetDefectUrl = (defectId: Id,) => {
 }
 
 /**
- * Mechanics, managers and admins.
+ * Mechanics, managers, admins, and anyone with the permission `certify_repairs`.
  * @summary Get a defect with its history
  */
 export const getDefect = async (defectId: Id, options?: RequestInit): Promise<getDefectResponse> => {
@@ -1893,7 +1893,7 @@ export const getCheckCertificationUrl = (defectId: Id,
 }
 
 /**
- * Mechanics, managers and admins. Builds the signed record from what is stored now, and compares its hash with the one from the time of signing.
+ * Mechanics, managers, admins, and anyone with the permission `certify_repairs`. Builds the signed record from what is stored now, and compares its hash with the one from the time of signing.
  * @summary Check a signature against its record
  */
 export const checkCertification = async (defectId: Id,

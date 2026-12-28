@@ -22,9 +22,12 @@ const sessionCookie = "__Host-kilroy_session"
 const maxBody = 1 << 20 // bytes
 
 var (
-	adminOnly = access.Role(api.RoleAdmin)
-	managers  = access.Role(api.RoleManager)
-	shop      = access.Role(api.RoleMechanic, api.RoleManager)
+	adminOnly  = access.Role(api.RoleAdmin)
+	managers   = access.Role(api.RoleManager)
+	shop       = access.Role(api.RoleMechanic, api.RoleManager)
+	certifiers = access.Permission(api.PermissionCertifyRepairs)
+	// Whoever can sign a certification must be able to read what they sign.
+	defectReaders = shop.Or(certifiers)
 )
 
 // rules says who may use each operation. One without a rule is closed to everyone, and a
@@ -85,9 +88,9 @@ var rules = map[string]access.Rule{
 	"POST /api/v1/inspections/{inspection_id}/amendments": access.Role(api.RoleManager, api.RoleDriver),
 
 	// Lowering the severity of a safety defect needs a manager, which the operation checks.
-	"GET /api/v1/defects":                       shop,
+	"GET /api/v1/defects":                       defectReaders,
 	"POST /api/v1/defects":                      managers,
-	"GET /api/v1/defects/{defect_id}":           shop,
+	"GET /api/v1/defects/{defect_id}":           defectReaders,
 	"POST /api/v1/defects/{defect_id}/status":   shop,
 	"POST /api/v1/defects/{defect_id}/severity": shop,
 	"POST /api/v1/defects/{defect_id}/assignee": shop,
@@ -95,8 +98,8 @@ var rules = map[string]access.Rule{
 	"POST /api/v1/defects/{defect_id}/work":     shop,
 
 	"GET /api/v1/certification-statements":                                    access.SignedIn,
-	"POST /api/v1/defects/{defect_id}/certifications":                         access.Permission(api.PermissionCertifyRepairs),
-	"GET /api/v1/defects/{defect_id}/certifications/{certification_id}/check": shop,
+	"POST /api/v1/defects/{defect_id}/certifications":                         certifiers,
+	"GET /api/v1/defects/{defect_id}/certifications/{certification_id}/check": defectReaders,
 
 	"GET /api/v1/template-drafts":                              adminOnly,
 	"POST /api/v1/template-drafts":                             adminOnly,

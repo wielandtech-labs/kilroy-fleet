@@ -30,8 +30,10 @@ UPDATE sessions SET last_seen_at = @now, expires_at = coalesce(sqlc.narg(expires
 WHERE org_id = @org_id AND id = @id;
 
 -- name: ConfirmSession :execrows
--- Changes nothing if the session has ended, which a new password causes too.
-UPDATE sessions SET confirmed_at = @now::timestamptz WHERE org_id = @org_id AND id = @id;
+-- Changes nothing if the session has ended, or the password is no longer the one that was
+-- checked.
+UPDATE sessions s SET confirmed_at = @now::timestamptz FROM users u
+WHERE s.org_id = @org_id AND s.id = @id AND u.org_id = s.org_id AND u.id = s.user_id AND u.password_hash = @password_hash::text;
 
 -- name: LockSessionByRefreshFamily :one
 SELECT s.id, s.org_id, s.user_id, s.refresh_hash

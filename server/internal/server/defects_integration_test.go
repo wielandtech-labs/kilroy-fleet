@@ -623,8 +623,13 @@ func TestDefectAccess(t *testing.T) {
 	certifier := g.driver
 	certifier.Permissions = []api.Permission{api.PermissionCertifyRepairs}
 	for _, c := range calls {
-		for _, actor := range []access.Actor{g.driver, certifier} {
-			wantProblem(t, send(t, s, actor, c[0], c[1], c[2]), http.StatusForbidden, "forbidden")
+		wantProblem(t, send(t, s, g.driver, c[0], c[1], c[2]), http.StatusForbidden, "forbidden")
+		// Whoever can certify a defect can read it, and no more.
+		rec := send(t, s, certifier, c[0], c[1], c[2])
+		if c[0] != http.MethodGet {
+			wantProblem(t, rec, http.StatusForbidden, "forbidden")
+		} else if rec.Code != http.StatusOK {
+			t.Errorf("%s %s = %d, want 200", c[0], c[1], rec.Code)
 		}
 	}
 	wantProblem(t, send(t, s, g.mechanic, calls[0][0], calls[0][1], calls[0][2]), http.StatusForbidden, "forbidden")
