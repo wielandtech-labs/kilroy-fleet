@@ -211,3 +211,27 @@ test('a file that is not UTF-8 is not sent', async () => {
   expect((await screen.findByRole('alert')).textContent).toMatch(/^This file is not in UTF-8/)
   expect(server.fetch.mock.calls.some(([url]) => url.includes('import'))).toBe(false)
 })
+
+test('the previewed file is saved, even when a file chosen earlier is read later', async () => {
+  const requests: { url: string; body: unknown }[] = []
+  open('/vehicles/import', 'admin', {
+    'POST /api/v1/vehicles/import': (url, init) => {
+      requests.push({ url, body: init?.body })
+      return Response.json({ dry_run: url.includes('dry_run'), created: 1, updated: 0, unchanged: 0, warnings: [] })
+    },
+  })
+  const [first, second] = ['T-1', 'T-2'].map((unit) => `${header}\n${unit},Tractor,North yard,,S1,,mi\n`)
+  const slow = new File([first], 'first.csv', { type: 'text/csv' })
+  let finishReading: (content: ArrayBuffer) => void = () => {}
+  slow.arrayBuffer = () => new Promise((resolve) => { finishReading = resolve })
+  await userEvent.upload(await screen.findByLabelText('CSV file'), slow)
+  await upload(second)
+  await screen.findByRole('button', { name: 'Import' })
+
+  finishReading(new TextEncoder().encode(first).buffer)
+  await vi.waitFor(() => expect(requests.map(({ body }) => body)).toEqual([second, first])) // the first file is checked last
+  expect(rowOf('2').getByText('T-2')).toBeDefined()
+  await userEvent.click(screen.getByRole('button', { name: 'Import' }))
+  await screen.findByText('The import is saved. Added: 1. Updated: 0.')
+  expect(requests[2]).toEqual({ url: '/api/v1/vehicles/import', body: second })
+})

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useNavigate } from 'react-router'
 import { importVehicles, type VehicleImportIssue, type VehicleImportProblem } from '../../api/client.gen.ts'
 import { ApiError, call, errorText, hasCode } from '../../api/errors.ts'
@@ -17,17 +17,21 @@ import { columns, readCsv } from './csv.ts'
 export default function ImportVehicles() {
   const navigate = useNavigate()
   const notify = useNotify()
-  const [text, setText] = useState('')
+  // Each check returns the text it read, because an earlier file can be read later than the one that is shown.
   const check = useMutation({
     mutationFn: async (file: File) => {
-      setText('')
-      const content = await readText(file)
-      setText(content)
-      return call(importVehicles(content, { dry_run: true }))
+      const text = await readText(file)
+      try {
+        return { text, preview: await call(importVehicles(text, { dry_run: true })) }
+      } catch (error) {
+        const mistakes = mistakesIn(error)
+        if (!mistakes) throw error
+        return { text, mistakes }
+      }
     },
   })
   const save = useSave({
-    save: () => call(importVehicles(text)),
+    save: (text: string) => call(importVehicles(text)),
     refresh: vehiclesKey,
     onSaved: async ({ created, updated }) => {
       notify({ tone: 'success', text: t('import.done', { created, updated }) })
@@ -36,9 +40,9 @@ export default function ImportVehicles() {
   })
 
   // The fleet can change after the check, so saving can find mistakes too.
-  const error = save.error ?? check.error
-  const mistakes = hasCode(error, 'import_rejected') ? ((error as ApiError).problem as VehicleImportProblem).errors : undefined
-  const preview = mistakes ? undefined : check.data
+  const mistakes = mistakesIn(save.error) ?? check.data?.mistakes
+  const error = mistakes ? undefined : save.error ?? check.error
+  const preview = mistakes ? undefined : check.data?.preview
   const issues = mistakes ?? preview?.warnings
   return (
     <Page title={t('import.title')}>
@@ -57,8 +61,8 @@ export default function ImportVehicles() {
         />
         {check.isPending && <output>{t('import.checking')}</output>}
         {mistakes && <p className="form-error" role="alert">{t('import.rejected', { count: mistakes.length })}</p>}
-        {error && !mistakes && <p className="form-error" role="alert">{error instanceof FileError ? error.message : errorText(error)}</p>}
-        {preview && (
+        {error && <p className="form-error" role="alert">{error instanceof FileError ? error.message : errorText(error)}</p>}
+        {check.data && preview && (
           <>
             <output>
               <p>{t('import.ready')}</p>
@@ -70,16 +74,21 @@ export default function ImportVehicles() {
               {preview.warnings.length > 0 && <p>{t('import.warnings', { count: preview.warnings.length })}</p>}
             </output>
             <div className="buttons">
-              <button type="button" className="primary" aria-disabled={save.isPending} onClick={() => { if (!save.isPending) save.mutate() }}>
+              <button type="button" className="primary" aria-disabled={save.isPending} onClick={() => { if (!save.isPending) save.mutate(check.data.text) }}>
                 {t('import.submit')}
               </button>
             </div>
           </>
         )}
       </div>
-      {issues && <Rows key={check.submittedAt} text={text} issues={issues} />}
+      {check.data && issues && <Rows key={check.submittedAt} text={check.data.text} issues={issues} />}
     </Page>
   )
+}
+
+/** What the server found wrong in the file, if that is why it refused it. */
+function mistakesIn(error: unknown): VehicleImportIssue[] | undefined {
+  return hasCode(error, 'import_rejected') ? ((error as ApiError).problem as VehicleImportProblem).errors : undefined
 }
 
 /** The rows of the file, those with something wrong first. */
