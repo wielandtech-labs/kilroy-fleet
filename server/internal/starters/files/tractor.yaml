@@ -13,7 +13,7 @@ zones:
       - name: Air pressure
         instructions: >-
           With full pressure and the engine off, hold the brake pedal down. The needles should drop once and then hold, with no hiss.
-          Then pump the pedal. The low-air warning should come on well before the pressure runs out.
+          Then turn the key back on, without starting the engine, and pump the pedal. The low-air warning should come on well before the pressure runs out.
         default_severity: safety
         fmcsa_items: [service_brakes]
         inspection_types: [pre_trip]

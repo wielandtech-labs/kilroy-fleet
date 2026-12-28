@@ -170,8 +170,8 @@ func TestStarterJoinsAnExistingType(t *testing.T) {
 	}
 }
 
-// Two components of the starter must not get one ID when an admin moved a component between
-// zones that both have it.
+// A draft that moves a component gives its ID another meaning, so the starter must not use it
+// for the old one. The zones kept their names, so their IDs are fine.
 func TestStarterAfterAMovedComponent(t *testing.T) {
 	t.Parallel()
 	s := newUserServer(t)
@@ -190,8 +190,11 @@ func TestStarterAfterAMovedComponent(t *testing.T) {
 	}
 	d := decode[api.TemplateDraft](t, send(t, s, y.admin, http.MethodGet, draftPath(got.Drafts[0].Id), ""), http.StatusOK)
 	ids, tires := zoneIDs(d.Zones), v.Zones[0].Components[0].Id
-	if ids["Left side: Tires"] != tires || ids["Right side: Tires"] == tires {
-		t.Errorf("tires have the IDs %s and %s, want only the left ones to have %s", ids["Left side: Tires"], ids["Right side: Tires"], tires)
+	if ids["Left side: Tires"] == tires || ids["Right side: Tires"] == tires {
+		t.Errorf("tires have the IDs %s and %s, want new ones instead of %s", ids["Left side: Tires"], ids["Right side: Tires"], tires)
+	}
+	if ids["Left side"] != v.Zones[0].Id || ids["Right side"] != v.Zones[1].Id {
+		t.Errorf("IDs = %v, want the zones of %+v", ids, v.Zones)
 	}
 	y.save(d, edited(t, d)) // which refuses an ID that is used twice
 }

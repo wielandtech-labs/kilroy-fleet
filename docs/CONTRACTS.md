@@ -37,7 +37,7 @@ Names and rules that more than one issue depends on. If an issue and this file d
 
 - A template belongs to one vehicle type and one inspection type. It has at most one draft, and published versions numbered from 1.
 - The server creates zone and component IDs. An ID belongs to the vehicle type, and keeps its meaning from one version to the next and across inspection types. A tag in the zone "Front" therefore serves both the pre-trip and the post-trip, if both use the same zone ID.
-- Starter templates are in `server/internal/starters/files/`. Importing one never changes an existing draft or version. A zone with the same name as one in another template of the vehicle type gets its ID, and so does a component in such a zone.
+- Starter templates are in `server/internal/starters/files/`. Importing one never changes an existing draft or version. A zone with the same name as one in another template of the vehicle type gets its ID, and so does a component in such a zone, unless those templates use the ID for two different names.
 - Every component allows the answers `ok` and `defect`. `not_applicable` is optional.
 - Publishing under `fmcsa_396` checks `pre_trip` and `post_trip` templates against the 11 items. Each item needs a component, a reason why it does not apply, or an admin's explicit confirmation. Other inspection types are not checked.
 - Publishing under `none` checks nothing and leaves every FMCSA item out of the version.
