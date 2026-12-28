@@ -29,6 +29,18 @@ Names and rules that more than one issue depends on. If an issue and this file d
 | `expected_status` | `due`, `done`, `late`, `missed`, `excused` |
 | `vehicle_status` | `ok`, `open_defects`, `do_not_operate` |
 | `tag_status` | `unassigned`, `active`, `damaged`, `retired` |
+| `fmcsa_item` | `service_brakes`, `parking_brake`, `steering`, `lights_reflectors`, `tires`, `horn`, `wipers`, `mirrors`, `coupling_devices`, `wheels_rims`, `emergency_equipment` |
+
+`fmcsa_item` holds the 11 items of § 396.11, in its order. `service_brakes` includes trailer brake connections.
+
+## Inspection templates
+
+- A template belongs to one vehicle type and one inspection type. It has at most one draft, and published versions numbered from 1.
+- The server creates zone and component IDs. An ID belongs to the vehicle type, and keeps its meaning from one version to the next and across inspection types. A tag in the zone "Front" therefore serves both the pre-trip and the post-trip, if both use the same zone ID.
+- Every component allows the answers `ok` and `defect`. `not_applicable` is optional.
+- Publishing under `fmcsa_396` checks `pre_trip` and `post_trip` templates against the 11 items. Each item needs a component, a reason why it does not apply, or an admin's explicit confirmation. Other inspection types are not checked.
+- Publishing under `none` checks nothing and leaves every FMCSA item out of the version.
+- A version keeps the rule set it was published under. Changing the vehicle type's rule set affects only later versions.
 
 ## Tag address
 
@@ -54,6 +66,9 @@ The QR code that connects a phone to a server holds only `public_url` from `/api
 Plain UID and counter mirroring, with the MAC input offset equal to the MAC offset, so the MAC covers an empty message.
 
 1. Derive the tag's file-read key: HKDF-SHA256, input = 32-byte master key, salt = `org_id` bytes, info = `"kilroy/tag/v1" || UID || key number`, output 16 bytes.
+   - `org_id` is the 16 bytes of the UUID. `kilroy/tag/v1` is ASCII, with no terminator. The UID is its 7 bytes in the order of `u`. The key number, which is the tag's own number for the key, is one byte.
+   - Master keys have a version number, from 1 to 255. The version only selects the master key, and is not part of the derivation.
+   - Changing any of this means writing every tag again.
 2. `SV2 = 3C C3 00 01 00 80 || UID (7 bytes) || counter (3 bytes, least significant byte first)`
 3. `session key = AES-CMAC(file-read key, SV2)`
 4. `full = AES-CMAC(session key, empty message)`
@@ -65,6 +80,13 @@ Known answer, using an all-zero file-read key (skip step 1):
 | UID | Counter, LSB first | `n` | Expected `c` |
 | --- | --- | --- | --- |
 | `04DE5F1EACC040` | `3D0000` | `00003D` | `94EED9EE65337086` |
+
+Known answer for all steps, with master key `000102...1E1F` (32 bytes counting up from zero), `org_id` `01234567-89ab-7def-8123-456789abcdef`, and the UID and counter above:
+
+| Key number | File-read key | Expected `c` |
+| --- | --- | --- |
+| 0 | `66D95DCEA1E90738D97A6E286D974346` | `00D6AFE05745980A` |
+| 2 | `6F69685BE0D994EC1E5E4ECE01A42498` | `1F9A08844854AD62` |
 
 Reference: NXP application note AN12196.
 

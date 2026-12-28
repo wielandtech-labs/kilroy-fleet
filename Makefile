@@ -12,7 +12,7 @@ API_DEPS := api/node_modules/.package-lock.json
 WEB_DEPS := web/node_modules/.package-lock.json
 MOBILE_DEPS := mobile/node_modules/.package-lock.json
 
-.PHONY: generate generate-db generate-api check check-generated check-licenses check-server check-web check-mobile test-integration test-browser build dev
+.PHONY: generate generate-db generate-api check check-generated check-licenses check-server check-web check-mobile fuzz test-integration test-browser build dev
 
 generate: generate-db generate-api
 
@@ -51,6 +51,10 @@ check-web: $(WEB_DEPS)
 
 check-mobile: $(MOBILE_DEPS)
 	cd mobile && npm run lint && npm run typecheck && npm test
+
+# Go fuzzes one test at a time, so a new fuzz test needs its own line.
+fuzz:
+	cd server && go test -run='^$$' -fuzz='^FuzzParseAddress$$' -fuzztime=30s ./internal/tagcrypto
 
 test-integration:
 	cd server && go test -tags=integration -count=1 ./...

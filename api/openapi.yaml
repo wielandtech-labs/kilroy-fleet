@@ -38,6 +38,18 @@ paths:
     $ref: paths/vehicle_types.yaml#/collection
   /api/v1/vehicle-types/{vehicle_type_id}:
     $ref: paths/vehicle_types.yaml#/item
+  /api/v1/template-drafts:
+    $ref: paths/templates.yaml#/drafts
+  /api/v1/template-drafts/{template_draft_id}:
+    $ref: paths/templates.yaml#/draft
+  /api/v1/template-drafts/{template_draft_id}/coverage:
+    $ref: paths/templates.yaml#/coverage
+  /api/v1/template-drafts/{template_draft_id}/publish:
+    $ref: paths/templates.yaml#/publish
+  /api/v1/template-versions:
+    $ref: paths/templates.yaml#/versions
+  /api/v1/template-versions/{template_version_id}:
+    $ref: paths/templates.yaml#/version
   /api/v1/vehicles:
     $ref: paths/vehicles.yaml#/collection
   /api/v1/vehicles/export:
@@ -103,6 +115,8 @@ components:
       $ref: schemas/enums.yaml#/DefectStatus
     ExpectedStatus:
       $ref: schemas/enums.yaml#/ExpectedStatus
+    FmcsaItem:
+      $ref: schemas/enums.yaml#/FmcsaItem
     InspectionType:
       $ref: schemas/enums.yaml#/InspectionType
     MeterUnit:

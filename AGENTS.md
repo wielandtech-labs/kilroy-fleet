@@ -27,6 +27,7 @@ Issue 01 creates these. All work from the repo root.
 | --- | --- |
 | `make generate` | Rebuilds sqlc, Go and TypeScript API code |
 | `make check` | Generated-code check, lint, types and unit tests for everything |
+| `make fuzz` | Looks for crashes in the tag address parser for 30 seconds; also runs in CI |
 | `make test-integration` | Server tests against a real Postgres in a container |
 | `make test-browser` | Dashboard tests in Chromium against the built server and a real Postgres |
 | `make build` | Builds `server/bin/kilroy` with the dashboard inside |
