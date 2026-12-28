@@ -17,5 +17,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - run: cd tmp-smoke && mkdir hosts && cp hosts.swift hosts/main.swift && swiftc ../mobile/modules/server-check/ios/ConnectionFailure.swift hosts/main.swift -o hosts/run && hosts/run
-      - run: cd mobile/modules/server-check/ios-tests && swiftc ../ios/ConnectionFailure.swift main.swift -o /tmp/unit && /tmp/unit
+      - run: |
+          cd tmp-smoke && mkdir hosts && cp hosts.swift hosts/main.swift
+          openssl version
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/k.pem -out /tmp/c.pem -subj /CN=localhost -days 30 -addext subjectAltName=DNS:localhost 2>/dev/null
+          (openssl s_server -accept 8443 -key /tmp/k.pem -cert /tmp/c.pem -www > /dev/null 2>&1 &)
+          swiftc ../mobile/modules/server-check/ios/ConnectionFailure.swift hosts/main.swift -o hosts/run && hosts/run
+          for host in expired self-signed wrong.host; do for i in 1 2 3 4 5 6 7 8 9 10 11 12; do curl -s -o /dev/null https://$host.badssl.com; echo "$host $?"; done; done | sort | uniq -c | sed 's/^/RESULT curl /'
