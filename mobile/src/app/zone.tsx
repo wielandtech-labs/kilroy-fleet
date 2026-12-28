@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { NoScanReason, TemplateZone } from '../../api/client.gen'
 import { Checklist, Photos } from '../components/Checklist'
 import { Button, Heading, Loading, Notice, Paragraph, Problem, Screen } from '../components/ui'
+import { useIsOpen } from '../components/useIsOpen'
 import { useTask } from '../components/useTask'
 import { useFleet } from '../fleet/context'
 import { text } from '../text'
@@ -19,13 +20,16 @@ type Step = 'scan' | 'reason'
 export default function Zone() {
   const { inspection: inspectionId, zone: zoneId, step } = useLocalSearchParams<{ inspection: string; zone: string; step?: Step }>()
   const router = useRouter()
+  const isCurrent = useIsOpen()
   const { data: inspection, failed } = useInspection(inspectionId)
   if (inspection === undefined && !failed) return <Loading />
   const zone = inspection?.version.zones.find(({ id }) => id === zoneId)
   if (!inspection || zone === undefined) {
     return <Screen>{failed ? <Problem>{text('vehicles.failed')}</Problem> : <Paragraph>{text('walkaround.gone')}</Paragraph>}</Screen>
   }
-  const goTo = (next: Step | undefined) => router.setParams({ step: next })
+  const goTo = (next: Step | undefined) => {
+    if (isCurrent()) router.setParams({ step: next })
+  }
   const props = { inspection, zone, goTo }
   return (
     <Screen>
@@ -90,6 +94,7 @@ const reasons: NoScanReason[] = ['tag_missing', 'tag_unreadable', 'other']
 
 function Reasons({ inspection, zone, goTo }: StepProps) {
   const router = useRouter()
+  const isCurrent = useIsOpen()
   const { fleet } = useFleet()
   const { busy, problem, run } = useTask(() => text('answer.not_saved'))
   // The reason opens the checklist at once, so that nothing that happens to the photo can block it.
@@ -100,7 +105,7 @@ function Reasons({ inspection, zone, goTo }: StepProps) {
         scan = await saveFailedScan(database, inspection.id, zone.id, reason)
       })
       goTo(undefined)
-      router.push({ pathname: '/photo', params: { inspection: inspection.id, scan } })
+      if (isCurrent()) router.push({ pathname: '/photo', params: { inspection: inspection.id, scan } })
     })
   return (
     <>

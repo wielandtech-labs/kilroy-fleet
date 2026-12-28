@@ -5,6 +5,7 @@ import { useRef, useState } from 'react'
 import { StyleSheet } from 'react-native'
 import { CameraAccess } from '../components/CameraAccess'
 import { Button, Loading, Paragraph, Problem, Screen } from '../components/ui'
+import { useIsOpen } from '../components/useIsOpen'
 import { useTask } from '../components/useTask'
 import { useFleet } from '../fleet/context'
 import { savePhoto } from '../photos/photos'
@@ -21,6 +22,7 @@ export default function Photo() {
     scan?: string
   }>()
   const router = useRouter()
+  const isOpen = useIsOpen()
   const { fleet } = useFleet()
   const { data: inspection, failed } = useInspection(inspectionId)
   const camera = useRef<CameraView>(null)
@@ -44,7 +46,7 @@ export default function Photo() {
         deletePhotoFile(photo.id)
         throw error
       }
-      router.back()
+      if (isOpen()) router.back()
     })
 
   return (

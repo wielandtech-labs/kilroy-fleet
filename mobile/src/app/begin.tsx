@@ -2,6 +2,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import type { InspectionType } from '../../api/client.gen'
 import { Button, Heading, Loading, Paragraph, Problem, Screen } from '../components/ui'
+import { useIsOpen } from '../components/useIsOpen'
 import { useTask } from '../components/useTask'
 import { DataAge, DoNotOperateNotice, OpenDefects, StatusLabel } from '../components/VehicleStatus'
 import { useFleet, useFleetData } from '../fleet/context'
@@ -25,6 +26,7 @@ export default function Begin() {
     walkaround?: string
   }>()
   const router = useRouter()
+  const isOpen = useIsOpen()
   const { fleet } = useFleet()
   const user = useDriver()
   const { data: candidate, failed } = useFleetData(vehicleId, (database) => loadCandidate(database, vehicleId))
@@ -37,13 +39,14 @@ export default function Begin() {
       await fleet.write(async (database) => {
         id = await startWalkaround(database, type, { user, vehicleId, scanId })
       })
+      if (!isOpen()) return
       router.dismissTo('/home')
       router.push({ pathname: '/walkaround', params: { id } })
     })
   const add = (id: string) =>
     run(async () => {
       await fleet.write((database) => addTrailer(database, id, { user, vehicleId, scanId }))
-      router.dismissTo({ pathname: '/walkaround', params: { id } })
+      if (isOpen()) router.dismissTo({ pathname: '/walkaround', params: { id } })
     })
 
   if (failed || walkaround.failed) return <Screen><Problem>{text('vehicles.failed')}</Problem></Screen>

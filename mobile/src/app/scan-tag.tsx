@@ -2,6 +2,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Button, Paragraph, Problem, Screen } from '../components/ui'
+import { useIsOpen } from '../components/useIsOpen'
 import { useFleet } from '../fleet/context'
 import { text } from '../text'
 import { useDriver } from '../walkaround/context'
@@ -12,6 +13,7 @@ import { saveStartingScan, type TagReading } from '../walkaround/walkaround'
 /** Finds a vehicle by any of its tags. */
 export default function ScanTag() {
   const router = useRouter()
+  const isOpen = useIsOpen()
   const { fleet } = useFleet()
   const user = useDriver()
   const { walkaround } = useLocalSearchParams<{ walkaround?: string }>()
@@ -29,7 +31,7 @@ export default function ScanTag() {
         },
         { silent: true },
       )
-      router.replace({ pathname: '/begin', params: { vehicle: tag.vehicleId, scan, walkaround } })
+      if (isOpen()) router.replace({ pathname: '/begin', params: { vehicle: tag.vehicleId, scan, walkaround } })
     } catch {
       setProblem(text('something_wrong'))
     }

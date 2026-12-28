@@ -231,8 +231,8 @@ describe('trailers', () => {
   })
 
   test('are told from trucks by the name of the type', () => {
-    expect(['Tractor', 'Straight truck', 'Day cab tractor'].map(canTow)).toEqual([true, true, true])
-    expect(['Trailer', 'Bus', 'Truck trailer', 'Dolly'].map(canTow)).toEqual([false, false, false, false])
+    expect(['Tractor', 'Straight truck', 'Semi'].map(canTow)).toEqual([true, true, true])
+    expect(['Trailer', 'Bus', 'Truck trailer'].map(canTow)).toEqual([false, false, false])
     expect(['Trailer', 'Truck trailer', 'Dolly'].map(canBeTowed)).toEqual([true, true, true])
     expect(['Tractor', 'Straight truck', 'Bus'].map(canBeTowed)).toEqual([false, false, false])
   })
@@ -363,6 +363,21 @@ describe('answers', () => {
     expect(await button('Front, Done, 1 defect')).toBeTruthy()
     // It counts for the vehicle at once.
     expect(await screen.findByText('Do not operate')).toBeTruthy()
+  })
+
+  test('going back while a photo is saved leaves the driver where they went', async () => {
+    let finish = () => {}
+    await openFront()
+    await answer('Lights: Defect')
+    await press('Take a photo of Lights')
+    jest.mocked(savePhoto).mockImplementationOnce(
+      (id) => new Promise((resolve) => (finish = () => resolve({ id, sha256: 'ab'.repeat(32) }))),
+    )
+    await press('Take the photo')
+    await act(async () => testRouter.back())
+    await act(async () => finish())
+    expect(await screen.findByLabelText('Photo 1 of Lights')).toBeTruthy()
+    expect(screen.getByRole('radio', { name: 'Glass: OK' })).toBeTruthy()
   })
 
   test('keep the note and photos when the driver changes their mind', async () => {

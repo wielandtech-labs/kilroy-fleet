@@ -75,11 +75,11 @@ export interface Candidate {
 }
 
 /**
- * Vehicle types have no field for this, so their names decide. Anything that is not named after a
- * vehicle that drives itself can be towed.
+ * Vehicle types have no field for this, so their names decide. A type with a name of its own, such
+ * as "Semi", gets both: a button too many is better than a trailer that cannot be added.
  */
 export function canTow(typeName: string): boolean {
-  return /tractor|truck/i.test(typeName) && !/trailer/i.test(typeName)
+  return !/trailer|bus\b/i.test(typeName)
 }
 
 export function canBeTowed(typeName: string): boolean {
@@ -294,7 +294,8 @@ export async function loadWalkaround(database: FleetDatabase, user: string, id: 
   )) {
     inspections.push(await readInspection(database, inspection))
   }
-  return { id, type: row.inspection_type, inspections }
+  // It may have been deleted between the two queries.
+  return inspections.length === 0 ? null : { id, type: row.inspection_type, inspections }
 }
 
 export interface WalkaroundSummary {
