@@ -150,3 +150,67 @@ amendments:
               $ref: ../schemas/inspections.yaml#/Amendment
       default:
         $ref: ../openapi.yaml#/components/responses/Error
+
+log:
+  get:
+    operationId: listInspectionLog
+    summary: List submitted and missed inspections together
+    description: >-
+      Managers and admins. The latest comes first. A missed inspection has no driver and no
+      verification level, so it is left out if there is a filter for either. The entry's
+      `time_zone` decides the day that it belongs to.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - name: site_id
+        in: query
+        description: Leave out vehicles that are at another site now.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - name: vehicle_id
+        in: query
+        description: Leave out other vehicles.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - name: driver_id
+        in: query
+        description: Leave out inspections that other people signed.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - name: from_day
+        in: query
+        description: Leave out earlier days.
+        schema:
+          $ref: ../schemas/schedules.yaml#/Day
+      - name: to_day
+        in: query
+        description: Leave out later days.
+        schema:
+          $ref: ../schemas/schedules.yaml#/Day
+      - name: inspection_type
+        in: query
+        description: Leave out other inspection types.
+        schema:
+          $ref: ../schemas/enums.yaml#/InspectionType
+      - name: result
+        in: query
+        description: Leave out other results.
+        schema:
+          $ref: ../schemas/inspections.yaml#/InspectionResult
+      - name: verification_level
+        in: query
+        description: Leave out other levels, and inspections that need no scans.
+        schema:
+          $ref: ../schemas/enums.yaml#/ScanVerdict
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of inspections.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/inspections.yaml#/InspectionLog
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

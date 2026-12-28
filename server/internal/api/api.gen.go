@@ -248,6 +248,27 @@ func (e FmcsaItem) Valid() bool {
 	}
 }
 
+// Defines values for InspectionResult.
+const (
+	InspectionResultDefects   InspectionResult = "defects"
+	InspectionResultMissed    InspectionResult = "missed"
+	InspectionResultNoDefects InspectionResult = "no_defects"
+)
+
+// Valid indicates whether the value is a known member of the InspectionResult enum.
+func (e InspectionResult) Valid() bool {
+	switch e {
+	case InspectionResultDefects:
+		return true
+	case InspectionResultMissed:
+		return true
+	case InspectionResultNoDefects:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InspectionType.
 const (
 	InspectionTypePostTrip InspectionType = "post_trip"
@@ -1072,6 +1093,11 @@ type Inspection struct {
 	// RecordSha256 The SHA-256 of `record` in the form of RFC 8785, in hex.
 	RecordSha256 string `json:"record_sha256"`
 
+	// TimeZone Decides the day that the inspection belongs to. It is the time zone of the inspection that was expected on that day, or if there was none, that of the vehicle's site now.
+	//
+	// Example: America/Chicago
+	TimeZone InspectionTimeZone `json:"time_zone"`
+
 	// UnscannedZoneIds Zones where the template version requires a scan, but the record has none, not even a failed one.
 	UnscannedZoneIds []Id `json:"unscanned_zone_ids"`
 
@@ -1107,6 +1133,46 @@ type InspectionList struct {
 	NextCursor *NextCursor `json:"next_cursor"`
 }
 
+// InspectionLog defines model for InspectionLog.
+type InspectionLog struct {
+	Items []InspectionLogEntry `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// InspectionLogEntry defines model for InspectionLogEntry.
+type InspectionLogEntry struct {
+	// At When the inspection was completed, or the deadline if it was missed.
+	At time.Time `json:"at"`
+
+	// DriverId Who signed it. Left out if it was missed.
+	DriverId *Id `json:"driver_id,omitempty"`
+
+	// Id Of the inspection, or of the expected inspection if it was missed.
+	Id             Id             `json:"id"`
+	InspectionType InspectionType `json:"inspection_type"`
+
+	// Result Whether the driver reported any defect, or `missed` for an expected inspection that never arrived.
+	Result InspectionResult `json:"result"`
+
+	// SiteId The vehicle's site now.
+	SiteId Id `json:"site_id"`
+
+	// TimeZone Decides the day that the inspection belongs to. It is the time zone of the inspection that was expected on that day, or if there was none, that of the vehicle's site now.
+	//
+	// Example: America/Chicago
+	TimeZone InspectionTimeZone `json:"time_zone"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id `json:"vehicle_id"`
+
+	// VerificationLevel As in the inspection. Left out if it was missed, or needed no scans.
+	VerificationLevel *ScanVerdict `json:"verification_level,omitempty"`
+}
+
 // InspectionRecord What the driver signed. The server returns it with times in UTC, cut to microseconds, and with each list in the order of its IDs. The signature's hash covers exactly that form, as described in docs/CONTRACTS.md.
 type InspectionRecord struct {
 	// Answers One for each component of the template version.
@@ -1136,6 +1202,9 @@ type InspectionRecord struct {
 	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
 	WalkaroundId Id `json:"walkaround_id"`
 }
+
+// InspectionResult Whether the driver reported any defect, or `missed` for an expected inspection that never arrived.
+type InspectionResult string
 
 // InspectionSignature defines model for InspectionSignature.
 type InspectionSignature struct {
@@ -1196,6 +1265,11 @@ type InspectionSummary struct {
 	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
 	WalkaroundId Id `json:"walkaround_id"`
 }
+
+// InspectionTimeZone Decides the day that the inspection belongs to. It is the time zone of the inspection that was expected on that day, or if there was none, that of the vehicle's site now.
+//
+// Example: America/Chicago
+type InspectionTimeZone = string
 
 // InspectionType defines model for InspectionType.
 type InspectionType string
@@ -1610,8 +1684,11 @@ type ScanVerdictDetail struct {
 	// ScanId A UUIDv7.
 	//
 	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
-	ScanId  Id          `json:"scan_id"`
-	Verdict ScanVerdict `json:"verdict"`
+	ScanId Id `json:"scan_id"`
+
+	// ScannedAt The scan's `phone_time`, corrected by how far the phone's clock was off at sync. Never later than `received_at`.
+	ScannedAt time.Time   `json:"scanned_at"`
+	Verdict   ScanVerdict `json:"verdict"`
 }
 
 // Schedule Belongs to either a site or a vehicle.
@@ -2509,6 +2586,39 @@ type ListExpectedInspectionsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListInspectionLogParams defines parameters for ListInspectionLog.
+type ListInspectionLogParams struct {
+	// SiteId Leave out vehicles that are at another site now.
+	SiteId *Id `form:"site_id,omitempty" json:"site_id,omitempty"`
+
+	// VehicleId Leave out other vehicles.
+	VehicleId *Id `form:"vehicle_id,omitempty" json:"vehicle_id,omitempty"`
+
+	// DriverId Leave out inspections that other people signed.
+	DriverId *Id `form:"driver_id,omitempty" json:"driver_id,omitempty"`
+
+	// FromDay Leave out earlier days.
+	FromDay *Day `form:"from_day,omitempty" json:"from_day,omitempty"`
+
+	// ToDay Leave out later days.
+	ToDay *Day `form:"to_day,omitempty" json:"to_day,omitempty"`
+
+	// InspectionType Leave out other inspection types.
+	InspectionType *InspectionType `form:"inspection_type,omitempty" json:"inspection_type,omitempty"`
+
+	// Result Leave out other results.
+	Result *InspectionResult `form:"result,omitempty" json:"result,omitempty"`
+
+	// VerificationLevel Leave out other levels, and inspections that need no scans.
+	VerificationLevel *ScanVerdict `form:"verification_level,omitempty" json:"verification_level,omitempty"`
+
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListInspectionsParams defines parameters for ListInspections.
 type ListInspectionsParams struct {
 	// VehicleId Leave out other vehicles.
@@ -2880,6 +2990,9 @@ type ServerInterface interface {
 	// ExcuseExpectedInspection Excuse an expected inspection
 	// (POST /api/v1/expected-inspections/{expected_inspection_id}/excuse)
 	ExcuseExpectedInspection(w http.ResponseWriter, r *http.Request, expectedInspectionId Id)
+	// ListInspectionLog List submitted and missed inspections together
+	// (GET /api/v1/inspection-log)
+	ListInspectionLog(w http.ResponseWriter, r *http.Request, params ListInspectionLogParams)
 	// ListInspections List submitted inspections
 	// (GET /api/v1/inspections)
 	ListInspections(w http.ResponseWriter, r *http.Request, params ListInspectionsParams)
@@ -3173,6 +3286,12 @@ func (_ Unimplemented) UndoExpectedInspectionExcuse(w http.ResponseWriter, r *ht
 // ExcuseExpectedInspection Excuse an expected inspection
 // (POST /api/v1/expected-inspections/{expected_inspection_id}/excuse)
 func (_ Unimplemented) ExcuseExpectedInspection(w http.ResponseWriter, r *http.Request, expectedInspectionId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListInspectionLog List submitted and missed inspections together
+// (GET /api/v1/inspection-log)
+func (_ Unimplemented) ListInspectionLog(w http.ResponseWriter, r *http.Request, params ListInspectionLogParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4214,6 +4333,156 @@ func (siw *ServerInterfaceWrapper) ExcuseExpectedInspection(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExcuseExpectedInspection(w, r, expectedInspectionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListInspectionLog operation middleware
+func (siw *ServerInterfaceWrapper) ListInspectionLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListInspectionLogParams
+
+	// ------------- Optional query parameter "site_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "site_id", r.URL.Query(), &params.SiteId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "site_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "site_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "vehicle_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "vehicle_id", r.URL.Query(), &params.VehicleId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "vehicle_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "driver_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "driver_id", r.URL.Query(), &params.DriverId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "driver_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "driver_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from_day" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from_day", r.URL.Query(), &params.FromDay, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from_day"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from_day", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to_day" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to_day", r.URL.Query(), &params.ToDay, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to_day"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to_day", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "inspection_type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "inspection_type", r.URL.Query(), &params.InspectionType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "inspection_type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "inspection_type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "result" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "result", r.URL.Query(), &params.Result, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "result"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "result", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "verification_level" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "verification_level", r.URL.Query(), &params.VerificationLevel, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "verification_level"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "verification_level", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListInspectionLog(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6264,6 +6533,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v1/expected-inspections/{expected_inspection_id}/excuse", wrapper.ExcuseExpectedInspection)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/inspection-log", wrapper.ListInspectionLog)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/inspections", wrapper.ListInspections)
 	})
 	r.Group(func(r chi.Router) {
@@ -7171,6 +7443,45 @@ type ExcuseExpectedInspectiondefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ExcuseExpectedInspectiondefaultApplicationProblemPlusJSONResponse) VisitExcuseExpectedInspectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInspectionLogRequestObject struct {
+	Params ListInspectionLogParams
+}
+
+type ListInspectionLogResponseObject interface {
+	VisitListInspectionLogResponse(w http.ResponseWriter) error
+}
+
+type ListInspectionLog200JSONResponse InspectionLog
+
+func (response ListInspectionLog200JSONResponse) VisitListInspectionLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListInspectionLogdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListInspectionLogdefaultApplicationProblemPlusJSONResponse) VisitListInspectionLogResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -9598,6 +9909,9 @@ type StrictServerInterface interface {
 	// ExcuseExpectedInspection Excuse an expected inspection
 	// (POST /api/v1/expected-inspections/{expected_inspection_id}/excuse)
 	ExcuseExpectedInspection(ctx context.Context, request ExcuseExpectedInspectionRequestObject) (ExcuseExpectedInspectionResponseObject, error)
+	// ListInspectionLog List submitted and missed inspections together
+	// (GET /api/v1/inspection-log)
+	ListInspectionLog(ctx context.Context, request ListInspectionLogRequestObject) (ListInspectionLogResponseObject, error)
 	// ListInspections List submitted inspections
 	// (GET /api/v1/inspections)
 	ListInspections(ctx context.Context, request ListInspectionsRequestObject) (ListInspectionsResponseObject, error)
@@ -10369,6 +10683,32 @@ func (sh *strictHandler) ExcuseExpectedInspection(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExcuseExpectedInspectionResponseObject); ok {
 		if err := validResponse.VisitExcuseExpectedInspectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListInspectionLog operation middleware
+func (sh *strictHandler) ListInspectionLog(w http.ResponseWriter, r *http.Request, params ListInspectionLogParams) {
+	var request ListInspectionLogRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListInspectionLog(ctx, request.(ListInspectionLogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListInspectionLog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListInspectionLogResponseObject); ok {
+		if err := validResponse.VisitListInspectionLogResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

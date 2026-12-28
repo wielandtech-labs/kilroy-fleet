@@ -196,6 +196,35 @@ func (q *Queries) InsertWalkaround(ctx context.Context, arg InsertWalkaroundPara
 	return err
 }
 
+const inspectionTimeZone = `-- name: InspectionTimeZone :one
+SELECT coalesce((
+  SELECT x.time_zone FROM expected_inspections x
+  WHERE x.org_id = i.org_id AND x.vehicle_id = i.vehicle_id AND x.inspection_type = t.inspection_type
+    AND x.day BETWEEN (i.completed_at AT TIME ZONE 'UTC')::date - 1 AND (i.completed_at AT TIME ZONE 'UTC')::date + 1
+    AND x.day = (i.completed_at AT TIME ZONE x.time_zone)::date
+  ORDER BY x.day
+  LIMIT 1
+), s.time_zone)::text AS time_zone
+FROM inspections i
+  JOIN template_versions t ON t.org_id = i.org_id AND t.id = i.template_version_id
+  JOIN vehicles v ON v.org_id = i.org_id AND v.id = i.vehicle_id
+  JOIN sites s ON s.org_id = v.org_id AND s.id = v.site_id
+WHERE i.org_id = $1 AND i.id = $2
+`
+
+type InspectionTimeZoneParams struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
+// The same as in ListInspectionLog.
+func (q *Queries) InspectionTimeZone(ctx context.Context, arg InspectionTimeZoneParams) (string, error) {
+	row := q.db.QueryRow(ctx, inspectionTimeZone, arg.OrgID, arg.ID)
+	var time_zone string
+	err := row.Scan(&time_zone)
+	return time_zone, err
+}
+
 const listAmendments = `-- name: ListAmendments :many
 SELECT id, author_id, created_at, text FROM amendments
 WHERE org_id = $1 AND inspection_id = $2
@@ -313,6 +342,148 @@ func (q *Queries) ListInspectionIDs(ctx context.Context, orgID uuid.UUID) ([]uui
 	return items, nil
 }
 
+const listInspectionLog = `-- name: ListInspectionLog :many
+SELECT i.id, i.vehicle_id, v.site_id, t.inspection_type, i.completed_at,
+  coalesce(e.time_zone, s.time_zone)::text AS time_zone, r.result, w.driver_id, l.level
+FROM inspections i
+  JOIN walkarounds w ON w.org_id = i.org_id AND w.id = i.walkaround_id
+  JOIN template_versions t ON t.org_id = i.org_id AND t.id = i.template_version_id
+  JOIN vehicles v ON v.org_id = i.org_id AND v.id = i.vehicle_id
+  JOIN sites s ON s.org_id = v.org_id AND s.id = v.site_id
+  -- The days of two rows can overlap after a change of time zone. The earlier one counts.
+  LEFT JOIN LATERAL (
+    SELECT x.day, x.time_zone FROM expected_inspections x
+    WHERE x.org_id = i.org_id AND x.vehicle_id = i.vehicle_id AND x.inspection_type = t.inspection_type
+      AND x.day BETWEEN (i.completed_at AT TIME ZONE 'UTC')::date - 1 AND (i.completed_at AT TIME ZONE 'UTC')::date + 1
+      AND x.day = (i.completed_at AT TIME ZONE x.time_zone)::date
+    ORDER BY x.day
+    LIMIT 1
+  ) e ON true
+  CROSS JOIN LATERAL (
+    SELECT (CASE WHEN EXISTS (
+      SELECT FROM answers a WHERE a.org_id = i.org_id AND a.inspection_id = i.id AND a.result = 'defect'
+    ) THEN 'defects' ELSE 'no_defects' END)::text AS result
+  ) r
+  CROSS JOIN LATERAL (
+    SELECT (CASE
+      WHEN count(*) = 0 THEN ''
+      WHEN EXISTS (
+        SELECT FROM zone_scans z WHERE z.org_id = i.org_id AND z.inspection_id = i.id
+          AND NOT EXISTS (SELECT FROM scan_verdicts sv WHERE sv.org_id = z.org_id AND sv.scan_id = z.id)
+      ) THEN 'pending'
+      ELSE (ARRAY['rejected', 'unverified', 'basic', 'strong'])[min(best.rank)]
+    END)::text AS level
+    FROM (
+      -- The best scan of each zone that needs one. A zone without scans is unverified.
+      SELECT coalesce(max(array_position(ARRAY['rejected', 'unverified', 'basic', 'strong'], latest.verdict)), 2) AS rank
+      FROM jsonb_array_elements(t.content->'zones') zone
+        LEFT JOIN zone_scans z ON z.org_id = i.org_id AND z.inspection_id = i.id AND z.zone_id = (zone->>'id')::uuid
+        LEFT JOIN LATERAL (
+          SELECT sv.verdict FROM scan_verdicts sv
+          WHERE sv.org_id = z.org_id AND sv.scan_id = z.id
+          ORDER BY sv.number DESC
+          LIMIT 1
+        ) latest ON true
+      WHERE (zone->>'requires_scan')::boolean
+      GROUP BY zone->>'id'
+    ) best
+  ) l
+WHERE i.org_id = $1
+  AND ($2::uuid IS NULL OR v.site_id = $2)
+  AND ($3::uuid IS NULL OR i.vehicle_id = $3)
+  AND ($4::uuid IS NULL OR w.driver_id = $4)
+  AND ($5::text IS NULL OR t.inspection_type = $5)
+  AND ($6::text IS NULL OR r.result = $6)
+  AND ($7::text IS NULL OR l.level = $7)
+  AND ($8::timestamptz IS NULL OR i.completed_at >= $8)
+  AND ($9::timestamptz IS NULL OR i.completed_at < $9)
+  AND ($10::date IS NULL OR coalesce(e.day, (i.completed_at AT TIME ZONE s.time_zone)::date) >= $10)
+  AND ($11::date IS NULL OR coalesce(e.day, (i.completed_at AT TIME ZONE s.time_zone)::date) <= $11)
+  AND ($12::timestamptz IS NULL
+    OR (i.completed_at, i.id) < ($12, $13::uuid))
+ORDER BY i.completed_at DESC, i.id DESC
+LIMIT $14
+`
+
+type ListInspectionLogParams struct {
+	OrgID          uuid.UUID
+	SiteID         *uuid.UUID
+	VehicleID      *uuid.UUID
+	DriverID       *uuid.UUID
+	InspectionType *string
+	Result         *string
+	Level          *string
+	FromTime       *time.Time
+	ToTime         *time.Time
+	FromDay        *time.Time
+	ToDay          *time.Time
+	BeforeTime     *time.Time
+	BeforeID       *uuid.UUID
+	MaxRows        int32
+}
+
+type ListInspectionLogRow struct {
+	ID             uuid.UUID
+	VehicleID      uuid.UUID
+	SiteID         uuid.UUID
+	InspectionType string
+	CompletedAt    time.Time
+	TimeZone       string
+	Result         string
+	DriverID       uuid.UUID
+	Level          string
+}
+
+// Submitted inspections with what the dashboard filters on, the latest first. If an
+// inspection was expected of the vehicle on that day, even if another one counts for it, the
+// time zone of the expected one decides the day. Otherwise that of the vehicle's site does. From_time and to_time are any times safely around those days, so that the
+// index helps. The level follows the same rules as verdict.Level, and is empty if the template
+// needs no scans.
+func (q *Queries) ListInspectionLog(ctx context.Context, arg ListInspectionLogParams) ([]ListInspectionLogRow, error) {
+	rows, err := q.db.Query(ctx, listInspectionLog,
+		arg.OrgID,
+		arg.SiteID,
+		arg.VehicleID,
+		arg.DriverID,
+		arg.InspectionType,
+		arg.Result,
+		arg.Level,
+		arg.FromTime,
+		arg.ToTime,
+		arg.FromDay,
+		arg.ToDay,
+		arg.BeforeTime,
+		arg.BeforeID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListInspectionLogRow
+	for rows.Next() {
+		var i ListInspectionLogRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VehicleID,
+			&i.SiteID,
+			&i.InspectionType,
+			&i.CompletedAt,
+			&i.TimeZone,
+			&i.Result,
+			&i.DriverID,
+			&i.Level,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listInspections = `-- name: ListInspections :many
 SELECT i.id, i.walkaround_id, i.vehicle_id, w.driver_id, i.template_version_id, t.inspection_type, i.completed_at, i.received_at
 FROM inspections i
@@ -386,6 +557,80 @@ func (q *Queries) ListInspections(ctx context.Context, arg ListInspectionsParams
 			&i.InspectionType,
 			&i.CompletedAt,
 			&i.ReceivedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMissedInspections = `-- name: ListMissedInspections :many
+SELECT e.id, e.vehicle_id, v.site_id, e.inspection_type, e.deadline_at, e.time_zone
+FROM expected_inspections e JOIN vehicles v ON v.org_id = e.org_id AND v.id = e.vehicle_id
+WHERE e.org_id = $1 AND e.status = 'missed'
+  AND ($2::uuid IS NULL OR v.site_id = $2)
+  AND ($3::uuid IS NULL OR e.vehicle_id = $3)
+  AND ($4::text IS NULL OR e.inspection_type = $4)
+  AND ($5::date IS NULL OR e.day >= $5)
+  AND ($6::date IS NULL OR e.day <= $6)
+  AND ($7::timestamptz IS NULL
+    OR (e.deadline_at, e.id) < ($7, $8::uuid))
+ORDER BY e.deadline_at DESC, e.id DESC
+LIMIT $9
+`
+
+type ListMissedInspectionsParams struct {
+	OrgID          uuid.UUID
+	SiteID         *uuid.UUID
+	VehicleID      *uuid.UUID
+	InspectionType *string
+	FromDay        *time.Time
+	ToDay          *time.Time
+	BeforeTime     *time.Time
+	BeforeID       *uuid.UUID
+	MaxRows        int32
+}
+
+type ListMissedInspectionsRow struct {
+	ID             uuid.UUID
+	VehicleID      uuid.UUID
+	SiteID         uuid.UUID
+	InspectionType string
+	DeadlineAt     time.Time
+	TimeZone       string
+}
+
+// The one with the latest deadline first.
+func (q *Queries) ListMissedInspections(ctx context.Context, arg ListMissedInspectionsParams) ([]ListMissedInspectionsRow, error) {
+	rows, err := q.db.Query(ctx, listMissedInspections,
+		arg.OrgID,
+		arg.SiteID,
+		arg.VehicleID,
+		arg.InspectionType,
+		arg.FromDay,
+		arg.ToDay,
+		arg.BeforeTime,
+		arg.BeforeID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMissedInspectionsRow
+	for rows.Next() {
+		var i ListMissedInspectionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VehicleID,
+			&i.SiteID,
+			&i.InspectionType,
+			&i.DeadlineAt,
+			&i.TimeZone,
 		); err != nil {
 			return nil, err
 		}

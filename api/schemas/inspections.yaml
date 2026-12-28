@@ -141,6 +141,7 @@ Inspection:
     - phone_time_at_sync
     - received_at
     - completed_at
+    - time_zone
     - verdicts
     - unscanned_zone_ids
     - amendments
@@ -166,6 +167,8 @@ Inspection:
       description: >-
         When the driver signed, corrected by how far the phone's clock was off at sync. Never
         later than `received_at`.
+    time_zone:
+      $ref: "#/InspectionTimeZone"
     verification_level:
       allOf:
         - $ref: enums.yaml#/ScanVerdict
@@ -192,10 +195,16 @@ Inspection:
 
 ScanVerdictDetail:
   type: object
-  required: [scan_id, verdict, reasons, flags]
+  required: [scan_id, scanned_at, verdict, reasons, flags]
   properties:
     scan_id:
       $ref: common.yaml#/Id
+    scanned_at:
+      type: string
+      format: date-time
+      description: >-
+        The scan's `phone_time`, corrected by how far the phone's clock was off at sync. Never
+        later than `received_at`.
     verdict:
       $ref: enums.yaml#/ScanVerdict
     reasons:
@@ -252,6 +261,64 @@ InspectionList:
       type: array
       items:
         $ref: "#/InspectionSummary"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+InspectionTimeZone:
+  type: string
+  description: >-
+    Decides the day that the inspection belongs to. It is the time zone of the inspection that
+    was expected on that day, or if there was none, that of the vehicle's site now.
+  example: America/Chicago
+
+InspectionResult:
+  type: string
+  description: >-
+    Whether the driver reported any defect, or `missed` for an expected inspection that never
+    arrived.
+  enum: [no_defects, defects, missed]
+
+InspectionLogEntry:
+  type: object
+  required: [id, vehicle_id, site_id, inspection_type, at, time_zone, result]
+  properties:
+    id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: Of the inspection, or of the expected inspection if it was missed.
+    vehicle_id:
+      $ref: common.yaml#/Id
+    site_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: The vehicle's site now.
+    inspection_type:
+      $ref: enums.yaml#/InspectionType
+    at:
+      type: string
+      format: date-time
+      description: When the inspection was completed, or the deadline if it was missed.
+    time_zone:
+      $ref: "#/InspectionTimeZone"
+    result:
+      $ref: "#/InspectionResult"
+    driver_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: Who signed it. Left out if it was missed.
+    verification_level:
+      allOf:
+        - $ref: enums.yaml#/ScanVerdict
+      description: As in the inspection. Left out if it was missed, or needed no scans.
+
+InspectionLog:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/InspectionLogEntry"
     next_cursor:
       $ref: common.yaml#/NextCursor
 

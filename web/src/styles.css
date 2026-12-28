@@ -233,6 +233,18 @@ output.note { display: block; }
 .answers { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .answers span { padding: 0.375rem 0.75rem; border: 1px solid var(--control-line); border-radius: 6px; font-weight: 600; }
 
+/* Inspections */
+.table-hint { margin-bottom: 0.75rem; }
+.details .wide { grid-column: 1 / -1; }
+.details .badge { margin-bottom: 0.25rem; }
+.card .details + .hint { margin-top: 1rem; }
+.as-written { white-space: pre-line; overflow-wrap: anywhere; }
+.scan { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; width: 100%; padding: 0.75rem 1rem; border-left: 4px solid var(--control-line); background: var(--background); }
+.scan p + p, .scan .note { margin: 0; }
+.photos { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.5rem; padding: 0; list-style: none; }
+.components > li:has(.photos) { align-items: flex-start; }
+.photos img { display: block; width: 9rem; height: 9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--background); object-fit: cover; }
+
 /* gallery.html, for developers */
 .gallery { max-width: 64rem; margin: 0 auto; padding: 1rem; }
 .gallery > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; margin-top: 2rem; }

@@ -81,6 +81,104 @@ WHERE i.org_id = @org_id
 ORDER BY i.completed_at DESC, i.id DESC
 LIMIT @max_rows;
 
+-- name: ListInspectionLog :many
+-- Submitted inspections with what the dashboard filters on, the latest first. If an
+-- inspection was expected of the vehicle on that day, even if another one counts for it, the
+-- time zone of the expected one decides the day. Otherwise that of the vehicle's site does. From_time and to_time are any times safely around those days, so that the
+-- index helps. The level follows the same rules as verdict.Level, and is empty if the template
+-- needs no scans.
+SELECT i.id, i.vehicle_id, v.site_id, t.inspection_type, i.completed_at,
+  coalesce(e.time_zone, s.time_zone)::text AS time_zone, r.result, w.driver_id, l.level
+FROM inspections i
+  JOIN walkarounds w ON w.org_id = i.org_id AND w.id = i.walkaround_id
+  JOIN template_versions t ON t.org_id = i.org_id AND t.id = i.template_version_id
+  JOIN vehicles v ON v.org_id = i.org_id AND v.id = i.vehicle_id
+  JOIN sites s ON s.org_id = v.org_id AND s.id = v.site_id
+  -- The days of two rows can overlap after a change of time zone. The earlier one counts.
+  LEFT JOIN LATERAL (
+    SELECT x.day, x.time_zone FROM expected_inspections x
+    WHERE x.org_id = i.org_id AND x.vehicle_id = i.vehicle_id AND x.inspection_type = t.inspection_type
+      AND x.day BETWEEN (i.completed_at AT TIME ZONE 'UTC')::date - 1 AND (i.completed_at AT TIME ZONE 'UTC')::date + 1
+      AND x.day = (i.completed_at AT TIME ZONE x.time_zone)::date
+    ORDER BY x.day
+    LIMIT 1
+  ) e ON true
+  CROSS JOIN LATERAL (
+    SELECT (CASE WHEN EXISTS (
+      SELECT FROM answers a WHERE a.org_id = i.org_id AND a.inspection_id = i.id AND a.result = 'defect'
+    ) THEN 'defects' ELSE 'no_defects' END)::text AS result
+  ) r
+  CROSS JOIN LATERAL (
+    SELECT (CASE
+      WHEN count(*) = 0 THEN ''
+      WHEN EXISTS (
+        SELECT FROM zone_scans z WHERE z.org_id = i.org_id AND z.inspection_id = i.id
+          AND NOT EXISTS (SELECT FROM scan_verdicts sv WHERE sv.org_id = z.org_id AND sv.scan_id = z.id)
+      ) THEN 'pending'
+      ELSE (ARRAY['rejected', 'unverified', 'basic', 'strong'])[min(best.rank)]
+    END)::text AS level
+    FROM (
+      -- The best scan of each zone that needs one. A zone without scans is unverified.
+      SELECT coalesce(max(array_position(ARRAY['rejected', 'unverified', 'basic', 'strong'], latest.verdict)), 2) AS rank
+      FROM jsonb_array_elements(t.content->'zones') zone
+        LEFT JOIN zone_scans z ON z.org_id = i.org_id AND z.inspection_id = i.id AND z.zone_id = (zone->>'id')::uuid
+        LEFT JOIN LATERAL (
+          SELECT sv.verdict FROM scan_verdicts sv
+          WHERE sv.org_id = z.org_id AND sv.scan_id = z.id
+          ORDER BY sv.number DESC
+          LIMIT 1
+        ) latest ON true
+      WHERE (zone->>'requires_scan')::boolean
+      GROUP BY zone->>'id'
+    ) best
+  ) l
+WHERE i.org_id = @org_id
+  AND (sqlc.narg('site_id')::uuid IS NULL OR v.site_id = sqlc.narg('site_id'))
+  AND (sqlc.narg('vehicle_id')::uuid IS NULL OR i.vehicle_id = sqlc.narg('vehicle_id'))
+  AND (sqlc.narg('driver_id')::uuid IS NULL OR w.driver_id = sqlc.narg('driver_id'))
+  AND (sqlc.narg('inspection_type')::text IS NULL OR t.inspection_type = sqlc.narg('inspection_type'))
+  AND (sqlc.narg('result')::text IS NULL OR r.result = sqlc.narg('result'))
+  AND (sqlc.narg('level')::text IS NULL OR l.level = sqlc.narg('level'))
+  AND (sqlc.narg('from_time')::timestamptz IS NULL OR i.completed_at >= sqlc.narg('from_time'))
+  AND (sqlc.narg('to_time')::timestamptz IS NULL OR i.completed_at < sqlc.narg('to_time'))
+  AND (sqlc.narg('from_day')::date IS NULL OR coalesce(e.day, (i.completed_at AT TIME ZONE s.time_zone)::date) >= sqlc.narg('from_day'))
+  AND (sqlc.narg('to_day')::date IS NULL OR coalesce(e.day, (i.completed_at AT TIME ZONE s.time_zone)::date) <= sqlc.narg('to_day'))
+  AND (sqlc.narg('before_time')::timestamptz IS NULL
+    OR (i.completed_at, i.id) < (sqlc.narg('before_time'), sqlc.narg('before_id')::uuid))
+ORDER BY i.completed_at DESC, i.id DESC
+LIMIT @max_rows;
+
+-- name: InspectionTimeZone :one
+-- The same as in ListInspectionLog.
+SELECT coalesce((
+  SELECT x.time_zone FROM expected_inspections x
+  WHERE x.org_id = i.org_id AND x.vehicle_id = i.vehicle_id AND x.inspection_type = t.inspection_type
+    AND x.day BETWEEN (i.completed_at AT TIME ZONE 'UTC')::date - 1 AND (i.completed_at AT TIME ZONE 'UTC')::date + 1
+    AND x.day = (i.completed_at AT TIME ZONE x.time_zone)::date
+  ORDER BY x.day
+  LIMIT 1
+), s.time_zone)::text AS time_zone
+FROM inspections i
+  JOIN template_versions t ON t.org_id = i.org_id AND t.id = i.template_version_id
+  JOIN vehicles v ON v.org_id = i.org_id AND v.id = i.vehicle_id
+  JOIN sites s ON s.org_id = v.org_id AND s.id = v.site_id
+WHERE i.org_id = @org_id AND i.id = @id;
+
+-- name: ListMissedInspections :many
+-- The one with the latest deadline first.
+SELECT e.id, e.vehicle_id, v.site_id, e.inspection_type, e.deadline_at, e.time_zone
+FROM expected_inspections e JOIN vehicles v ON v.org_id = e.org_id AND v.id = e.vehicle_id
+WHERE e.org_id = @org_id AND e.status = 'missed'
+  AND (sqlc.narg('site_id')::uuid IS NULL OR v.site_id = sqlc.narg('site_id'))
+  AND (sqlc.narg('vehicle_id')::uuid IS NULL OR e.vehicle_id = sqlc.narg('vehicle_id'))
+  AND (sqlc.narg('inspection_type')::text IS NULL OR e.inspection_type = sqlc.narg('inspection_type'))
+  AND (sqlc.narg('from_day')::date IS NULL OR e.day >= sqlc.narg('from_day'))
+  AND (sqlc.narg('to_day')::date IS NULL OR e.day <= sqlc.narg('to_day'))
+  AND (sqlc.narg('before_time')::timestamptz IS NULL
+    OR (e.deadline_at, e.id) < (sqlc.narg('before_time'), sqlc.narg('before_id')::uuid))
+ORDER BY e.deadline_at DESC, e.id DESC
+LIMIT @max_rows;
+
 -- name: TagAt :one
 -- A tag, and where it was at a time. It was in at most one zone.
 SELECT t.id, t.retired_at, t.uid, t.key_version, t.read_key_number, a.vehicle_id, a.zone_id

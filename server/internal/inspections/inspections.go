@@ -53,6 +53,7 @@ type Inspection struct {
 	PhoneTime      time.Time // at sync
 	ReceivedAt     time.Time
 	CompletedAt    time.Time        // when it was signed, corrected for the phone's clock
+	TimeZone       string           // which decides the day that it belongs to
 	Level          *api.ScanVerdict // nil if the template needs no scans
 	Verdicts       []api.ScanVerdictDetail
 	Unscanned      []uuid.UUID
@@ -320,6 +321,10 @@ func get(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Inspection, e
 	if err != nil {
 		return Inspection{}, err
 	}
+	timeZone, err := q.InspectionTimeZone(ctx, db.InspectionTimeZoneParams{OrgID: orgID, ID: id})
+	if err != nil {
+		return Inspection{}, err
+	}
 	amendments, err := q.ListAmendments(ctx, db.ListAmendmentsParams{OrgID: orgID, InspectionID: id})
 	if err != nil {
 		return Inspection{}, err
@@ -331,9 +336,13 @@ func get(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Inspection, e
 		Signature: api.InspectionSignature{Id: row.SignatureID, SignerId: row.SignerID, SignedAt: row.SignedAt.UTC(), Statement: row.Statement},
 	}
 	verdicts, judged := make([]api.ScanVerdictDetail, len(scans)), make([]verdict.ZoneVerdict, len(scans))
+	arrived := arrival{row.PhoneTimeAtSync, row.ReceivedAt}
 	for i, scan := range scans {
 		r.Scans[i] = apiScan(scan)
-		verdicts[i] = api.ScanVerdictDetail{ScanId: scan.ID, Verdict: api.ScanVerdict(scan.Verdict), Reasons: scan.Reasons, Flags: scan.Flags}
+		verdicts[i] = api.ScanVerdictDetail{
+			ScanId: scan.ID, ScannedAt: arrived.correct(scan.PhoneTime).UTC(),
+			Verdict: api.ScanVerdict(scan.Verdict), Reasons: scan.Reasons, Flags: scan.Flags,
+		}
 		judged[i] = verdict.ZoneVerdict{ZoneID: scan.ZoneID, Verdict: verdicts[i].Verdict}
 	}
 	for i, a := range answers {
@@ -344,7 +353,7 @@ func get(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Inspection, e
 	}
 	found := Inspection{
 		Record: r, RecordSHA256: hex.EncodeToString(row.RecordSha256), InspectionType: api.InspectionType(version.InspectionType),
-		PhoneTime: row.PhoneTimeAtSync, ReceivedAt: row.ReceivedAt, CompletedAt: row.CompletedAt,
+		PhoneTime: row.PhoneTimeAtSync, ReceivedAt: row.ReceivedAt, CompletedAt: row.CompletedAt, TimeZone: timeZone,
 		Level: verdict.Level(requiredZones(content), judged), Verdicts: verdicts, Unscanned: unscanned(r, content), Amendments: make([]Amendment, len(amendments)),
 	}
 	for i, a := range amendments {

@@ -31,7 +31,7 @@ export function useList<T>(key: readonly unknown[], load: (cursor?: string) => P
     rows: query.data?.items,
     error: query.error,
     busy: query.isPlaceholderData,
-    retry: () => void query.refetch(),
+    retry: (): void => void query.refetch(),
     page: cursors.length + 1,
     next: next ? () => setPlace({ id, cursors: [...cursors, next] }) : undefined,
     previous: cursors.length > 0 ? () => setPlace({ id, cursors: cursors.slice(0, -1) }) : undefined,
