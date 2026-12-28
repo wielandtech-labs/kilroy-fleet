@@ -12,7 +12,7 @@ API_DEPS := api/node_modules/.package-lock.json
 WEB_DEPS := web/node_modules/.package-lock.json
 MOBILE_DEPS := mobile/node_modules/.package-lock.json
 
-.PHONY: generate generate-db generate-api check check-generated check-licenses check-server check-web check-mobile test-integration dev
+.PHONY: generate generate-db generate-api check check-generated check-licenses check-server check-web check-mobile test-integration test-browser build dev
 
 generate: generate-db generate-api
 
@@ -54,6 +54,15 @@ check-mobile: $(MOBILE_DEPS)
 
 test-integration:
 	cd server && go test -tags=integration -count=1 ./...
+
+# Needs Chromium: run `npx playwright install chromium` in web/ once.
+test-browser: build
+	./scripts/test-browser.sh
+
+# Builds server/bin/kilroy with the dashboard inside.
+build: $(WEB_DEPS)
+	cd web && npm run build
+	cd server && go build -trimpath -o bin/kilroy ./cmd/kilroy
 
 dev: $(WEB_DEPS)
 	./scripts/dev.sh

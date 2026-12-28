@@ -53,10 +53,8 @@ func wantProblem(t *testing.T, rec *httptest.ResponseRecorder, status int, code 
 
 func TestRoutes(t *testing.T) {
 	h := newTestServer(io.Discard).Handler()
-	for _, path := range []string{"/", "/healthz"} {
-		if rec := do(t, h, http.MethodGet, path); rec.Code != http.StatusOK {
-			t.Errorf("GET %s = %d, want 200", path, rec.Code)
-		}
+	if rec := do(t, h, http.MethodGet, "/healthz"); rec.Code != http.StatusOK {
+		t.Errorf("GET /healthz = %d, want 200", rec.Code)
 	}
 	wantProblem(t, do(t, h, http.MethodGet, "/api/v1/missing"), http.StatusNotFound, "not_found")
 
@@ -65,6 +63,26 @@ func TestRoutes(t *testing.T) {
 	if got := rec.Header().Get("Allow"); got != "GET" {
 		t.Errorf("Allow = %q, want GET", got)
 	}
+}
+
+// The dashboard gets the addresses that people open, and never hides an API error.
+func TestDashboardRoutes(t *testing.T) {
+	s := newTestServer(io.Discard)
+	s.Dashboard = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { writeText(w, "dashboard") })
+	h := s.Handler()
+	for _, path := range []string{"/", "/vehicles/1", "/reset-password", "/apiary"} {
+		if rec := do(t, h, http.MethodGet, path); rec.Code != http.StatusOK || rec.Body.String() != "dashboard\n" {
+			t.Errorf("GET %s = %d %q, want the dashboard", path, rec.Code, rec.Body)
+		}
+	}
+	if rec := do(t, h, http.MethodGet, "/healthz"); rec.Body.String() != "ok\n" {
+		t.Errorf("GET /healthz = %q", rec.Body)
+	}
+	for _, path := range []string{"/api", "/api/v1/missing"} {
+		wantProblem(t, do(t, h, http.MethodGet, path), http.StatusNotFound, "not_found")
+	}
+	wantProblem(t, do(t, h, http.MethodPost, "/vehicles"), http.StatusNotFound, "not_found")
+	wantProblem(t, do(t, h, http.MethodGet, "/api/v1/password"), http.StatusMethodNotAllowed, "method_not_allowed")
 }
 
 func TestRequestLog(t *testing.T) {

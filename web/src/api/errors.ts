@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { t } from '../text/index.ts'
+import type { Problem } from './client.gen.ts'
+
+/** An answer other than success. Decide what to do from its code, never from a text. */
+export class ApiError extends Error {
+  code: string
+  status: number // 0 if there was no usable answer
+  retryAfter: number // seconds, or 0
+
+  constructor(code: string, status = 0, retryAfter = 0) {
+    super(code)
+    this.name = 'ApiError'
+    this.code = code
+    this.status = status
+    this.retryAfter = retryAfter
+  }
+}
+
+interface Answer {
+  status: number
+  data: unknown
+  headers: Headers
+}
+type Success<R extends Answer> = Extract<R, { status: 200 | 201 | 204 }>['data']
+
+/** Returns the data of a call to the generated client, or throws an ApiError. */
+export async function call<R extends Answer>(request: Promise<R>): Promise<Success<R>> {
+  let answer: R
+  try {
+    answer = await request
+  } catch {
+    // No connection, or something in between answered with a page that is not JSON.
+    throw new ApiError('unreachable')
+  }
+  if (answer.status >= 200 && answer.status < 300) return answer.data as Success<R>
+  const { code } = answer.data as Partial<Problem>
+  throw new ApiError(code ?? 'other', answer.status, Number(answer.headers.get('Retry-After')) || 0)
+}
+
+export function hasCode(error: unknown, code: string): boolean {
+  return error instanceof ApiError && error.code === code
+}
+
+/** Says in plain words what went wrong. */
+export function errorText(error: unknown): string {
+  if (!(error instanceof ApiError)) return t('errors.other')
+  switch (error.code) {
+    case 'too_many_attempts':
+      return t('errors.too_many_attempts', { count: Math.max(1, Math.ceil(error.retryAfter / 60)) })
+    case 'invalid_credentials':
+    case 'invalid_reset_link':
+    case 'unauthenticated':
+    case 'forbidden':
+    case 'not_found':
+    case 'unreachable':
+      return t(`errors.${error.code}`)
+    default:
+      return t('errors.other')
+  }
+}
