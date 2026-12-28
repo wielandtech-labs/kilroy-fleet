@@ -18,7 +18,7 @@ const some: Today = {
 
 function open(path: string, answer: () => Response, role: Role = 'manager') {
   const server = fakeServer(userWith(role), {
-    'GET /api/v1/sites': () => Response.json({ items: [{ id: 'north', name: 'North yard', time_zone: 'UTC' }], next_cursor: null }),
+    'GET /api/v1/sites': () => Response.json({ items: [{ id: 'north', name: 'North yard', time_zone: 'UTC', status: 'active' }], next_cursor: null }),
     'GET /api/v1/today': answer,
   })
   window.history.pushState(null, '', path)

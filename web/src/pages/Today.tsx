@@ -6,7 +6,7 @@ import { call, errorText } from '../api/errors.ts'
 import EmptyState from '../components/EmptyState.tsx'
 import { Filters, useFilters } from '../components/Filters.tsx'
 import Pending from '../components/Pending.tsx'
-import { useSites } from '../lists.ts'
+import { siteOptions, useSites } from '../lists.ts'
 import Page from '../shell/Page.tsx'
 import { calendarDay, dateTime } from '../text/dates.ts'
 import { t } from '../text/index.ts'
@@ -25,7 +25,7 @@ export default function Today() {
   return (
     <Page title={t('today.title')}>
       <Filters
-        filters={[{ name: 'site', label: t('today.site'), type: 'select', options: (sites.data ?? []).map(({ id, name }) => ({ value: id, label: name })) }]}
+        filters={[{ name: 'site', label: t('today.site'), type: 'select', options: siteOptions(sites.data) }]}
         values={filters} onChange={setFilters}
       />
       {today.data ? (
