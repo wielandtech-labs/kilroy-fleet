@@ -123,6 +123,15 @@ func TestAdminCreate(t *testing.T) {
 		t.Errorf("created %q", got)
 	}
 
+	// The refused attempt left nothing behind.
+	var starters string
+	err = pool.QueryRow(t.Context(), `
+		SELECT string_agg(t.name || ' ' || (SELECT count(*) FROM template_drafts d WHERE d.type_id = t.id), ', ' ORDER BY t.id)
+		FROM vehicle_types t`).Scan(&starters)
+	if want := "Tractor 2, Trailer 2, Straight truck 2, Bus 2"; err != nil || starters != want {
+		t.Errorf("types with their number of drafts = %q, %v; want %q", starters, err, want)
+	}
+
 	var email string
 	if err := pool.QueryRow(t.Context(), "SELECT email FROM users").Scan(&email); err != nil {
 		t.Fatal(err)

@@ -158,3 +158,42 @@ func (c Content) withoutFMCSA() Content {
 	}
 	return Content{Zones: zones}
 }
+
+// takeIDs gives each zone and component the ID of the first one with the same name in the
+// other templates of the vehicle type. Components must also be in a zone of the same name.
+func (c Content) takeIDs(others []Content) {
+	type name struct{ zone, component string } // in lower case; the zone itself has no component
+	known := map[name]uuid.UUID{}
+	note := func(n name, id uuid.UUID) {
+		if _, ok := known[n]; !ok {
+			known[n] = id
+		}
+	}
+	for _, other := range others {
+		for _, z := range other.Zones {
+			zone := strings.ToLower(z.Name)
+			note(name{zone, ""}, z.ID)
+			for _, component := range z.Components {
+				note(name{zone, strings.ToLower(component.Name)}, component.ID)
+			}
+		}
+	}
+	// Two names can lead to one ID if something was renamed or moved between templates.
+	used := map[uuid.UUID]bool{}
+	take := func(n name) uuid.UUID {
+		id := known[n]
+		if used[id] {
+			return uuid.Nil
+		}
+		used[id] = true
+		return id
+	}
+	for i := range c.Zones {
+		zone := strings.ToLower(c.Zones[i].Name)
+		c.Zones[i].ID = take(name{zone, ""})
+		for j := range c.Zones[i].Components {
+			component := &c.Zones[i].Components[j]
+			component.ID = take(name{zone, strings.ToLower(component.Name)})
+		}
+	}
+}

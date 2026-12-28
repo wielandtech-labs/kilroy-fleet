@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# schema.json describes this file. Raise the version with each change.
+version: 1
+name: Tractor
+rule_set: fmcsa_396
+inspection_types: [pre_trip, post_trip]
+zones:
+  - name: Cab
+    components:
+      - name: Gauges and warning lights
+        instructions: Start the engine. The warning lights should come on and then go out, and every gauge should settle in its normal range.
+        default_severity: safety
+      - name: Air pressure
+        instructions: >-
+          With full pressure and the engine off, hold the brake pedal down. The needles should drop once and then hold, with no hiss.
+          Then pump the pedal. The low-air warning should come on well before the pressure runs out.
+        default_severity: safety
+        fmcsa_items: [service_brakes]
+        inspection_types: [pre_trip]
+      - name: Service brakes
+        instructions: At walking pace, press the pedal. The truck should stop straight, without grinding or pulling to one side.
+        default_severity: safety
+        fmcsa_items: [service_brakes]
+      - name: Parking brake
+        instructions: On level ground, set the brake and pull gently against it in low gear. The truck should stay where it is.
+        default_severity: safety
+        fmcsa_items: [parking_brake]
+      - name: Steering
+        instructions: Turn the wheel both ways. It should have little play and move smoothly, without catching or squealing.
+        default_severity: safety
+        fmcsa_items: [steering]
+      - name: Horn
+        instructions: Sound it once. It should be loud and stop when you let go.
+        default_severity: safety
+        fmcsa_items: [horn]
+      - name: Wipers and washers
+        instructions: Run both. The blades should clear the glass without streaks, and the washers should reach it.
+        default_severity: safety
+        fmcsa_items: [wipers]
+      - name: Windshield and windows
+        instructions: Look for cracks, chips and anything else that blocks your view.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Seat and seat belt
+        instructions: The seat should lock in place. Pull the belt out, check it for cuts, and make sure it latches and releases.
+        default_severity: safety
+      - name: Emergency equipment
+        instructions: Find the fire extinguisher and check that it is charged and fastened down. Count three warning triangles, or the flares that your company uses instead.
+        default_severity: safety
+        fmcsa_items: [emergency_equipment]
+      - name: Vehicle papers
+        instructions: The registration, proof of insurance and proof of the last annual inspection should be on board and readable.
+        default_severity: minor
+        inspection_types: [pre_trip]
+      - name: Problems during the trip
+        instructions: Report anything the truck did today that it should not, such as pulling, shaking, a new noise, weak brakes or a warning light.
+        default_severity: safety
+        inspection_types: [post_trip]
+  - name: Front
+    components:
+      - name: Headlights and front signals
+        instructions: Switch on low beam, high beam, marker lights, both turn signals and the hazard lights. Each one should work, and its lens should be clean and whole.
+        default_severity: safety
+        fmcsa_items: [lights_reflectors]
+      - name: Engine compartment and leaks
+        instructions: Look for frayed belts, worn hoses and wet spots, and for fresh fluid on the ground below.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Steering linkage and front suspension
+        instructions: Look behind the front wheels. No joint, arm, spring or bolt should be loose, bent, cracked or missing.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [steering]
+      - name: Bumper, hood and body
+        instructions: The hood should latch, and nothing should hang loose. Report new damage.
+        default_severity: minor
+        defect_needs_photo: true
+  - name: Driver side
+    components: &side
+      - name: Mirrors
+        instructions: The glass should be clean, whole and held firmly, and set for the driver.
+        default_severity: safety
+        fmcsa_items: [mirrors]
+      - name: Steer tire
+        instructions: Look for cuts, bulges, exposed cord and uneven wear, and listen for leaks. The main grooves need at least 4/32 inch of tread.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [tires]
+      - name: Drive tires
+        instructions: Check each tire for cuts, bulges, leaks and low pressure, and for objects stuck between duals. The main grooves need at least 2/32 inch of tread.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [tires]
+      - name: Wheels, rims and hubs
+        instructions: Look for cracks, bent rims, and loose or missing lug nuts. Rust streaks around a nut can mean that it is loose. No hub should leak oil.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [wheels_rims]
+      - name: Brake parts at the wheels
+        instructions: Look at the hoses, chambers and linings that you can see. Nothing should be cracked, worn through, loose or leaking.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [service_brakes]
+      - name: Side lights and reflectors
+        instructions: The marker lights and turn signal should work. Reflectors should be in place, clean and whole.
+        default_severity: safety
+        fmcsa_items: [lights_reflectors]
+      - name: Frame and rear suspension
+        instructions: Look for cracks, broken springs, leaking air bags and loose bolts.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Fuel tank
+        instructions: The cap should be tight, the straps firm, and the tank and its lines dry.
+        default_severity: safety
+        defect_needs_photo: true
+        allow_not_applicable: true
+      - name: Door, steps and grab handles
+        instructions: The door should close and latch. Steps and handles should be firm and free of grease.
+        default_severity: minor
+  - name: Rear and coupling
+    components:
+      - name: Fifth wheel
+        instructions: >-
+          The plate, its mounting bolts and the release arm should be whole and tight.
+          With a trailer on, look from behind with a light. The jaws should be closed around the kingpin, and there should be no gap between the plates.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [coupling_devices]
+      - name: Air and electric lines to the trailer
+        instructions: The lines should be connected firmly, or stowed if there is no trailer. Look for cuts, rubbing and leaks. Nothing should drag on the deck.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [coupling_devices, service_brakes]
+      - name: Rear lights and reflectors
+        instructions: Tail lights, brake lights and turn signals should work. Ask someone to press the pedal, or look for the glow on a wall. Reflectors should be clean and whole.
+        default_severity: safety
+        fmcsa_items: [lights_reflectors]
+      - name: Exhaust
+        instructions: Look for loose or broken parts, and for soot that shows a leak.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Mud flaps
+        instructions: Both should be in place and hang clear of the tires.
+        default_severity: minor
+  - name: Passenger side
+    components: *side

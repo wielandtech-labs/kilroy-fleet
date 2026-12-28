@@ -24,6 +24,9 @@ LIMIT @max_rows;
 -- name: GetVehicleType :one
 SELECT id, name, inspection_types, rule_set FROM vehicle_types WHERE org_id = $1 AND id = $2;
 
+-- name: GetVehicleTypeByName :one
+SELECT id, name, inspection_types, rule_set FROM vehicle_types WHERE org_id = @org_id AND lower(name) = lower(@name);
+
 -- name: InsertVehicleType :exec
 INSERT INTO vehicle_types (id, org_id, name, inspection_types, rule_set, created_at) VALUES ($1, $2, $3, $4, $5, $6);
 

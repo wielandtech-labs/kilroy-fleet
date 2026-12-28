@@ -827,6 +827,47 @@ export interface SiteList {
   next_cursor: NextCursor | null;
 }
 
+export type StarterName = typeof StarterName[keyof typeof StarterName];
+
+
+export const StarterName = {
+  tractor: 'tractor',
+  trailer: 'trailer',
+  straight_truck: 'straight_truck',
+  bus: 'bus',
+} as const;
+
+export interface StarterImport {
+  starter: StarterName;
+}
+
+/**
+ * Goes up by one each time the draft is saved with changes.
+ * @minimum 1
+ */
+export type TemplateRevision = number;
+
+export interface TemplateDraftSummary {
+  id: Id;
+  inspection_type: InspectionType;
+  revision: TemplateRevision;
+  updated_at: string;
+  vehicle_type_id: Id;
+}
+
+export interface VehicleType {
+  id: Id;
+  inspection_types: AllowedInspectionTypes;
+  name: VehicleTypeName;
+  rule_set: RuleSet;
+}
+
+export interface StarterImportResult {
+  /** The new drafts. Empty if there was nothing to add. */
+  drafts: TemplateDraftSummary[];
+  vehicle_type: VehicleType;
+}
+
 /**
  * The time that a tag was in a zone of a vehicle. It includes the moment it starts, but not the moment it ends. A tag that is in no zone now has no `assignment`.
  */
@@ -970,12 +1011,6 @@ export interface TemplateCoverageProblem {
   uncovered_items: UncoveredItems;
 }
 
-/**
- * Goes up by one each time the draft is saved with changes.
- * @minimum 1
- */
-export type TemplateRevision = number;
-
 export interface TemplateZone {
   /** In the order they are shown. */
   components: TemplateComponent[];
@@ -1006,14 +1041,6 @@ export interface TemplateDraftContent {
   not_applicable_items?: NotApplicableItems;
   revision: TemplateRevision;
   zones: TemplateZoneInput[];
-}
-
-export interface TemplateDraftSummary {
-  id: Id;
-  inspection_type: InspectionType;
-  revision: TemplateRevision;
-  updated_at: string;
-  vehicle_type_id: Id;
 }
 
 export interface TemplateDraftList {
@@ -1180,13 +1207,6 @@ export const VehicleStatus = {
   open_defects: 'open_defects',
   do_not_operate: 'do_not_operate',
 } as const;
-
-export interface VehicleType {
-  id: Id;
-  inspection_types: AllowedInspectionTypes;
-  name: VehicleTypeName;
-  rule_set: RuleSet;
-}
 
 export interface VehicleTypeChanges {
   inspection_types?: AllowedInspectionTypes;
@@ -2948,6 +2968,55 @@ export const updateSite = async (siteId: Id,
 
   const data: updateSiteResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as updateSiteResponse
+}
+
+
+
+export type importStarterTemplatesResponse200 = {
+  data: StarterImportResult
+  status: 200
+}
+
+export type importStarterTemplatesResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type importStarterTemplatesResponseSuccess = (importStarterTemplatesResponse200) & {
+  headers: Headers;
+};
+export type importStarterTemplatesResponseError = (importStarterTemplatesResponseDefault) & {
+  headers: Headers;
+};
+
+export type importStarterTemplatesResponse = (importStarterTemplatesResponseSuccess | importStarterTemplatesResponseError)
+
+export const getImportStarterTemplatesUrl = () => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/starter-templates/import`
+}
+
+/**
+ * Admins only. Adds a draft for each inspection type of the starter. They go to the vehicle type with the same name, ignoring case, which is created if there is none. An inspection type is left out if the vehicle type does not have it, or already has a draft or a published version for it. Nothing that exists is changed, so it is safe to repeat.
+ * @summary Add the starter templates for a vehicle type
+ */
+export const importStarterTemplates = async (starterImport: StarterImport, options?: RequestInit): Promise<importStarterTemplatesResponse> => {
+
+  const res = await fetch(getImportStarterTemplatesUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', starterImport, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: importStarterTemplatesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as importStarterTemplatesResponse
 }
 
 

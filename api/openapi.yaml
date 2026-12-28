@@ -48,6 +48,8 @@ paths:
     $ref: paths/templates.yaml#/coverage
   /api/v1/template-drafts/{template_draft_id}/publish:
     $ref: paths/templates.yaml#/publish
+  /api/v1/starter-templates/import:
+    $ref: paths/templates.yaml#/import_starter
   /api/v1/template-versions:
     $ref: paths/templates.yaml#/versions
   /api/v1/template-versions/{template_version_id}:

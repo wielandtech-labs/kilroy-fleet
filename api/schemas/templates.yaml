@@ -240,6 +240,29 @@ TemplateCoverageProblem:
     uncovered_items:
       $ref: "#/UncoveredItems"
 
+StarterName:
+  type: string
+  enum: [tractor, trailer, straight_truck, bus]
+
+StarterImport:
+  type: object
+  required: [starter]
+  properties:
+    starter:
+      $ref: "#/StarterName"
+
+StarterImportResult:
+  type: object
+  required: [vehicle_type, drafts]
+  properties:
+    vehicle_type:
+      $ref: vehicle_types.yaml#/VehicleType
+    drafts:
+      type: array
+      description: The new drafts. Empty if there was nothing to add.
+      items:
+        $ref: "#/TemplateDraftSummary"
+
 TemplateVersionSummary:
   type: object
   required: [id, vehicle_type_id, inspection_type, number, rule_set, published_at]

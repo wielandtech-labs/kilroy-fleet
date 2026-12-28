@@ -20,6 +20,18 @@ WHERE org_id = @org_id AND id > @after_id
 ORDER BY id
 LIMIT @max_rows;
 
+-- name: TemplatesOfType :many
+-- The latest version and the draft for each inspection type, versions first.
+SELECT t.inspection_type, t.content FROM (
+  (SELECT DISTINCT ON (v.inspection_type) v.inspection_type, v.content, 1 AS place
+   FROM template_versions v WHERE v.org_id = @org_id AND v.type_id = @type_id
+   ORDER BY v.inspection_type, v.number DESC)
+  UNION ALL
+  SELECT d.inspection_type, d.content, 2 AS place
+  FROM template_drafts d WHERE d.org_id = @org_id AND d.type_id = @type_id
+) t
+ORDER BY t.place, t.inspection_type;
+
 -- name: GetTemplateDraft :one
 SELECT id, type_id, inspection_type, revision, updated_at, content FROM template_drafts
 WHERE org_id = $1 AND id = $2;

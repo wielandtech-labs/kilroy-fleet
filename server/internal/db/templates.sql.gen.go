@@ -353,6 +353,49 @@ func (q *Queries) ListTemplateVersions(ctx context.Context, arg ListTemplateVers
 	return items, nil
 }
 
+const templatesOfType = `-- name: TemplatesOfType :many
+SELECT t.inspection_type, t.content FROM (
+  (SELECT DISTINCT ON (v.inspection_type) v.inspection_type, v.content, 1 AS place
+   FROM template_versions v WHERE v.org_id = $1 AND v.type_id = $2
+   ORDER BY v.inspection_type, v.number DESC)
+  UNION ALL
+  SELECT d.inspection_type, d.content, 2 AS place
+  FROM template_drafts d WHERE d.org_id = $1 AND d.type_id = $2
+) t
+ORDER BY t.place, t.inspection_type
+`
+
+type TemplatesOfTypeParams struct {
+	OrgID  uuid.UUID
+	TypeID uuid.UUID
+}
+
+type TemplatesOfTypeRow struct {
+	InspectionType string
+	Content        []byte
+}
+
+// The latest version and the draft for each inspection type, versions first.
+func (q *Queries) TemplatesOfType(ctx context.Context, arg TemplatesOfTypeParams) ([]TemplatesOfTypeRow, error) {
+	rows, err := q.db.Query(ctx, templatesOfType, arg.OrgID, arg.TypeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TemplatesOfTypeRow
+	for rows.Next() {
+		var i TemplatesOfTypeRow
+		if err := rows.Scan(&i.InspectionType, &i.Content); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateTemplateDraft = `-- name: UpdateTemplateDraft :exec
 UPDATE template_drafts SET revision = $1, content = $2, updated_at = $3
 WHERE org_id = $4 AND id = $5

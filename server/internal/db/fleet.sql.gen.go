@@ -103,6 +103,34 @@ func (q *Queries) GetVehicleType(ctx context.Context, arg GetVehicleTypeParams) 
 	return i, err
 }
 
+const getVehicleTypeByName = `-- name: GetVehicleTypeByName :one
+SELECT id, name, inspection_types, rule_set FROM vehicle_types WHERE org_id = $1 AND lower(name) = lower($2)
+`
+
+type GetVehicleTypeByNameParams struct {
+	OrgID uuid.UUID
+	Name  string
+}
+
+type GetVehicleTypeByNameRow struct {
+	ID              uuid.UUID
+	Name            string
+	InspectionTypes []string
+	RuleSet         string
+}
+
+func (q *Queries) GetVehicleTypeByName(ctx context.Context, arg GetVehicleTypeByNameParams) (GetVehicleTypeByNameRow, error) {
+	row := q.db.QueryRow(ctx, getVehicleTypeByName, arg.OrgID, arg.Name)
+	var i GetVehicleTypeByNameRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.InspectionTypes,
+		&i.RuleSet,
+	)
+	return i, err
+}
+
 const insertSite = `-- name: InsertSite :exec
 INSERT INTO sites (id, org_id, name, time_zone, created_at) VALUES ($1, $2, $3, $4, $5)
 `
