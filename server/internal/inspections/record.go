@@ -4,9 +4,6 @@ package inspections
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/json"
-	"encoding/json/jsontext"
 	"fmt"
 	"slices"
 	"strings"
@@ -30,21 +27,6 @@ const (
 type UnfinishedError []api.MissingFromInspection
 
 func (e UnfinishedError) Error() string { return "the inspection is not finished" }
-
-// hashRecord returns the SHA-256 of a normal record in the form of RFC 8785. Hashes are
-// stored for good, so a record must always give the same one: a field added to
-// api.InspectionRecord has to be left out of the JSON when it is not set.
-func hashRecord(r api.InspectionRecord) ([sha256.Size]byte, error) {
-	encoded, err := json.Marshal(r)
-	if err != nil {
-		return [sha256.Size]byte{}, err
-	}
-	canonical := jsontext.Value(encoded)
-	if err := canonical.Canonicalize(); err != nil {
-		return [sha256.Size]byte{}, err
-	}
-	return sha256.Sum256(canonical), nil
-}
 
 // normal returns a well-formed record in the one form that is stored, returned and hashed, or
 // an error that says what is wrong with it. It does not look at the template.

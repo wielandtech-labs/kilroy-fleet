@@ -92,6 +92,42 @@ func (q *Queries) GetDefect(ctx context.Context, arg GetDefectParams) (GetDefect
 	return i, err
 }
 
+const insertCertification = `-- name: InsertCertification :exec
+INSERT INTO certifications (id, org_id, defect_id, event_number, kind, reason, statement, statement_version, signer_id, signed_at, record_sha256)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+`
+
+type InsertCertificationParams struct {
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	DefectID         uuid.UUID
+	EventNumber      int32
+	Kind             string
+	Reason           *string
+	Statement        string
+	StatementVersion int32
+	SignerID         uuid.UUID
+	SignedAt         time.Time
+	RecordSha256     []byte
+}
+
+func (q *Queries) InsertCertification(ctx context.Context, arg InsertCertificationParams) error {
+	_, err := q.db.Exec(ctx, insertCertification,
+		arg.ID,
+		arg.OrgID,
+		arg.DefectID,
+		arg.EventNumber,
+		arg.Kind,
+		arg.Reason,
+		arg.Statement,
+		arg.StatementVersion,
+		arg.SignerID,
+		arg.SignedAt,
+		arg.RecordSha256,
+	)
+	return err
+}
+
 const insertDefect = `-- name: InsertDefect :exec
 
 INSERT INTO defects (id, org_id, vehicle_id, component_id, zone_name, component_name, reported_at, status, severity, revision)
@@ -129,24 +165,25 @@ func (q *Queries) InsertDefect(ctx context.Context, arg InsertDefectParams) erro
 }
 
 const insertDefectEvent = `-- name: InsertDefectEvent :exec
-INSERT INTO defect_events (org_id, defect_id, number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+INSERT INTO defect_events (org_id, defect_id, number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work, certification_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 `
 
 type InsertDefectEventParams struct {
-	OrgID        uuid.UUID
-	DefectID     uuid.UUID
-	Number       int32
-	Kind         string
-	ActorID      *uuid.UUID
-	At           time.Time
-	Status       *string
-	Severity     *string
-	AssigneeID   *uuid.UUID
-	Text         *string
-	InspectionID *uuid.UUID
-	PhotoIds     []uuid.UUID
-	Work         []byte
+	OrgID           uuid.UUID
+	DefectID        uuid.UUID
+	Number          int32
+	Kind            string
+	ActorID         *uuid.UUID
+	At              time.Time
+	Status          *string
+	Severity        *string
+	AssigneeID      *uuid.UUID
+	Text            *string
+	InspectionID    *uuid.UUID
+	PhotoIds        []uuid.UUID
+	Work            []byte
+	CertificationID *uuid.UUID
 }
 
 func (q *Queries) InsertDefectEvent(ctx context.Context, arg InsertDefectEventParams) error {
@@ -164,12 +201,66 @@ func (q *Queries) InsertDefectEvent(ctx context.Context, arg InsertDefectEventPa
 		arg.InspectionID,
 		arg.PhotoIds,
 		arg.Work,
+		arg.CertificationID,
 	)
 	return err
 }
 
+const listCertifications = `-- name: ListCertifications :many
+SELECT id, event_number, kind, reason, statement, statement_version, signer_id, signed_at, record_sha256 FROM certifications
+WHERE org_id = $1 AND defect_id = $2
+ORDER BY event_number
+`
+
+type ListCertificationsParams struct {
+	OrgID    uuid.UUID
+	DefectID uuid.UUID
+}
+
+type ListCertificationsRow struct {
+	ID               uuid.UUID
+	EventNumber      int32
+	Kind             string
+	Reason           *string
+	Statement        string
+	StatementVersion int32
+	SignerID         uuid.UUID
+	SignedAt         time.Time
+	RecordSha256     []byte
+}
+
+func (q *Queries) ListCertifications(ctx context.Context, arg ListCertificationsParams) ([]ListCertificationsRow, error) {
+	rows, err := q.db.Query(ctx, listCertifications, arg.OrgID, arg.DefectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCertificationsRow
+	for rows.Next() {
+		var i ListCertificationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EventNumber,
+			&i.Kind,
+			&i.Reason,
+			&i.Statement,
+			&i.StatementVersion,
+			&i.SignerID,
+			&i.SignedAt,
+			&i.RecordSha256,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDefectEvents = `-- name: ListDefectEvents :many
-SELECT number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work FROM defect_events
+SELECT number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work, certification_id FROM defect_events
 WHERE org_id = $1 AND defect_id = $2
 ORDER BY number
 `
@@ -180,17 +271,18 @@ type ListDefectEventsParams struct {
 }
 
 type ListDefectEventsRow struct {
-	Number       int32
-	Kind         string
-	ActorID      *uuid.UUID
-	At           time.Time
-	Status       *string
-	Severity     *string
-	AssigneeID   *uuid.UUID
-	Text         *string
-	InspectionID *uuid.UUID
-	PhotoIds     []uuid.UUID
-	Work         []byte
+	Number          int32
+	Kind            string
+	ActorID         *uuid.UUID
+	At              time.Time
+	Status          *string
+	Severity        *string
+	AssigneeID      *uuid.UUID
+	Text            *string
+	InspectionID    *uuid.UUID
+	PhotoIds        []uuid.UUID
+	Work            []byte
+	CertificationID *uuid.UUID
 }
 
 func (q *Queries) ListDefectEvents(ctx context.Context, arg ListDefectEventsParams) ([]ListDefectEventsRow, error) {
@@ -214,6 +306,7 @@ func (q *Queries) ListDefectEvents(ctx context.Context, arg ListDefectEventsPara
 			&i.InspectionID,
 			&i.PhotoIds,
 			&i.Work,
+			&i.CertificationID,
 		); err != nil {
 			return nil, err
 		}

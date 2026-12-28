@@ -23,6 +23,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/clock"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/defects"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/records"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/tagcrypto"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/templates"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
@@ -94,7 +95,7 @@ func (s Store) Submit(ctx context.Context, actor access.Actor, r api.InspectionR
 	if r.Signature.SignerId != actor.UserID {
 		return Inspection{}, ErrNotSigner
 	}
-	hash, err := hashRecord(r)
+	hash, err := records.Hash(r)
 	if err != nil {
 		return Inspection{}, err
 	}

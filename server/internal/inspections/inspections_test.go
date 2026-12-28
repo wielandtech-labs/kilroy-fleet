@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/records"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/templates"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
 )
@@ -84,7 +85,7 @@ func TestRecordHashStaysTheSame(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := hashRecord(r)
+	got, err := records.Hash(r)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +112,7 @@ func TestRecordHashCoversEverything(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		h, err := hashRecord(r)
+		h, err := records.Hash(r)
 		if err != nil {
 			t.Fatal(err)
 		}

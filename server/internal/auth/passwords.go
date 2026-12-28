@@ -110,18 +110,9 @@ func (s Store) ChangePassword(ctx context.Context, actor access.Actor, current, 
 	if err := checkNewPassword(next); err != nil {
 		return err
 	}
-	row, err := db.New(s.Pool).GetPassword(ctx, db.GetPasswordParams{OrgID: actor.OrgID, ID: actor.UserID})
+	row, account, err := s.checkOwnPassword(ctx, actor, current)
 	if err != nil {
 		return err
-	}
-	now, account := s.Clock.Now(), accountKey(row.Email)
-	if err := s.Limits.take(account, accountLimit, now); err != nil {
-		return err
-	}
-	if ok, err := checkPassword(ctx, current, row.PasswordHash); err != nil {
-		return err
-	} else if !ok {
-		return ErrCredentials
 	}
 	hash, err := hashPassword(ctx, next)
 	if err != nil {
@@ -146,13 +137,47 @@ func (s Store) ChangePassword(ctx context.Context, actor access.Actor, current, 
 		if err := q.DeletePasswordReset(ctx, db.DeletePasswordResetParams{OrgID: actor.OrgID, UserID: actor.UserID}); err != nil {
 			return err
 		}
-		return auditPassword(ctx, tx, audit.User(actor.UserID), actor.OrgID, actor.UserID, "user.password_changed", now)
+		return auditPassword(ctx, tx, audit.User(actor.UserID), actor.OrgID, actor.UserID, "user.password_changed", s.Clock.Now())
 	})
 	if err != nil {
 		return err
 	}
 	s.Limits.forget(account)
 	return nil
+}
+
+// Confirm notes that the actor entered their password again on the device they use.
+func (s Store) Confirm(ctx context.Context, actor access.Actor, password string) error {
+	_, account, err := s.checkOwnPassword(ctx, actor, password)
+	if err != nil {
+		return err
+	}
+	confirmed, err := db.New(s.Pool).ConfirmSession(ctx, db.ConfirmSessionParams{Now: s.Clock.Now(), OrgID: actor.OrgID, ID: actor.SessionID})
+	if err != nil {
+		return err
+	}
+	if confirmed == 0 {
+		return ErrUnauthenticated
+	}
+	s.Limits.forget(account)
+	return nil
+}
+
+// checkOwnPassword counts as a failed attempt until the caller forgets the returned key.
+func (s Store) checkOwnPassword(ctx context.Context, actor access.Actor, password string) (db.GetPasswordRow, string, error) {
+	row, err := db.New(s.Pool).GetPassword(ctx, db.GetPasswordParams{OrgID: actor.OrgID, ID: actor.UserID})
+	if err != nil {
+		return row, "", err
+	}
+	account := accountKey(row.Email)
+	if err := s.Limits.take(account, accountLimit, s.Clock.Now()); err != nil {
+		return row, "", err
+	}
+	ok, err := checkPassword(ctx, password, row.PasswordHash)
+	if err == nil && !ok {
+		err = ErrCredentials
+	}
+	return row, account, err
 }
 
 func auditPassword(ctx context.Context, tx pgx.Tx, by audit.Actor, orgID, userID uuid.UUID, action string, at time.Time) error {

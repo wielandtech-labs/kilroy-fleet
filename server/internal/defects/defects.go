@@ -36,6 +36,8 @@ var (
 	ErrLowering           = errors.New("only a manager or admin can lower the severity of a safety defect")
 	ErrChangeNotAllowed   = errors.New("a defect cannot go from its status to this one")
 	ErrNeedsCertification = errors.New("only a signed certification can resolve a defect")
+	ErrNotConfirmed       = errors.New("signing needs a password that was entered in the last few minutes")
+	ErrStatementChanged   = errors.New("the statement has a new wording; read it again")
 	ErrNeedsReview        = errors.New("a defect is closed only when the next driver signs the review")
 )
 
@@ -79,12 +81,24 @@ type Event struct {
 	InspectionID *uuid.UUID
 	PhotoIDs     []uuid.UUID
 	Work         *api.DefectWork
+	// CertificationID is set if the event resolved the defect.
+	CertificationID *uuid.UUID
+}
+
+// API returns the event as the API sends it, which is also how a certification signs it.
+func (e Event) API() api.DefectEvent {
+	return api.DefectEvent{
+		Number: int(e.Number), Kind: e.Kind, ActorId: e.ActorID, At: e.At.UTC(), Status: e.Status, Severity: e.Severity,
+		AssigneeId: e.AssigneeID, Text: e.Text, InspectionId: e.InspectionID, PhotoIds: e.PhotoIDs, Work: e.Work,
+		CertificationId: e.CertificationID,
+	}
 }
 
 // Detail is a defect with its whole history.
 type Detail struct {
 	Defect
-	Events []Event
+	Events         []Event
+	Certifications []Certification // the oldest first
 }
 
 // Filter limits a list. Nil lets everything through.
@@ -479,6 +493,7 @@ func insertEvent(ctx context.Context, q *db.Queries, orgID, id uuid.UUID, e Even
 		OrgID: orgID, DefectID: id, Number: e.Number, Kind: string(e.Kind), ActorID: e.ActorID, At: e.At,
 		Status: (*string)(e.Status), Severity: (*string)(e.Severity), AssigneeID: e.AssigneeID, Text: e.Text,
 		InspectionID: e.InspectionID, PhotoIds: append([]uuid.UUID{}, e.PhotoIDs...),
+		CertificationID: e.CertificationID,
 	}
 	if e.Work != nil {
 		var err error
@@ -562,12 +577,19 @@ func detail(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Detail, er
 	if err != nil {
 		return Detail{}, err
 	}
-	found := Detail{d, make([]Event, len(rows))}
+	certifications, err := q.ListCertifications(ctx, db.ListCertificationsParams{OrgID: orgID, DefectID: id})
+	if err != nil {
+		return Detail{}, err
+	}
+	found := Detail{d, make([]Event, len(rows)), make([]Certification, len(certifications))}
+	for i, row := range certifications {
+		found.Certifications[i] = certification(row)
+	}
 	for i, row := range rows {
 		found.Events[i] = Event{
 			Number: row.Number, Kind: api.DefectEventKind(row.Kind), ActorID: row.ActorID, At: row.At,
 			Status: (*api.DefectStatus)(row.Status), Severity: (*api.DefectSeverity)(row.Severity), AssigneeID: row.AssigneeID,
-			Text: row.Text, InspectionID: row.InspectionID, PhotoIDs: row.PhotoIds,
+			Text: row.Text, InspectionID: row.InspectionID, PhotoIDs: row.PhotoIds, CertificationID: row.CertificationID,
 		}
 		if row.Work != nil {
 			if err := json.Unmarshal(row.Work, &found.Events[i].Work); err != nil {

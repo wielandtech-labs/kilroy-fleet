@@ -39,6 +39,7 @@ var rules = map[string]access.Rule{
 	"POST /api/v1/app-session/refresh": access.Public,
 
 	"PUT /api/v1/password":                        access.SignedIn,
+	"POST /api/v1/password/confirm":               access.SignedIn,
 	"POST /api/v1/password/reset":                 access.Public,
 	"POST /api/v1/users/{user_id}/password-reset": adminOnly,
 
@@ -92,6 +93,10 @@ var rules = map[string]access.Rule{
 	"POST /api/v1/defects/{defect_id}/assignee": shop,
 	"POST /api/v1/defects/{defect_id}/comments": shop,
 	"POST /api/v1/defects/{defect_id}/work":     shop,
+
+	"GET /api/v1/certification-statements":                                    access.SignedIn,
+	"POST /api/v1/defects/{defect_id}/certifications":                         access.Permission(api.PermissionCertifyRepairs),
+	"GET /api/v1/defects/{defect_id}/certifications/{certification_id}/check": shop,
 
 	"GET /api/v1/template-drafts":                              adminOnly,
 	"POST /api/v1/template-drafts":                             adminOnly,

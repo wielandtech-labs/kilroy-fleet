@@ -562,8 +562,101 @@ type AppSession struct {
 	User         User   `json:"user"`
 }
 
+// Certification defines model for Certification.
+type Certification struct {
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id     Id                `json:"id"`
+	Kind   CertificationKind `json:"kind"`
+	Reason *string           `json:"reason,omitempty"`
+
+	// RecordSha256 The hash of the signed record, in hex.
+	RecordSha256 string `json:"record_sha256"`
+
+	// Revision The defect's revision that the signer saw.
+	Revision int       `json:"revision"`
+	SignedAt time.Time `json:"signed_at"`
+
+	// SignerId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	SignerId Id `json:"signer_id"`
+
+	// Statement The exact text that the signer saw, even if the wording changed since.
+	Statement        string `json:"statement"`
+	StatementVersion int    `json:"statement_version"`
+}
+
+// CertificationCheck defines model for CertificationCheck.
+type CertificationCheck struct {
+	// Matches Whether the record still has the hash from the time of signing. If not, someone changed it in the database.
+	Matches bool `json:"matches"`
+
+	// Record What the signer signed. The hash covers exactly this, in the form that docs/CONTRACTS.md describes.
+	Record CertificationRecord `json:"record"`
+
+	// RecordSha256 The hash from the time of signing, in hex.
+	RecordSha256 string `json:"record_sha256"`
+}
+
 // CertificationKind defines model for CertificationKind.
 type CertificationKind string
+
+// CertificationRecord What the signer signed. The hash covers exactly this, in the form that docs/CONTRACTS.md describes.
+type CertificationRecord struct {
+	// ComponentId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	ComponentId   *Id     `json:"component_id,omitempty"`
+	ComponentName *string `json:"component_name,omitempty"`
+
+	// DefectId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	DefectId Id `json:"defect_id"`
+
+	// Events The defect's history up to the revision that the signer saw.
+	Events []DefectEvent `json:"events"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id         Id                `json:"id"`
+	Kind       CertificationKind `json:"kind"`
+	Reason     *string           `json:"reason,omitempty"`
+	ReportedAt time.Time         `json:"reported_at"`
+	SignedAt   time.Time         `json:"signed_at"`
+
+	// SignerId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	SignerId         Id     `json:"signer_id"`
+	Statement        string `json:"statement"`
+	StatementVersion int    `json:"statement_version"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id      `json:"vehicle_id"`
+	ZoneName  *string `json:"zone_name,omitempty"`
+}
+
+// CertificationStatement defines model for CertificationStatement.
+type CertificationStatement struct {
+	Kind CertificationKind `json:"kind"`
+	Text string            `json:"text"`
+
+	// Version Goes up by one when the wording changes. Each kind has its own versions.
+	//
+	// Example: 1
+	Version int `json:"version"`
+}
+
+// CertificationStatements defines model for CertificationStatements.
+type CertificationStatements struct {
+	Statements []CertificationStatement `json:"statements"`
+}
 
 // Credentials defines model for Credentials.
 type Credentials struct {
@@ -640,7 +733,9 @@ type DefectAssignment struct {
 
 // DefectDetail defines model for DefectDetail.
 type DefectDetail struct {
-	Defect Defect `json:"defect"`
+	// Certifications The oldest first. If the defect was reopened, the earlier ones stay here but no longer count.
+	Certifications []Certification `json:"certifications"`
+	Defect         Defect          `json:"defect"`
 
 	// Events The whole history, the oldest event first. Replaying it gives the defect's status, severity and assignee.
 	Events []DefectEvent `json:"events"`
@@ -656,6 +751,9 @@ type DefectEvent struct {
 
 	// At When the server saved it.
 	At time.Time `json:"at"`
+
+	// CertificationId The certification that resolved the defect. Set if the new status is `resolved`.
+	CertificationId *Id `json:"certification_id,omitempty"`
 
 	// InspectionId The inspection that reported it, for `reported` and `still_present`.
 	InspectionId *Id             `json:"inspection_id,omitempty"`
@@ -1003,6 +1101,26 @@ type NewAmendment struct {
 	Text string `json:"text"`
 }
 
+// NewCertification defines model for NewCertification.
+type NewCertification struct {
+	Kind CertificationKind `json:"kind"`
+
+	// Reason Why no repair is needed. Only for `repair_unnecessary`, which needs it.
+	//
+	// Example: The mark is dirt, not a crack
+	Reason *string `json:"reason,omitempty"`
+
+	// Revision The number of the defect's latest event. Send the one that you last read with every change. The change is refused if someone else changed the defect since.
+	//
+	// Example: 3
+	Revision DefectRevision `json:"revision"`
+
+	// StatementVersion The version of the statement that the signer saw.
+	//
+	// Example: 1
+	StatementVersion int `json:"statement_version"`
+}
+
 // NewDefect defines model for NewDefect.
 type NewDefect struct {
 	// ComponentId A component from any published template of the vehicle's type.
@@ -1162,6 +1280,11 @@ type NotApplicableItems = []NotApplicableItem
 type PasswordChange struct {
 	CurrentPassword string      `json:"current_password"`
 	NewPassword     NewPassword `json:"new_password"`
+}
+
+// PasswordConfirmation defines model for PasswordConfirmation.
+type PasswordConfirmation struct {
+	Password string `json:"password"`
 }
 
 // PasswordReset defines model for PasswordReset.
@@ -2163,6 +2286,9 @@ type CreateDefectJSONRequestBody = NewDefect
 // AssignDefectJSONRequestBody defines body for AssignDefect for application/json ContentType.
 type AssignDefectJSONRequestBody = DefectAssignment
 
+// CertifyDefectJSONRequestBody defines body for CertifyDefect for application/json ContentType.
+type CertifyDefectJSONRequestBody = NewCertification
+
 // CommentOnDefectJSONRequestBody defines body for CommentOnDefect for application/json ContentType.
 type CommentOnDefectJSONRequestBody = NewDefectComment
 
@@ -2183,6 +2309,9 @@ type AmendInspectionJSONRequestBody = NewAmendment
 
 // ChangePasswordJSONRequestBody defines body for ChangePassword for application/json ContentType.
 type ChangePasswordJSONRequestBody = PasswordChange
+
+// ConfirmPasswordJSONRequestBody defines body for ConfirmPassword for application/json ContentType.
+type ConfirmPasswordJSONRequestBody = PasswordConfirmation
 
 // ResetPasswordJSONRequestBody defines body for ResetPassword for application/json ContentType.
 type ResetPasswordJSONRequestBody = PasswordReset
@@ -2249,6 +2378,9 @@ type ServerInterface interface {
 	// RefreshAppSession Get new tokens for the driver app
 	// (POST /api/v1/app-session/refresh)
 	RefreshAppSession(w http.ResponseWriter, r *http.Request)
+	// ListCertificationStatements Get the statements to sign
+	// (GET /api/v1/certification-statements)
+	ListCertificationStatements(w http.ResponseWriter, r *http.Request)
 	// ListDefects List defects
 	// (GET /api/v1/defects)
 	ListDefects(w http.ResponseWriter, r *http.Request, params ListDefectsParams)
@@ -2261,6 +2393,12 @@ type ServerInterface interface {
 	// AssignDefect Assign a defect to someone, or to nobody
 	// (POST /api/v1/defects/{defect_id}/assignee)
 	AssignDefect(w http.ResponseWriter, r *http.Request, defectId Id)
+	// CertifyDefect Sign that a defect was repaired or needs no repair
+	// (POST /api/v1/defects/{defect_id}/certifications)
+	CertifyDefect(w http.ResponseWriter, r *http.Request, defectId Id)
+	// CheckCertification Check a signature against its record
+	// (GET /api/v1/defects/{defect_id}/certifications/{certification_id}/check)
+	CheckCertification(w http.ResponseWriter, r *http.Request, defectId Id, certificationId Id)
 	// CommentOnDefect Comment on a defect
 	// (POST /api/v1/defects/{defect_id}/comments)
 	CommentOnDefect(w http.ResponseWriter, r *http.Request, defectId Id)
@@ -2297,6 +2435,9 @@ type ServerInterface interface {
 	// ChangePassword Change your own password
 	// (PUT /api/v1/password)
 	ChangePassword(w http.ResponseWriter, r *http.Request)
+	// ConfirmPassword Enter your password again
+	// (POST /api/v1/password/confirm)
+	ConfirmPassword(w http.ResponseWriter, r *http.Request)
 	// ResetPassword Choose a password with a reset link
 	// (POST /api/v1/password/reset)
 	ResetPassword(w http.ResponseWriter, r *http.Request)
@@ -2425,6 +2566,12 @@ func (_ Unimplemented) RefreshAppSession(w http.ResponseWriter, r *http.Request)
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListCertificationStatements Get the statements to sign
+// (GET /api/v1/certification-statements)
+func (_ Unimplemented) ListCertificationStatements(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListDefects List defects
 // (GET /api/v1/defects)
 func (_ Unimplemented) ListDefects(w http.ResponseWriter, r *http.Request, params ListDefectsParams) {
@@ -2446,6 +2593,18 @@ func (_ Unimplemented) GetDefect(w http.ResponseWriter, r *http.Request, defectI
 // AssignDefect Assign a defect to someone, or to nobody
 // (POST /api/v1/defects/{defect_id}/assignee)
 func (_ Unimplemented) AssignDefect(w http.ResponseWriter, r *http.Request, defectId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CertifyDefect Sign that a defect was repaired or needs no repair
+// (POST /api/v1/defects/{defect_id}/certifications)
+func (_ Unimplemented) CertifyDefect(w http.ResponseWriter, r *http.Request, defectId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CheckCertification Check a signature against its record
+// (GET /api/v1/defects/{defect_id}/certifications/{certification_id}/check)
+func (_ Unimplemented) CheckCertification(w http.ResponseWriter, r *http.Request, defectId Id, certificationId Id) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2518,6 +2677,12 @@ func (_ Unimplemented) GetMeta(w http.ResponseWriter, r *http.Request) {
 // ChangePassword Change your own password
 // (PUT /api/v1/password)
 func (_ Unimplemented) ChangePassword(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ConfirmPassword Enter your password again
+// (POST /api/v1/password/confirm)
+func (_ Unimplemented) ConfirmPassword(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2780,6 +2945,20 @@ func (siw *ServerInterfaceWrapper) RefreshAppSession(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListCertificationStatements operation middleware
+func (siw *ServerInterfaceWrapper) ListCertificationStatements(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCertificationStatements(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListDefects operation middleware
 func (siw *ServerInterfaceWrapper) ListDefects(w http.ResponseWriter, r *http.Request) {
 
@@ -2987,6 +3166,67 @@ func (siw *ServerInterfaceWrapper) AssignDefect(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AssignDefect(w, r, defectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CertifyDefect operation middleware
+func (siw *ServerInterfaceWrapper) CertifyDefect(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "defect_id" -------------
+	var defectId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "defect_id", chi.URLParam(r, "defect_id"), &defectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "defect_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CertifyDefect(w, r, defectId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CheckCertification operation middleware
+func (siw *ServerInterfaceWrapper) CheckCertification(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "defect_id" -------------
+	var defectId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "defect_id", chi.URLParam(r, "defect_id"), &defectId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "defect_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "certification_id" -------------
+	var certificationId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "certification_id", chi.URLParam(r, "certification_id"), &certificationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "certification_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckCertification(w, r, defectId, certificationId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3406,6 +3646,20 @@ func (siw *ServerInterfaceWrapper) ChangePassword(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangePassword(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ConfirmPassword operation middleware
+func (siw *ServerInterfaceWrapper) ConfirmPassword(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ConfirmPassword(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4659,6 +4913,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v1/app-session/refresh", wrapper.RefreshAppSession)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/certification-statements", wrapper.ListCertificationStatements)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/defects", wrapper.ListDefects)
 	})
 	r.Group(func(r chi.Router) {
@@ -4669,6 +4926,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/defects/{defect_id}/assignee", wrapper.AssignDefect)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/defects/{defect_id}/certifications", wrapper.CertifyDefect)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/defects/{defect_id}/certifications/{certification_id}/check", wrapper.CheckCertification)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/defects/{defect_id}/comments", wrapper.CommentOnDefect)
@@ -4705,6 +4968,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/api/v1/password", wrapper.ChangePassword)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/password/confirm", wrapper.ConfirmPassword)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/password/reset", wrapper.ResetPassword)
@@ -4901,6 +5167,44 @@ func (response RefreshAppSessiondefaultApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type ListCertificationStatementsRequestObject struct {
+}
+
+type ListCertificationStatementsResponseObject interface {
+	VisitListCertificationStatementsResponse(w http.ResponseWriter) error
+}
+
+type ListCertificationStatements200JSONResponse CertificationStatements
+
+func (response ListCertificationStatements200JSONResponse) VisitListCertificationStatementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCertificationStatementsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListCertificationStatementsdefaultApplicationProblemPlusJSONResponse) VisitListCertificationStatementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListDefectsRequestObject struct {
 	Params ListDefectsParams
 }
@@ -5047,6 +5351,86 @@ type AssignDefectdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response AssignDefectdefaultApplicationProblemPlusJSONResponse) VisitAssignDefectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CertifyDefectRequestObject struct {
+	DefectId Id `json:"defect_id"`
+	Body     *CertifyDefectJSONRequestBody
+}
+
+type CertifyDefectResponseObject interface {
+	VisitCertifyDefectResponse(w http.ResponseWriter) error
+}
+
+type CertifyDefect200JSONResponse DefectDetail
+
+func (response CertifyDefect200JSONResponse) VisitCertifyDefectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CertifyDefectdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CertifyDefectdefaultApplicationProblemPlusJSONResponse) VisitCertifyDefectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckCertificationRequestObject struct {
+	DefectId        Id `json:"defect_id"`
+	CertificationId Id `json:"certification_id"`
+}
+
+type CheckCertificationResponseObject interface {
+	VisitCheckCertificationResponse(w http.ResponseWriter) error
+}
+
+type CheckCertification200JSONResponse CertificationCheck
+
+func (response CheckCertification200JSONResponse) VisitCheckCertificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckCertificationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CheckCertificationdefaultApplicationProblemPlusJSONResponse) VisitCheckCertificationResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -5522,6 +5906,39 @@ type ChangePassworddefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ChangePassworddefaultApplicationProblemPlusJSONResponse) VisitChangePasswordResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmPasswordRequestObject struct {
+	Body *ConfirmPasswordJSONRequestBody
+}
+
+type ConfirmPasswordResponseObject interface {
+	VisitConfirmPasswordResponse(w http.ResponseWriter) error
+}
+
+type ConfirmPassword204Response struct {
+}
+
+func (response ConfirmPassword204Response) VisitConfirmPasswordResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ConfirmPassworddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ConfirmPassworddefaultApplicationProblemPlusJSONResponse) VisitConfirmPasswordResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -7057,6 +7474,9 @@ type StrictServerInterface interface {
 	// RefreshAppSession Get new tokens for the driver app
 	// (POST /api/v1/app-session/refresh)
 	RefreshAppSession(ctx context.Context, request RefreshAppSessionRequestObject) (RefreshAppSessionResponseObject, error)
+	// ListCertificationStatements Get the statements to sign
+	// (GET /api/v1/certification-statements)
+	ListCertificationStatements(ctx context.Context, request ListCertificationStatementsRequestObject) (ListCertificationStatementsResponseObject, error)
 	// ListDefects List defects
 	// (GET /api/v1/defects)
 	ListDefects(ctx context.Context, request ListDefectsRequestObject) (ListDefectsResponseObject, error)
@@ -7069,6 +7489,12 @@ type StrictServerInterface interface {
 	// AssignDefect Assign a defect to someone, or to nobody
 	// (POST /api/v1/defects/{defect_id}/assignee)
 	AssignDefect(ctx context.Context, request AssignDefectRequestObject) (AssignDefectResponseObject, error)
+	// CertifyDefect Sign that a defect was repaired or needs no repair
+	// (POST /api/v1/defects/{defect_id}/certifications)
+	CertifyDefect(ctx context.Context, request CertifyDefectRequestObject) (CertifyDefectResponseObject, error)
+	// CheckCertification Check a signature against its record
+	// (GET /api/v1/defects/{defect_id}/certifications/{certification_id}/check)
+	CheckCertification(ctx context.Context, request CheckCertificationRequestObject) (CheckCertificationResponseObject, error)
 	// CommentOnDefect Comment on a defect
 	// (POST /api/v1/defects/{defect_id}/comments)
 	CommentOnDefect(ctx context.Context, request CommentOnDefectRequestObject) (CommentOnDefectResponseObject, error)
@@ -7105,6 +7531,9 @@ type StrictServerInterface interface {
 	// ChangePassword Change your own password
 	// (PUT /api/v1/password)
 	ChangePassword(ctx context.Context, request ChangePasswordRequestObject) (ChangePasswordResponseObject, error)
+	// ConfirmPassword Enter your password again
+	// (POST /api/v1/password/confirm)
+	ConfirmPassword(ctx context.Context, request ConfirmPasswordRequestObject) (ConfirmPasswordResponseObject, error)
 	// ResetPassword Choose a password with a reset link
 	// (POST /api/v1/password/reset)
 	ResetPassword(ctx context.Context, request ResetPasswordRequestObject) (ResetPasswordResponseObject, error)
@@ -7322,6 +7751,30 @@ func (sh *strictHandler) RefreshAppSession(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// ListCertificationStatements operation middleware
+func (sh *strictHandler) ListCertificationStatements(w http.ResponseWriter, r *http.Request) {
+	var request ListCertificationStatementsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCertificationStatements(ctx, request.(ListCertificationStatementsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCertificationStatements")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCertificationStatementsResponseObject); ok {
+		if err := validResponse.VisitListCertificationStatementsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListDefects operation middleware
 func (sh *strictHandler) ListDefects(w http.ResponseWriter, r *http.Request, params ListDefectsParams) {
 	var request ListDefectsRequestObject
@@ -7431,6 +7884,66 @@ func (sh *strictHandler) AssignDefect(w http.ResponseWriter, r *http.Request, de
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AssignDefectResponseObject); ok {
 		if err := validResponse.VisitAssignDefectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CertifyDefect operation middleware
+func (sh *strictHandler) CertifyDefect(w http.ResponseWriter, r *http.Request, defectId Id) {
+	var request CertifyDefectRequestObject
+
+	request.DefectId = defectId
+
+	var body CertifyDefectJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CertifyDefect(ctx, request.(CertifyDefectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CertifyDefect")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CertifyDefectResponseObject); ok {
+		if err := validResponse.VisitCertifyDefectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CheckCertification operation middleware
+func (sh *strictHandler) CheckCertification(w http.ResponseWriter, r *http.Request, defectId Id, certificationId Id) {
+	var request CheckCertificationRequestObject
+
+	request.DefectId = defectId
+	request.CertificationId = certificationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CheckCertification(ctx, request.(CheckCertificationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckCertification")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckCertificationResponseObject); ok {
+		if err := validResponse.VisitCheckCertificationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -7788,6 +8301,37 @@ func (sh *strictHandler) ChangePassword(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangePasswordResponseObject); ok {
 		if err := validResponse.VisitChangePasswordResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ConfirmPassword operation middleware
+func (sh *strictHandler) ConfirmPassword(w http.ResponseWriter, r *http.Request) {
+	var request ConfirmPasswordRequestObject
+
+	var body ConfirmPasswordJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ConfirmPassword(ctx, request.(ConfirmPasswordRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConfirmPassword")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ConfirmPasswordResponseObject); ok {
+		if err := validResponse.VisitConfirmPasswordResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

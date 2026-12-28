@@ -276,3 +276,90 @@ work:
               $ref: ../schemas/defects.yaml#/DefectDetail
       default:
         $ref: ../openapi.yaml#/components/responses/Error
+
+certifications:
+  parameters:
+    - name: defect_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  post:
+    operationId: certifyDefect
+    summary: Sign that a defect was repaired or needs no repair
+    description: >-
+      Anyone with the permission `certify_repairs`, whatever their role. No role includes it, not
+      even admin. This is the only way to resolve a defect. The signature covers the defect and
+      its history up to `revision`, and cannot be changed or removed. Fails with
+      `confirmation_needed` if the user did not enter their password in the last 5 minutes;
+      confirm it and send this again. Fails with `statement_changed` if `statement_version` is
+      not the latest, with `defect_not_pending` if the defect is resolved or closed, and with
+      `defect_changed` if `revision` is not the latest.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/defects.yaml#/NewCertification
+    responses:
+      "200":
+        description: The defect, which is now resolved.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/defects.yaml#/DefectDetail
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+certification_check:
+  parameters:
+    - name: defect_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+    - name: certification_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  get:
+    operationId: checkCertification
+    summary: Check a signature against its record
+    description: >-
+      Mechanics, managers and admins. Builds the signed record from what is stored now, and
+      compares its hash with the one from the time of signing.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The result, also if the record was changed.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/defects.yaml#/CertificationCheck
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+certification_statements:
+  get:
+    operationId: listCertificationStatements
+    summary: Get the statements to sign
+    description: >-
+      Every signed-in user. Show the text in full before someone signs it.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The latest statement of each kind.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/defects.yaml#/CertificationStatements
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
