@@ -12,6 +12,7 @@
   },
   "nav": {
     "home": "Home",
+    "inspections": "Inspections",
     "vehicles": "Vehicles",
     "tags": "Tags",
     "sites": "Sites",
@@ -477,6 +478,101 @@
     "code": "QR code with the address of this server",
     "note": "The code holds only the address of this server. It does not sign anyone in, so you can print it and put it on a wall."
   },
+  "inspections": {
+    "title": "Inspections",
+    "at": "Date and time",
+    "due": "Due {{time}}",
+    "vehicle": "Vehicle",
+    "vehicle_retired": "{{unit}} (retired)",
+    "site": "Vehicle’s site",
+    "driver": "Driver",
+    "driver_deactivated": "{{name}} (deactivated)",
+    "from": "From day",
+    "to": "To day",
+    "type": "Inspection",
+    "result": "Result",
+    "level": "Verification",
+    "no_scans_needed": "No scans needed",
+    "days_text": "Days and times are those of the site. A vehicle is listed under the site where it is now.",
+    "without_missed": "Missed inspections have no driver and no scans, so they are left out while you filter by driver or verification.",
+    "empty": "No inspections yet",
+    "empty_text": "Inspections appear here when a driver’s phone sends them, or when an expected one is missed."
+  },
+  "inspection": {
+    "name": "{{unit}}, {{inspection}}",
+    "back": "All inspections",
+    "unknown_person": "Unknown",
+    "template": "Template",
+    "template_version": "{{name}}, version {{number}}",
+    "verification": "Verification",
+    "times": "Times",
+    "times_text": "All times are shown in the time zone of the vehicle’s site. Corrected times allow for how far the phone’s clock was off when it sent the inspection.",
+    "signed_phone": "Signed, by the phone’s clock",
+    "signed_corrected": "Signed, corrected to the server’s clock",
+    "sent_phone": "Sent, by the phone’s clock",
+    "received": "Received, by the server’s clock",
+    "clock_same": "The phone’s clock and the server’s agreed to within a minute.",
+    "clock_behind_one": "The phone’s clock was about {{count}} minute behind the server’s.",
+    "clock_behind_other": "The phone’s clock was about {{count}} minutes behind the server’s.",
+    "clock_ahead_one": "The phone’s clock was about {{count}} minute ahead of the server’s.",
+    "clock_ahead_other": "The phone’s clock was about {{count}} minutes ahead of the server’s.",
+    "zones": "Zones",
+    "zones_text": "If a zone was scanned more than once, its best scan counts. The weakest zone that needs a scan decides the verification of the whole inspection.",
+    "not_scanned": "This zone needs a scan, but the inspection has none for it, not even a failed one.",
+    "scan_phone": "By the phone’s clock",
+    "scan_corrected": "Corrected to the server’s clock",
+    "check": "For review:",
+    "existing_defect": "The driver said that this problem was already reported.",
+    "photo_of": "Photo of {{what}}, {{number}} of {{count}}",
+    "photo_missing": "{{photo}}: not here. It may still be on the phone. Reload the page to look again.",
+    "photo_scan": "the zone {{zone}}",
+    "signature": "Signature",
+    "signer": "Signed by",
+    "statement": "Statement",
+    "hash": "SHA-256 of the signed record",
+    "amendments": "Amendments",
+    "no_amendments": "Nothing was added after the inspection was submitted.",
+    "amendment_by": "{{name}}, {{time}}"
+  },
+  "scan_method": {
+    "nfc_secure": "Secure NFC tag",
+    "nfc_plain": "NFC tag",
+    "qr": "QR code",
+    "none": "Not scanned"
+  },
+  "level_text": {
+    "strong": "In every zone that needs a scan, the phone read the zone’s secure tag. This shows that the phone was there, not what the driver looked at.",
+    "basic": "Every zone that needs a scan has one that fits. At least one of them was a QR code or a plain read of a tag, which can be copied, so this is basic proof.",
+    "unverified": "At least one zone that needs a scan has none that worked. The zones below say why.",
+    "rejected": "In at least one zone that needs a scan, the scan did not pass the server’s checks. The zones below say why. There can be a simple cause, such as a tag that was moved.",
+    "pending": "The server has not been able to check every scan yet. The zones below show which.",
+    "none": "The template asks for no scans, so there is nothing to verify."
+  },
+  "scan_text": {
+    "strong": "The phone read the secure tag of this zone, with a code that had not been used before.",
+    "basic": "The scan fits this zone. A QR code or a plain read of a tag can be copied, so this is basic proof.",
+    "unverified": "The driver continued without a scan.",
+    "rejected": "The scan did not pass the server’s checks.",
+    "pending": "The server has not checked this scan yet. This happens when it does not have the key for the tag. Ask an admin to check the server’s tag keys."
+  },
+  "scan_reason": {
+    "tag_missing": "The driver said that the tag was missing.",
+    "tag_unreadable": "The driver said that the tag could not be read.",
+    "phone_no_nfc": "The driver said that the phone cannot read NFC tags.",
+    "other": "The driver could not scan the tag, and chose “other” as the reason.",
+    "unknown_tag": "What was scanned is not a tag that this server knows. It may be a different code nearby, or a tag from another system.",
+    "wrong_zone": "At the time of the scan, this tag was not assigned to this zone of this vehicle. The tag may have been moved, or another tag was scanned by mistake.",
+    "retired_tag": "This tag was already retired at the time of the scan. An old label may still be on the vehicle.",
+    "bad_code": "The code that came with the tag could not be confirmed, so this scan does not show that the phone read the tag. Try the tag with another phone to see whether the tag works.",
+    "replay": "Another scan had already used this read of the tag. A secure tag gives a new code each time it is read, so two scans should not have the same one.",
+    "unknown": "The server gave a reason that this page cannot explain yet: {{code}}"
+  },
+  "scan_flag": {
+    "counter_order": "Check the times of the other scans of this tag. The tag counts its reads, and that count does not match the order of the scan times. A phone clock that was changed can cause this, and it does not show which scan has the wrong time.",
+    "clock_skew": "Check the date and time settings of the phone. Its clock was more than 5 minutes off when it sent this inspection. The corrected times allow for that.",
+    "secure_tag_basic_scan": "Check whether the phone can read this tag by NFC. The tag has a secure chip, but was scanned by its QR code or without the chip’s code, so this is only basic proof.",
+    "unknown": "Check this scan. The server marked it with a note that this page cannot explain yet: {{code}}"
+  },
   "driver": {
     "title": "Use the driver app",
     "text": "You are signed in as a driver. Inspections are done in the Kilroy Fleet app on your phone, and this website has no screens for drivers."
@@ -579,6 +675,11 @@
       "basic": "Basic",
       "unverified": "Unverified",
       "rejected": "Rejected"
+    },
+    "result": {
+      "no_defects": "No defects reported",
+      "defects": "Defects reported",
+      "missed": "Missed"
     },
     "tag": {
       "unassigned": "Unassigned",

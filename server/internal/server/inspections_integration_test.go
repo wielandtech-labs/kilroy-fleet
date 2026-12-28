@@ -126,8 +126,8 @@ func TestSubmitInspection(t *testing.T) {
 		PhoneTimeAtSync: now.Add(-behind), ReceivedAt: now, CompletedAt: signed.Truncate(time.Microsecond).Add(behind),
 		VerificationLevel: new(api.ScanVerdictUnverified),
 		Verdicts: []api.ScanVerdictDetail{
-			{ScanId: sub.Record.Scans[0].Id, Verdict: "basic", Reasons: []string{}, Flags: []string{"clock_skew"}},
-			{ScanId: failed.Id, Verdict: "unverified", Reasons: []string{"tag_missing"}, Flags: []string{"clock_skew"}},
+			{ScanId: sub.Record.Scans[0].Id, ScannedAt: now.Add(-time.Hour + behind), Verdict: "basic", Reasons: []string{}, Flags: []string{"clock_skew"}},
+			{ScanId: failed.Id, ScannedAt: now, Verdict: "unverified", Reasons: []string{"tag_missing"}, Flags: []string{"clock_skew"}},
 		},
 		UnscannedZoneIds: []uuid.UUID{}, Amendments: []api.Amendment{},
 	}
@@ -241,7 +241,7 @@ func TestScansNeverStopAnInspection(t *testing.T) {
 		sub := l.finished()
 		sub.Record.Scans[0].Raw = tt.raw
 		got := l.submit(sub)
-		want := api.ScanVerdictDetail{ScanId: sub.Record.Scans[0].Id, Verdict: api.ScanVerdict(tt.verdict), Reasons: []string{}, Flags: []string{}}
+		want := api.ScanVerdictDetail{ScanId: sub.Record.Scans[0].Id, ScannedAt: sub.Record.Scans[0].PhoneTime, Verdict: api.ScanVerdict(tt.verdict), Reasons: []string{}, Flags: []string{}}
 		if tt.reason != "" {
 			want.Reasons = []string{tt.reason}
 		}

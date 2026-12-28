@@ -579,6 +579,8 @@ export interface ScanVerdictDetail {
   /** Reason codes from the verdict rules in docs/CONTRACTS.md. More can be added later. */
   reasons: string[];
   scan_id: Id;
+  /** The scan's `phone_time`, corrected by how far the phone's clock was off at sync. Never later than `received_at`. */
+  scanned_at: string;
   verdict: ScanVerdict;
 }
 
@@ -618,6 +620,41 @@ export interface InspectionSummary {
 
 export interface InspectionList {
   items: InspectionSummary[];
+  next_cursor: NextCursor | null;
+}
+
+/**
+ * Whether the driver reported any defect, or `missed` for an expected inspection that never arrived.
+ */
+export type InspectionResult = typeof InspectionResult[keyof typeof InspectionResult];
+
+
+export const InspectionResult = {
+  no_defects: 'no_defects',
+  defects: 'defects',
+  missed: 'missed',
+} as const;
+
+export interface InspectionLogEntry {
+  /** When the inspection was completed, or the deadline if it was missed. */
+  at: string;
+  /** Who signed it. Left out if it was missed. */
+  driver_id?: Id;
+  /** Of the inspection, or of the expected inspection if it was missed. */
+  id: Id;
+  inspection_type: InspectionType;
+  result: InspectionResult;
+  /** The vehicle's site now. */
+  site_id: Id;
+  /** The site's time zone, which decides the day that the inspection belongs to. */
+  time_zone: string;
+  vehicle_id: Id;
+  /** As in the inspection. Left out if it was missed, or needed no scans. */
+  verification_level?: ScanVerdict;
+}
+
+export interface InspectionLog {
+  items: InspectionLogEntry[];
   next_cursor: NextCursor | null;
 }
 
@@ -1499,6 +1536,33 @@ export type ListExpectedInspectionsParams = {
   vehicle_id?: Id;
   /** Leave out those with another status. */
   status?: ExpectedStatus;
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
+export type ListInspectionLogParams = {
+  /** Leave out vehicles that are at another site now. */
+  site_id?: Id;
+  /** Leave out other vehicles. */
+  vehicle_id?: Id;
+  /** Leave out inspections that other people signed. */
+  driver_id?: Id;
+  /** Leave out earlier days. */
+  from_day?: Day;
+  /** Leave out later days. */
+  to_day?: Day;
+  /** Leave out other inspection types. */
+  inspection_type?: InspectionType;
+  /** Leave out other results. */
+  result?: InspectionResult;
+  /** Leave out other levels, and inspections that need no scans. */
+  verification_level?: ScanVerdict;
   /**
    * The most items to return.
    * @minimum 1
@@ -2734,6 +2798,64 @@ export const excuseExpectedInspection = async (expectedInspectionId: Id,
 
   const data: excuseExpectedInspectionResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as excuseExpectedInspectionResponse
+}
+
+
+
+export type listInspectionLogResponse200 = {
+  data: InspectionLog
+  status: 200
+}
+
+export type listInspectionLogResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listInspectionLogResponseSuccess = (listInspectionLogResponse200) & {
+  headers: Headers;
+};
+export type listInspectionLogResponseError = (listInspectionLogResponseDefault) & {
+  headers: Headers;
+};
+
+export type listInspectionLogResponse = (listInspectionLogResponseSuccess | listInspectionLogResponseError)
+
+export const getListInspectionLogUrl = (params?: ListInspectionLogParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${getServerUrl()}/api/v1/inspection-log?${stringifiedParams}` : `${getServerUrl()}/api/v1/inspection-log`
+}
+
+/**
+ * Managers and admins. The latest comes first. A missed inspection has no driver and no verification level, so it is left out if there is a filter for either. An inspection belongs to the day of the expected inspection that it counts for, or else to the day on which it was completed in the time zone of its vehicle's site.
+ * @summary List submitted and missed inspections together
+ */
+export const listInspectionLog = async (params?: ListInspectionLogParams, options?: RequestInit): Promise<listInspectionLogResponse> => {
+
+  const res = await fetch(getListInspectionLogUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listInspectionLogResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listInspectionLogResponse
 }
 
 

@@ -7,6 +7,8 @@ import Sites from './pages/fleet/Sites.tsx'
 import Vehicles from './pages/fleet/Vehicles.tsx'
 import VehicleTypes from './pages/fleet/VehicleTypes.tsx'
 import Home from './pages/Home.tsx'
+import InspectionPage from './pages/inspections/InspectionPage.tsx'
+import Inspections from './pages/inspections/Inspections.tsx'
 import SpareTags from './pages/tags/SpareTags.tsx'
 import Tags from './pages/tags/Tags.tsx'
 import DraftPage from './pages/templates/DraftPage.tsx'
@@ -30,6 +32,8 @@ export interface Screen {
 /** Every screen for people who are signed in, in the order of the main menu. */
 export const screens: Screen[] = [
   { path: '/', roles: ['manager', 'mechanic'], menu: t('nav.home'), element: <Home /> },
+  { path: '/inspections', roles: ['manager'], menu: t('nav.inspections'), element: <Inspections /> },
+  { path: '/inspections/:inspectionId', roles: ['manager'], element: <InspectionPage /> },
   { path: '/vehicles', roles: ['manager', 'mechanic'], menu: t('nav.vehicles'), element: <Vehicles /> },
   { path: '/vehicles/import', roles: [], element: <ImportVehicles /> },
   { path: '/tags', roles: ['manager'], menu: t('nav.tags'), element: <Tags /> },

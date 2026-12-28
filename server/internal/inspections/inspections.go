@@ -331,9 +331,13 @@ func get(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Inspection, e
 		Signature: api.InspectionSignature{Id: row.SignatureID, SignerId: row.SignerID, SignedAt: row.SignedAt.UTC(), Statement: row.Statement},
 	}
 	verdicts, judged := make([]api.ScanVerdictDetail, len(scans)), make([]verdict.ZoneVerdict, len(scans))
+	arrived := arrival{row.PhoneTimeAtSync, row.ReceivedAt}
 	for i, scan := range scans {
 		r.Scans[i] = apiScan(scan)
-		verdicts[i] = api.ScanVerdictDetail{ScanId: scan.ID, Verdict: api.ScanVerdict(scan.Verdict), Reasons: scan.Reasons, Flags: scan.Flags}
+		verdicts[i] = api.ScanVerdictDetail{
+			ScanId: scan.ID, ScannedAt: arrived.correct(scan.PhoneTime).UTC(),
+			Verdict: api.ScanVerdict(scan.Verdict), Reasons: scan.Reasons, Flags: scan.Flags,
+		}
 		judged[i] = verdict.ZoneVerdict{ZoneID: scan.ZoneID, Verdict: verdicts[i].Verdict}
 	}
 	for i, a := range answers {

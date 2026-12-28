@@ -4,7 +4,7 @@
 // and the screens show names where the records hold IDs.
 import { useQuery } from '@tanstack/react-query'
 import {
-  listSites, listTags, listTemplateDrafts, listTemplateVersions, listUsers, listVehicles, listVehicleTypes, listVehicleZones,
+  getTemplateVersion, listPeople, listSites, listTags, listTemplateDrafts, listTemplateVersions, listUsers, listVehicles, listVehicleTypes, listVehicleZones,
   type NextCursor,
 } from './api/client.gen.ts'
 import { call } from './api/errors.ts'
@@ -32,6 +32,7 @@ export const sitesKey = ['sites']
 export const vehicleTypesKey = ['vehicle-types']
 export const vehiclesKey = ['vehicles']
 export const usersKey = ['users']
+const peopleKey = [...usersKey, 'names']
 /** Every list that a change to a tag makes out of date. */
 export const tagsKey = ['tags']
 /** The lists of template drafts and versions. */
@@ -65,6 +66,14 @@ export function useUsers() {
   })
 }
 
+/** The names of all users, for screens that only admins could otherwise show. */
+export function usePeople() {
+  return useQuery({
+    queryKey: peopleKey,
+    queryFn: () => sorted(readAll((cursor) => call(listPeople({ limit, cursor }))), (person) => person.name),
+  })
+}
+
 export function useVehicleZones() {
   return useQuery({ queryKey: [...tagsKey, 'zones'], queryFn: () => readAll((cursor) => call(listVehicleZones({ limit, cursor }))) })
 }
@@ -80,6 +89,14 @@ export function useSpareTags() {
 /** Every published version of every template, without its zones. */
 export function useTemplateVersions() {
   return useQuery({ queryKey: [...templatesKey, 'versions'], queryFn: () => readAll((cursor) => call(listTemplateVersions({ limit, cursor }))) })
+}
+
+/** One published version with its zones. */
+export function useTemplateVersion(id?: string) {
+  return useQuery({
+    queryKey: ['template-version', id], queryFn: () => call(getTemplateVersion(id!)), enabled: !!id,
+    staleTime: Infinity, // a version never changes
+  })
 }
 
 /** The drafts of every template, without their zones. Only admins can read them. */

@@ -9,6 +9,7 @@ const typingPause = 300 // milliseconds
 /** A select that is not set shows everything, unless its `unset` text says otherwise. */
 export type Filter =
   | { name: string; label: string; type: 'search' }
+  | { name: string; label: string; type: 'day' }
   | { name: string; label: string; type: 'select'; options: Option[]; unset?: string }
 
 /**
@@ -50,6 +51,8 @@ export function Filters({ filters, values, onChange }: Props) {
             <label htmlFor={`${id}-${filter.name}`}>{filter.label}</label>
             {filter.type === 'search' ? (
               <SearchInput id={`${id}-${filter.name}`} value={value} onChange={change} />
+            ) : filter.type === 'day' ? (
+              <input id={`${id}-${filter.name}`} type="date" value={value} onChange={(event) => change(event.target.value)} />
             ) : (
               <select id={`${id}-${filter.name}`} value={value} onChange={(event) => change(event.target.value)}>
                 <option value="">{filter.unset ?? t('filters.all')}</option>

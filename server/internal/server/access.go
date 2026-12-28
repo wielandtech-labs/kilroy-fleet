@@ -94,6 +94,8 @@ var rules = map[string]access.Rule{
 	"PUT /api/v1/inspections/{inspection_id}":             access.Role(api.RoleDriver),
 	"POST /api/v1/inspections/{inspection_id}/amendments": access.Role(api.RoleManager, api.RoleDriver),
 
+	"GET /api/v1/inspection-log": managers,
+
 	// Lowering the severity of a safety defect needs a manager, which the operation checks.
 	"GET /api/v1/defects":                       defectReaders,
 	"POST /api/v1/defects":                      managers,

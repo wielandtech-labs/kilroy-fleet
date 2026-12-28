@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { DefectStatus, ExpectedStatus, ScanVerdict, TagStatus, VehicleStatus } from '../api/client.gen.ts'
+import type { DefectStatus, ExpectedStatus, InspectionResult, ScanVerdict, TagStatus, VehicleStatus } from '../api/client.gen.ts'
 import { t } from '../text/index.ts'
 
 type Tone = 'neutral' | 'info' | 'good' | 'warning' | 'danger'
@@ -9,6 +9,7 @@ interface Values {
   defect: DefectStatus
   expected: ExpectedStatus
   scan: ScanVerdict
+  result: InspectionResult
   tag: TagStatus
 }
 type Kind = keyof Values
@@ -19,6 +20,8 @@ const tones: { [K in Kind]: Record<Values[K], Tone> } = {
   defect: { open: 'warning', in_progress: 'info', waiting_parts: 'info', resolved: 'good', closed: 'neutral' },
   expected: { due: 'info', done: 'good', late: 'warning', missed: 'danger', excused: 'neutral' },
   scan: { pending: 'neutral', strong: 'good', basic: 'info', unverified: 'warning', rejected: 'danger' },
+  // Not green either, because it only repeats what the driver reported.
+  result: { no_defects: 'neutral', defects: 'warning', missed: 'danger' },
   tag: { unassigned: 'neutral', active: 'good', damaged: 'warning', retired: 'neutral' },
 }
 

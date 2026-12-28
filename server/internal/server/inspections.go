@@ -48,6 +48,45 @@ func (s *Server) ListInspections(ctx context.Context, req api.ListInspectionsReq
 	})}, nil
 }
 
+// ListInspectionLog returns one page of the submitted and missed inspections of the actor's org.
+// The cursor is the last entry's ID.
+func (s *Server) ListInspectionLog(ctx context.Context, req api.ListInspectionLogRequestObject) (api.ListInspectionLogResponseObject, error) {
+	p := req.Params
+	page, err := readPage(p.Limit, p.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case p.InspectionType != nil && !p.InspectionType.Valid():
+		return nil, invalid("there is no inspection type with this name")
+	case p.Result != nil && !p.Result.Valid():
+		return nil, invalid("there is no result with this name")
+	case p.VerificationLevel != nil && !p.VerificationLevel.Valid():
+		return nil, invalid("there is no verification level with this name")
+	}
+	filter := inspections.LogFilter{
+		SiteID: p.SiteId, VehicleID: p.VehicleId, DriverID: p.DriverId,
+		InspectionType: p.InspectionType, Result: p.Result, Level: p.VerificationLevel,
+	}
+	if p.FromDay != nil {
+		filter.FromDay = &p.FromDay.Time
+	}
+	if p.ToDay != nil {
+		filter.ToDay = &p.ToDay.Time
+	}
+	found, err := s.inspections().Log(ctx, actorFrom(ctx).OrgID, filter, page.after, page.fetch())
+	if err != nil {
+		return nil, inspectionProblem(err)
+	}
+	found, next := cut(page, found, func(e inspections.LogEntry) string { return e.ID.String() })
+	return api.ListInspectionLog200JSONResponse{NextCursor: next, Items: each(found, func(e inspections.LogEntry) api.InspectionLogEntry {
+		return api.InspectionLogEntry{
+			Id: e.ID, VehicleId: e.VehicleID, SiteId: e.SiteID, InspectionType: api.InspectionType(e.Type), At: e.At.UTC(),
+			TimeZone: e.TimeZone, Result: e.Result, DriverId: e.DriverID, VerificationLevel: e.Level,
+		}
+	})}, nil
+}
+
 // GetInspection returns one inspection of the actor's org.
 func (s *Server) GetInspection(ctx context.Context, req api.GetInspectionRequestObject) (api.GetInspectionResponseObject, error) {
 	actor := actorFrom(ctx)

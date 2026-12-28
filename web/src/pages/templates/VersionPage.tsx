@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
-import { getTemplateVersion, type TemplateVersion } from '../../api/client.gen.ts'
-import { call, hasCode } from '../../api/errors.ts'
+import type { TemplateVersion } from '../../api/client.gen.ts'
+import { hasCode } from '../../api/errors.ts'
 import Pending from '../../components/Pending.tsx'
-import { useTemplateVersions, useVehicleTypes } from '../../lists.ts'
+import { useTemplateVersion, useTemplateVersions, useVehicleTypes } from '../../lists.ts'
 import Page from '../../shell/Page.tsx'
 import { dateTime } from '../../text/dates.ts'
 import { t } from '../../text/index.ts'
@@ -15,17 +14,10 @@ import ComponentSummary from './ComponentSummary.tsx'
 import { toContent } from './content.ts'
 import Preview from './Preview.tsx'
 
-function useVersion(id?: string) {
-  return useQuery({
-    queryKey: ['template-version', id], queryFn: () => call(getTemplateVersion(id!)), enabled: !!id,
-    staleTime: Infinity, // a version never changes
-  })
-}
-
 /** One published version, which nobody can change, and how it differs from the one before. */
 export default function VersionPage() {
   const { versionId } = useParams()
-  const version = useVersion(versionId)
+  const version = useTemplateVersion(versionId)
   if (version.data) return <Version key={version.data.id} version={version.data} />
   if (hasCode(version.error, 'not_found')) return <NotFound />
   return <Page title={t('templates.title')}><Pending error={version.error} retry={version.refetch} /></Page>
@@ -84,7 +76,7 @@ function Difference({ version }: { version: TemplateVersion }) {
   const number = version.number - 1
   const previousId = versions.data?.find((other) =>
     other.vehicle_type_id === version.vehicle_type_id && other.inspection_type === version.inspection_type && other.number === number)?.id
-  const previous = useVersion(previousId)
+  const previous = useTemplateVersion(previousId)
   return (
     <section>
       <h2>{t('changes.title', { number })}</h2>

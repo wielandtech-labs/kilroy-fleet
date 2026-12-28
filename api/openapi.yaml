@@ -88,6 +88,8 @@ paths:
     $ref: paths/inspections.yaml#/item
   /api/v1/inspections/{inspection_id}/amendments:
     $ref: paths/inspections.yaml#/amendments
+  /api/v1/inspection-log:
+    $ref: paths/inspections.yaml#/log
   /api/v1/defects:
     $ref: paths/defects.yaml#/collection
   /api/v1/defects/{defect_id}:
