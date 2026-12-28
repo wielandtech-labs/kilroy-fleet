@@ -1,0 +1,126 @@
+{
+  "product": "Kilroy Fleet",
+  "page_title": "{{page}} · Kilroy Fleet",
+  "loading": "Loading…",
+  "try_again": "Try again",
+  "go_home": "Go to the home page",
+  "shell": {
+    "skip": "Skip to content",
+    "menu": "Menu",
+    "main_menu": "Main menu",
+    "sign_out": "Sign out"
+  },
+  "nav": {
+    "home": "Home"
+  },
+  "sign_in": {
+    "title": "Sign in",
+    "email": "Email address",
+    "password": "Password",
+    "submit": "Sign in",
+    "forgot": "Forgot your password? Ask an admin for a link to choose a new one."
+  },
+  "reset": {
+    "title": "Choose a password",
+    "password": "New password",
+    "password_hint": "Use 12 to 128 characters.",
+    "repeat": "Repeat the new password",
+    "submit": "Save password",
+    "done": "Your password is saved. Sign in with it now.",
+    "no_token": "This link is incomplete",
+    "no_token_text": "Open the whole link that you were given, or ask an admin for a new one."
+  },
+  "home": {
+    "title": "Welcome, {{name}}",
+    "empty": "Nothing to show yet",
+    "empty_text": "This version of the dashboard has no other screens for your account."
+  },
+  "driver": {
+    "title": "Use the driver app",
+    "text": "You are signed in as a driver. Inspections are done in the Kilroy Fleet app on your phone, and this website has no screens for drivers."
+  },
+  "not_found": {
+    "title": "Page not found",
+    "text": "The address may be wrong, or the page may have moved."
+  },
+  "no_access": {
+    "title": "You cannot open this page",
+    "text": "Your account does not have a role that can use it. An admin can change your roles."
+  },
+  "crash": {
+    "title": "Something went wrong",
+    "text": "The page could not be shown. Reload it, and tell an admin if this keeps happening.",
+    "reload": "Reload"
+  },
+  "errors": {
+    "invalid_credentials": "The email address or password is wrong.",
+    "invalid_reset_link": "This link no longer works. It may have been used, replaced or expired. Ask an admin for a new one.",
+    "too_many_attempts_one": "Too many attempts. Try again in one minute.",
+    "too_many_attempts_other": "Too many attempts. Try again in {{count}} minutes.",
+    "unauthenticated": "You are signed out. Sign in again.",
+    "forbidden": "Your account cannot do this.",
+    "not_found": "This was not found.",
+    "unreachable": "The server did not answer. Check your connection and try again.",
+    "other": "Something went wrong. Try again."
+  },
+  "form": {
+    "required": "Fill in this field.",
+    "password_length": "Use 12 to 128 characters.",
+    "password_repeat": "The two passwords do not match.",
+    "choose": "Choose one"
+  },
+  "table": {
+    "next": "Next",
+    "previous": "Previous",
+    "pages": "Pages",
+    "page": "Page {{number}}",
+    "empty": "Nothing found",
+    "empty_text": "Nothing matches these filters."
+  },
+  "filters": {
+    "label": "Filters",
+    "all": "All",
+    "clear": "Clear filters"
+  },
+  "dialog": {
+    "close": "Close"
+  },
+  "notifications": {
+    "label": "Notifications",
+    "dismiss": "Dismiss"
+  },
+  "status": {
+    "vehicle": {
+      "ok": "No open defects",
+      "open_defects": "Open defects",
+      "do_not_operate": "Do not operate"
+    },
+    "defect": {
+      "open": "Open",
+      "in_progress": "In progress",
+      "waiting_parts": "Waiting for parts",
+      "resolved": "Resolved",
+      "closed": "Closed"
+    },
+    "expected": {
+      "due": "Due",
+      "done": "Done",
+      "late": "Late",
+      "missed": "Missed",
+      "excused": "Excused"
+    },
+    "scan": {
+      "pending": "Pending",
+      "strong": "Strong",
+      "basic": "Basic",
+      "unverified": "Unverified",
+      "rejected": "Rejected"
+    },
+    "tag": {
+      "unassigned": "Unassigned",
+      "active": "Active",
+      "damaged": "Damaged",
+      "retired": "Retired"
+    }
+  }
+}

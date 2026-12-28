@@ -20,6 +20,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/auth"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/clock"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/config"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/dashboard"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/jobs"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/logs"
@@ -120,13 +121,17 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *s
 	if err != nil {
 		return err
 	}
+	pages, err := dashboard.Handler(dashboard.Files())
+	if err != nil {
+		return err
+	}
 	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", cfg.ListenAddr)
 	if err != nil {
 		return err
 	}
 	srv := &server.Server{
 		Pool: pool, Jobs: client, Logger: logger, Clock: clock.System{}, Version: version,
-		PublicURL: cfg.PublicURL, TrustedProxies: cfg.TrustedProxies,
+		PublicURL: cfg.PublicURL, TrustedProxies: cfg.TrustedProxies, Dashboard: pages,
 	}
 	return srv.Run(ctx, listener)
 }

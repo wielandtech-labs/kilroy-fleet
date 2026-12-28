@@ -2,7 +2,7 @@
 
 Self-hosted, open source vehicle inspections with proof that the driver visited each zone.
 
-The project is at an early stage: this repository holds the plan, the base of the server, and an empty dashboard and driver app.
+The project is at an early stage: this repository holds the plan, the base of the server, a dashboard that people can sign in to but that has no feature screens yet, and an empty driver app.
 
 | File | Purpose |
 | --- | --- |
@@ -21,6 +21,8 @@ The [GitHub issues](../../issues) were created from the files in `issues/` by `s
 Start with "Repository scaffold, licenses and CI". The field test of NFC tags on a real truck can run at the same time and needs a person.
 
 ## Run the server
+
+`make build` builds the dashboard and puts it inside one file, `server/bin/kilroy`, which needs only Postgres to run.
 
 | Command | Does |
 | --- | --- |
@@ -43,7 +45,7 @@ They read their settings from environment variables:
 
 Behind a reverse proxy, set `KILROY_TRUSTED_PROXIES`. Repeated wrong passwords from one address are blocked for up to 15 minutes, and without this setting everyone seems to share the proxy's address.
 
-A password link works once, for 24 hours. Until the dashboard has a page for it, send the part after `#token=` to `POST /api/v1/password/reset`.
+A password link works once, for 24 hours. It opens a page of the dashboard, so `kilroy serve` must be running.
 
 In `KILROY_TAG_KEYS`, a version is a number from 1 to 255. A key is 64 random hex characters, such as the output of `openssl rand -hex 32`. Keep a copy somewhere safe: without the key that a tag was written with, its codes cannot be checked, and it must be written again.
 
