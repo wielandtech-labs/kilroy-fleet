@@ -5,7 +5,7 @@ import { useColors } from '../components/theme'
 import { Loading } from '../components/ui'
 import { FleetProvider } from '../fleet/context'
 import { SessionProvider, useSession } from '../session/context'
-import type { State } from '../session/session'
+import { isAdmin, type State } from '../session/session'
 import { text } from '../text'
 import { PlaceProvider, useSavePlace } from '../walkaround/place'
 
@@ -35,12 +35,15 @@ const signedIn: [string, ...string[]] = [
   'review',
   'outbox',
 ]
+const adminOnly = ['tag-pick', 'tag-vehicle', 'tag-zone']
 
 /** The screen that fits the state, and the ones that can be opened from it. */
-function screensFor({ updateRequired, server, proposed, account }: State): [string, ...string[]] {
+function screensFor(state: State): [string, ...string[]] {
+  const { updateRequired, server, proposed, account } = state
   if (updateRequired) return ['update']
   if (server === null) return proposed === null ? ['connect', 'scan'] : ['connect', 'scan', 'confirm']
-  return account?.tokens ? signedIn : ['sign-in']
+  if (!account?.tokens) return ['sign-in']
+  return isAdmin(state) ? [...signedIn, ...adminOnly] : signedIn
 }
 
 /** Opens only the screens that fit the state, so no link can skip a step. */
@@ -68,6 +71,9 @@ function Screens() {
     photo: text('photo.title'),
     review: text('review.title'),
     outbox: text('sending.title'),
+    'tag-pick': text('tagging.title'),
+    'tag-vehicle': text('tagging.title'),
+    'tag-zone': '',
     update: text('product'),
   }
   const allowed = screensFor(state)

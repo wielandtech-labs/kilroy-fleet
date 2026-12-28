@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import Constants from 'expo-constants'
-import { getSession, refreshAppSession, signInApp, signOut, type AppSession } from '../../api/client.gen'
+import { getSession, refreshAppSession, signInApp, signOut, type AppSession, type Role, type User } from '../../api/client.gen'
 import { getServerUrl, setServerUrl } from '../../api/server'
 import { readMeta, type ServerProblem } from '../server/meta'
 import { ApiError, NoAnswerError, send, type Reply, type SendOptions, type Success } from '../server/send'
@@ -20,7 +20,8 @@ interface Tokens {
 }
 
 interface Account {
-  user: { id: string; name: string; email: string }
+  /** An earlier version of the app did not keep the roles. They come with the next answer. */
+  user: { id: string; name: string; email: string; roles?: Role[] }
   /** Null after the server ended the session. The user stays known, because unsent work is theirs. */
   tokens: Tokens | null
 }
@@ -240,7 +241,15 @@ export class Session {
   async resume(): Promise<void> {
     await this.check()
     if (this.state.connection !== 'connected' || !this.state.account?.tokens) return
-    await this.authorized((options) => getSession(options)).catch(() => {})
+    const { generation } = this
+    const answer = await this.authorized((options) => getSession(options)).catch(() => null)
+    const { account } = this.state
+    // New tokens come with the user too, and what is stored now could replace them with used ones.
+    if (answer === null || account === null || this.generation !== generation || this.refreshing !== null) return
+    const updated = { ...account, user: userOf(answer.user) }
+    if (JSON.stringify(updated.user) === JSON.stringify(account.user)) return
+    this.set({ account: updated })
+    await store('account', updated).catch(() => {})
   }
 
   /** Never sends anything, such as a token, to a server that replaced the current one. */
@@ -254,9 +263,14 @@ export class Session {
   }
 }
 
+const userOf = ({ id, name, email, roles }: User) => ({ id, name, email, roles })
+
+/** Only decides what the app shows. The server checks the role with each request. */
+export const isAdmin = ({ account }: State) => account?.user.roles?.includes('admin') ?? false
+
 function accountOf({ user, access_token, refresh_token }: AppSession): Account {
   return {
-    user: { id: user.id, name: user.name, email: user.email },
+    user: userOf(user),
     tokens: { access: access_token, refresh: refresh_token },
   }
 }

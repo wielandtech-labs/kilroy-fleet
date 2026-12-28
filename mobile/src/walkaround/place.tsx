@@ -32,6 +32,13 @@ export function PlaceProvider({ children }: { children: ReactNode }) {
   return <PlaceContext value={useRef<string | null>(null)}>{children}</PlaceContext>
 }
 
+/**
+ * Screens that are not opened again. Assigning tags needs the server's latest data, and the admin
+ * role may be gone. Opening a screen that is not allowed leads back to the home screen, which would
+ * then open it again without end.
+ */
+const notSaved = ['home', 'tag-pick', 'tag-vehicle', 'tag-zone']
+
 interface NavigationState {
   routes: { name: string; params?: object }[]
 }
@@ -43,7 +50,8 @@ export function useSavePlace(): (state: NavigationState | undefined) => void {
   return (state) => {
     const user = restored.current
     if (user === null || state?.routes[0]?.name !== 'home') return
-    const screens = state.routes.slice(1).map(({ name, params }) => ({ name, params: params as OpenScreen['params'] }))
+    const kept = state.routes.filter(({ name }) => !notSaved.includes(name))
+    const screens = kept.map(({ name, params }) => ({ name, params: params as OpenScreen['params'] }))
     // Losing the place is not worth an error message: the answers are saved by themselves.
     void fleet.write((database) => savePlace(database, user, screens), { silent: true }).catch(() => {})
   }
