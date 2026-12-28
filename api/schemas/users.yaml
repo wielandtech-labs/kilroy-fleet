@@ -53,6 +53,32 @@ UserList:
     next_cursor:
       $ref: common.yaml#/NextCursor
 
+Person:
+  type: object
+  description: What managers and mechanics see of a user. The email address and permissions are for admins only.
+  required: [id, name, roles, active]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    name:
+      $ref: "#/UserName"
+    roles:
+      $ref: "#/UserRoles"
+    active:
+      type: boolean
+      description: False once the user is deactivated. Their name stays on earlier records.
+
+PersonList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/Person"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
 NewUser:
   type: object
   required: [name, email, roles]

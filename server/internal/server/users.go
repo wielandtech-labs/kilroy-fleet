@@ -29,6 +29,24 @@ func (s *Server) ListUsers(ctx context.Context, req api.ListUsersRequestObject) 
 	return api.ListUsers200JSONResponse{Items: items, NextCursor: next}, nil
 }
 
+// ListPeople returns one page of the actor's org, without what only admins may see of a user.
+func (s *Server) ListPeople(ctx context.Context, req api.ListPeopleRequestObject) (api.ListPeopleResponseObject, error) {
+	page, err := readPage(req.Params.Limit, req.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	found, err := s.users().List(ctx, actorFrom(ctx).OrgID, page.after, page.fetch())
+	if err != nil {
+		return nil, err
+	}
+	found, next := cut(page, found, func(u users.User) string { return u.ID.String() })
+	items := make([]api.Person, len(found))
+	for i, u := range found {
+		items[i] = api.Person{Id: u.ID, Name: u.Name, Active: u.Active, Roles: convert[api.Role](u.Roles)}
+	}
+	return api.ListPeople200JSONResponse{Items: items, NextCursor: next}, nil
+}
+
 // CreateUser adds a user to the actor's org.
 func (s *Server) CreateUser(ctx context.Context, req api.CreateUserRequestObject) (api.CreateUserResponseObject, error) {
 	n := users.New{Name: req.Body.Name, Email: req.Body.Email, Roles: req.Body.Roles}

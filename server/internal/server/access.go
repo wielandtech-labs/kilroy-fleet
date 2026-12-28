@@ -52,6 +52,7 @@ var rules = map[string]access.Rule{
 	"GET /api/v1/users":             adminOnly,
 	"POST /api/v1/users":            adminOnly,
 	"PATCH /api/v1/users/{user_id}": adminOnly,
+	"GET /api/v1/people":            shop,
 
 	// Drivers read these too, because the app keeps the fleet on the phone.
 	"GET /api/v1/sites":                                   access.SignedIn,

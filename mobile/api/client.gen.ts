@@ -886,6 +886,22 @@ export interface PasswordResetLink {
 }
 
 /**
+ * What managers and mechanics see of a user. The email address and permissions are for admins only.
+ */
+export interface Person {
+  /** False once the user is deactivated. Their name stays on earlier records. */
+  active: boolean;
+  id: Id;
+  name: UserName;
+  roles: UserRoles;
+}
+
+export interface PersonList {
+  items: Person[];
+  next_cursor: NextCursor | null;
+}
+
+/**
  * An error, as RFC 9457 problem details.
  */
 export interface Problem {
@@ -1506,6 +1522,17 @@ export type ListInspectionsParams = {
   from?: string;
   /** Leave out inspections completed at or after this time. */
   to?: string;
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
+export type ListPeopleParams = {
   /**
    * The most items to return.
    * @minimum 1
@@ -3111,6 +3138,64 @@ export const resetPassword = async (passwordReset: PasswordReset, options?: Requ
 
   const data: resetPasswordResponse['data'] = body ? JSON.parse(body) : undefined
   return { data, status: res.status, headers: res.headers } as resetPasswordResponse
+}
+
+
+
+export type listPeopleResponse200 = {
+  data: PersonList
+  status: 200
+}
+
+export type listPeopleResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listPeopleResponseSuccess = (listPeopleResponse200) & {
+  headers: Headers;
+};
+export type listPeopleResponseError = (listPeopleResponseDefault) & {
+  headers: Headers;
+};
+
+export type listPeopleResponse = (listPeopleResponseSuccess | listPeopleResponseError)
+
+export const getListPeopleUrl = (params?: ListPeopleParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${getServerUrl()}/api/v1/people?${stringifiedParams}` : `${getServerUrl()}/api/v1/people`
+}
+
+/**
+ * For managers and mechanics, because records name users by ID. Includes deactivated users. The oldest accounts come first.
+ * @summary List the names of the organization's users
+ */
+export const listPeople = async (params?: ListPeopleParams, options?: RequestInit): Promise<listPeopleResponse> => {
+
+  const res = await fetch(getListPeopleUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listPeopleResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listPeopleResponse
 }
 
 
