@@ -29,6 +29,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/logs"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/migrate"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/server"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/starters"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/verdict"
 )
@@ -40,8 +41,9 @@ const usage = `usage: kilroy COMMAND
 
   serve         run the server
   migrate       update the database, then exit
-  admin create  add the first organization and its first admin, then print a link
-                for choosing the admin's password
+  admin create  add the first organization, its first admin, and draft templates
+                for common vehicle types, then print a link for choosing the
+                admin's password
                   --org NAME --name NAME --email ADDRESS
   admin reset-link
                 print a new link for choosing a user's password
@@ -107,7 +109,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		}
 		if command == "admin create" {
 			store := users.Store{Pool: pool, Clock: clock.System{}}
-			orgID, user, err := store.CreateFirst(ctx, opts.org, users.New{Name: opts.name, Email: opts.email})
+			orgID, user, err := store.CreateFirst(ctx, opts.org, users.New{Name: opts.name, Email: opts.email}, starters.New(pool, clock.System{}).ImportAll(ctx))
 			if err != nil {
 				return err
 			}

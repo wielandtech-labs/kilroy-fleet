@@ -188,6 +188,68 @@ func (s Store) CreateDraft(ctx context.Context, actor access.Actor, typeID uuid.
 	})
 }
 
+// Starter names the starter template that a draft was made from.
+type Starter struct {
+	Name    string `json:"starter"`
+	Version int    `json:"starter_version"`
+}
+
+// AddStarter saves c, which has no IDs yet, as a new draft of an org. It returns nil if the
+// vehicle type does not have such inspections, or already has a draft or a version for them.
+// A zone or component with the same name as one in another template of the vehicle type gets
+// its ID, so that one tag serves both. The caller's transaction must hold the lock on the org.
+func (s Store) AddStarter(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, by audit.Actor, typeID uuid.UUID, inspection api.InspectionType, from Starter, c Content) (*Draft, error) {
+	c, err := c.cleaned()
+	if err != nil {
+		return nil, err
+	}
+	q := db.New(tx)
+	if _, err := usedType(ctx, q, orgID, typeID, inspection); errors.Is(err, ErrInspectionNotUsed) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	rows, err := q.TemplatesOfType(ctx, db.TemplatesOfTypeParams{OrgID: orgID, TypeID: typeID})
+	if err != nil {
+		return nil, err
+	}
+	others := make([]Content, len(rows))
+	for i, row := range rows {
+		if row.InspectionType == string(inspection) {
+			return nil, nil
+		}
+		if err := json.Unmarshal(row.Content, &others[i]); err != nil {
+			return nil, err
+		}
+	}
+	c.takeIDs(others)
+	if err := assignIDs(ctx, q, orgID, typeID, c); err != nil {
+		return nil, err
+	}
+
+	id, err := uuid.NewV7()
+	if err != nil {
+		return nil, err
+	}
+	d := Draft{ID: id, TypeID: typeID, InspectionType: inspection, Revision: 1, UpdatedAt: s.now(), Content: c}
+	content, err := json.Marshal(c)
+	if err != nil {
+		return nil, err
+	}
+	err = q.InsertTemplateDraft(ctx, db.InsertTemplateDraftParams{
+		ID: id, OrgID: orgID, TypeID: typeID, InspectionType: string(inspection),
+		Revision: d.Revision, Content: content, UpdatedAt: d.UpdatedAt,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &d, s.logAs(ctx, tx, orgID, by, "template_draft", "created", id, nil, struct {
+		TypeID         uuid.UUID          `json:"vehicle_type_id"`
+		InspectionType api.InspectionType `json:"inspection_type"`
+		Starter
+	}{typeID, inspection, from})
+}
+
 // SaveDraft replaces the content of a draft in the actor's org and returns the result.
 // Zones and components without an ID get one. The revision is the one the actor started
 // from.
@@ -393,8 +455,13 @@ func (s Store) change(ctx context.Context, actor access.Actor, do func(pgx.Tx, *
 
 // log adds an audit entry for a change to one draft or version.
 func (s Store) log(ctx context.Context, tx pgx.Tx, actor access.Actor, kind, verb string, id uuid.UUID, before, after any) error {
+	return s.logAs(ctx, tx, actor.OrgID, audit.User(actor.UserID), kind, verb, id, before, after)
+}
+
+// logAs is log for a change that a command can make too.
+func (s Store) logAs(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, by audit.Actor, kind, verb string, id uuid.UUID, before, after any) error {
 	return audit.Write(ctx, tx, audit.Entry{
-		OrgID: actor.OrgID, Actor: audit.User(actor.UserID), Action: kind + "." + verb,
+		OrgID: orgID, Actor: by, Action: kind + "." + verb,
 		Target: audit.Target{Kind: kind, ID: id}, At: s.Clock.Now(),
 		Before: before, After: after,
 	})

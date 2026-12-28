@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/starters"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/templates"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
 )
@@ -29,11 +30,7 @@ func (s *Server) ListTemplateDrafts(ctx context.Context, req api.ListTemplateDra
 		return nil, err
 	}
 	found, next := cut(page, found, func(d templates.Draft) string { return d.ID.String() })
-	return api.ListTemplateDrafts200JSONResponse{NextCursor: next, Items: each(found, func(d templates.Draft) api.TemplateDraftSummary {
-		return api.TemplateDraftSummary{
-			Id: d.ID, VehicleTypeId: d.TypeID, InspectionType: d.InspectionType, Revision: int(d.Revision), UpdatedAt: d.UpdatedAt.UTC(),
-		}
-	})}, nil
+	return api.ListTemplateDrafts200JSONResponse{NextCursor: next, Items: each(found, apiTemplateDraftSummary)}, nil
 }
 
 // CreateTemplateDraft starts a draft in the actor's org.
@@ -92,6 +89,18 @@ func (s *Server) PublishTemplateDraft(ctx context.Context, req api.PublishTempla
 		return nil, templateProblem(err)
 	}
 	return api.PublishTemplateDraft201JSONResponse(apiTemplateVersion(v)), nil
+}
+
+// ImportStarterTemplates adds the drafts of a starter to the actor's org.
+func (s *Server) ImportStarterTemplates(ctx context.Context, req api.ImportStarterTemplatesRequestObject) (api.ImportStarterTemplatesResponseObject, error) {
+	if !req.Body.Starter.Valid() {
+		return nil, invalid("there is no starter with this name")
+	}
+	kind, drafts, err := starters.New(s.Pool, s.Clock).Import(ctx, actorFrom(ctx), req.Body.Starter)
+	if err != nil {
+		return nil, err
+	}
+	return api.ImportStarterTemplates200JSONResponse{VehicleType: apiVehicleType(kind), Drafts: each(drafts, apiTemplateDraftSummary)}, nil
 }
 
 // ListTemplateVersions returns one page of the actor's org. The cursor is the last
@@ -164,6 +173,12 @@ func templateContent(body api.TemplateDraftContent) (templates.Content, error) {
 		c.NotApplicable = append(c.NotApplicable, templates.NotApplicable(n))
 	}
 	return c, nil
+}
+
+func apiTemplateDraftSummary(d templates.Draft) api.TemplateDraftSummary {
+	return api.TemplateDraftSummary{
+		Id: d.ID, VehicleTypeId: d.TypeID, InspectionType: d.InspectionType, Revision: int(d.Revision), UpdatedAt: d.UpdatedAt.UTC(),
+	}
 }
 
 func apiTemplateDraft(d templates.Draft) api.TemplateDraft {

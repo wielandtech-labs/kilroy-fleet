@@ -40,7 +40,7 @@ func newUserServer(t *testing.T) *Server {
 // newFleet adds the server's first org and returns its admin.
 func newFleet(t *testing.T, s *Server) access.Actor {
 	t.Helper()
-	orgID, user, err := s.users().CreateFirst(t.Context(), "Example Freight", users.New{Name: "Dana", Email: "dana@example.com"})
+	orgID, user, err := s.users().CreateFirst(t.Context(), "Example Freight", users.New{Name: "Dana", Email: "dana@example.com"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

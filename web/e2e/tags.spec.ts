@@ -15,7 +15,8 @@ test('an admin tags a truck, prints its labels and replaces a tag', async ({ pag
   // The template editor is a later issue.
   const types = await (await page.request.get('/api/v1/vehicle-types')).json()
   const tractor = types.items.find((type: { name: string }) => type.name === 'Tractor').id
-  const draft = await (await page.request.post('/api/v1/template-drafts', { data: { vehicle_type_id: tractor, inspection_type: 'post_trip' } })).json()
+  const drafts = await (await page.request.get(`/api/v1/template-drafts?vehicle_type_id=${tractor}&inspection_type=post_trip`)).json()
+  const draft = drafts.items[0]
   const component = { name: 'Lights', allowed_answers: ['ok', 'defect'], default_severity: 'safety' }
   const zones = ['Front', 'Rear and coupling'].map((name) => ({ name, components: [component] }))
   const saved = await (await page.request.put(`/api/v1/template-drafts/${draft.id}`, { data: { revision: draft.revision, zones } })).json()
