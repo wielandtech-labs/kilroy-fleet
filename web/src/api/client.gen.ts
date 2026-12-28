@@ -31,6 +31,18 @@ export const InspectionType = {
  */
 export type AllowedInspectionTypes = InspectionType[];
 
+/**
+ * A UUIDv7.
+ */
+export type Id = string;
+
+export interface Amendment {
+  author_id: Id;
+  created_at: string;
+  id: Id;
+  text: string;
+}
+
 export interface AppCredentials {
   /**
      * Helps people recognize the phone in a list of devices.
@@ -47,11 +59,6 @@ export interface AppCredentials {
  * @maxLength 254
  */
 export type UserEmail = string;
-
-/**
- * A UUIDv7.
- */
-export type Id = string;
 
 /**
  * @minLength 1
@@ -206,6 +213,190 @@ export const FmcsaItem = {
 export type FmcsaItems = FmcsaItem[];
 
 /**
+ * The photos do not have to be uploaded yet.
+ */
+export type PhotoIds = Id[];
+
+/**
+ * Needed for the result `defect`, and only allowed there.
+ */
+export interface ReportedDefect {
+  id: Id;
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  note: string;
+  photo_ids: PhotoIds;
+}
+
+export interface InspectionAnswer {
+  component_id: Id;
+  defect?: ReportedDefect;
+  id: Id;
+  result: AnswerResult;
+}
+
+export type ScanMethod = typeof ScanMethod[keyof typeof ScanMethod];
+
+
+export const ScanMethod = {
+  nfc_secure: 'nfc_secure',
+  nfc_plain: 'nfc_plain',
+  qr: 'qr',
+  none: 'none',
+} as const;
+
+/**
+ * Why there was no scan. Needed for the method `none`, and only allowed there.
+ */
+export type NoScanReason = typeof NoScanReason[keyof typeof NoScanReason];
+
+
+export const NoScanReason = {
+  tag_missing: 'tag_missing',
+  tag_unreadable: 'tag_unreadable',
+  phone_no_nfc: 'phone_no_nfc',
+  other: 'other',
+} as const;
+
+/**
+ * The method `nfc_secure` is not accepted yet.
+ */
+export interface ZoneScan {
+  id: Id;
+  method: ScanMethod;
+  /** When the phone read the tag, by its own clock. */
+  phone_time: string;
+  photo_ids: PhotoIds;
+  /**
+     * The whole text that the phone read, whatever it is. Needed for every method except `none`, which cannot have it.
+     * @maxLength 65536
+     */
+  raw?: string;
+  reason?: NoScanReason;
+  zone_id: Id;
+}
+
+export interface InspectionSignature {
+  id: Id;
+  /** When the driver signed, by the phone's clock. */
+  signed_at: string;
+  signer_id: Id;
+  /**
+     * The exact text that the driver saw and signed.
+     * @minLength 1
+     * @maxLength 2000
+     */
+  statement: string;
+}
+
+/**
+ * What the driver signed. The server returns it with times in UTC, cut to microseconds, and with each list in the order of its IDs. The signature's hash covers exactly that form, as described in docs/CONTRACTS.md.
+ */
+export interface InspectionRecord {
+  /** One for each component of the template version. */
+  answers: InspectionAnswer[];
+  id: Id;
+  /** Every scan, and every zone that could not be scanned. A zone can have several, or none. */
+  scans: ZoneScan[];
+  signature: InspectionSignature;
+  template_version_id: Id;
+  vehicle_id: Id;
+  walkaround_id: Id;
+}
+
+export type ScanVerdict = typeof ScanVerdict[keyof typeof ScanVerdict];
+
+
+export const ScanVerdict = {
+  pending: 'pending',
+  strong: 'strong',
+  basic: 'basic',
+  unverified: 'unverified',
+  rejected: 'rejected',
+} as const;
+
+export interface ScanVerdictDetail {
+  /** Reason codes from the verdict rules in docs/CONTRACTS.md. More can be added later. */
+  reasons: string[];
+  scan_id: Id;
+  verdict: ScanVerdict;
+}
+
+export interface Inspection {
+  /** The oldest comes first. */
+  amendments: Amendment[];
+  /** When the driver signed, corrected by how far the phone's clock was off at sync. Never later than `received_at`. */
+  completed_at: string;
+  inspection_type: InspectionType;
+  phone_time_at_sync: string;
+  /** The server's time when the record first arrived. */
+  received_at: string;
+  record: InspectionRecord;
+  /**
+     * The SHA-256 of `record` in the form of RFC 8785, in hex.
+     * @pattern ^[0-9a-f]{64}$
+     */
+  record_sha256: string;
+  /** Zones where the template version requires a scan, but the record has none, not even a failed one. */
+  unscanned_zone_ids: Id[];
+  /** The latest verdict of each scan, in the order of `scans`. */
+  verdicts: ScanVerdictDetail[];
+}
+
+export interface InspectionSummary {
+  completed_at: string;
+  driver_id: Id;
+  id: Id;
+  inspection_type: InspectionType;
+  received_at: string;
+  template_version_id: Id;
+  vehicle_id: Id;
+  walkaround_id: Id;
+}
+
+export interface InspectionList {
+  items: InspectionSummary[];
+  next_cursor: NextCursor | null;
+}
+
+export interface InspectionSubmission {
+  /** The phone's clock when it sends this request. It can differ each time the same record is sent, and the server keeps the first one. */
+  phone_time_at_sync: string;
+  record: InspectionRecord;
+}
+
+/**
+ * `note` and `photo` are missing from a defect.
+ */
+export type MissingPart = typeof MissingPart[keyof typeof MissingPart];
+
+
+export const MissingPart = {
+  answer: 'answer',
+  note: 'note',
+  photo: 'photo',
+} as const;
+
+export interface MissingFromInspection {
+  component_id: Id;
+  component_name: string;
+  missing: MissingPart;
+  zone_id: Id;
+  zone_name: string;
+}
+
+export interface InspectionUnfinishedProblem {
+  code: string;
+  detail?: string;
+  /** Everything that is missing, in template order. */
+  missing: MissingFromInspection[];
+  status: number;
+  title: string;
+}
+
+/**
  * The label sheet to print on, both US Letter. `square_2in` has 12 labels of 2 by 2 inches, as Avery 22806. `wide_2x4in` has 10 labels of 2 by 4 inches, as Avery 5163.
  */
 export type LabelSize = typeof LabelSize[keyof typeof LabelSize];
@@ -234,6 +425,14 @@ export const MeterUnit = {
   km: 'km',
   h: 'h',
 } as const;
+
+export interface NewAmendment {
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  text: string;
+}
 
 /**
  * @minLength 12
@@ -374,27 +573,6 @@ export interface Problem {
 export interface RefreshRequest {
   refresh_token: string;
 }
-
-export type ScanMethod = typeof ScanMethod[keyof typeof ScanMethod];
-
-
-export const ScanMethod = {
-  nfc_secure: 'nfc_secure',
-  nfc_plain: 'nfc_plain',
-  qr: 'qr',
-  none: 'none',
-} as const;
-
-export type ScanVerdict = typeof ScanVerdict[keyof typeof ScanVerdict];
-
-
-export const ScanVerdict = {
-  pending: 'pending',
-  strong: 'strong',
-  basic: 'basic',
-  unverified: 'unverified',
-  rejected: 'rejected',
-} as const;
 
 export interface Session {
   user: User;
@@ -836,6 +1014,29 @@ export type ListDevicesParams = {
   cursor?: CursorParameter;
 };
 
+export type ListInspectionsParams = {
+  /** Leave out other vehicles. */
+  vehicle_id?: Id;
+  /** Leave out inspections that other people signed. */
+  driver_id?: Id;
+  /** Leave out other walkarounds. */
+  walkaround_id?: Id;
+  /** Leave out other inspection types. */
+  inspection_type?: InspectionType;
+  /** Leave out inspections completed before this time. */
+  from?: string;
+  /** Leave out inspections completed at or after this time. */
+  to?: string;
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
 export type ListSitesParams = {
   /**
    * The most items to return.
@@ -1196,6 +1397,222 @@ export const revokeDevice = async (deviceId: Id, options?: RequestInit): Promise
 
   const data: revokeDeviceResponse['data'] = body ? JSON.parse(body) : undefined
   return { data, status: res.status, headers: res.headers } as revokeDeviceResponse
+}
+
+
+
+export type listInspectionsResponse200 = {
+  data: InspectionList
+  status: 200
+}
+
+export type listInspectionsResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listInspectionsResponseSuccess = (listInspectionsResponse200) & {
+  headers: Headers;
+};
+export type listInspectionsResponseError = (listInspectionsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listInspectionsResponse = (listInspectionsResponseSuccess | listInspectionsResponseError)
+
+export const getListInspectionsUrl = (params?: ListInspectionsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/inspections?${stringifiedParams}` : `/api/v1/inspections`
+}
+
+/**
+ * Managers and admins see all of the organization's inspections, and drivers those that they signed. The one completed last comes first.
+ * @summary List submitted inspections
+ */
+export const listInspections = async (params?: ListInspectionsParams, options?: RequestInit): Promise<listInspectionsResponse> => {
+
+  const res = await fetch(getListInspectionsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listInspectionsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listInspectionsResponse
+}
+
+
+
+export type getInspectionResponse200 = {
+  data: Inspection
+  status: 200
+}
+
+export type getInspectionResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getInspectionResponseSuccess = (getInspectionResponse200) & {
+  headers: Headers;
+};
+export type getInspectionResponseError = (getInspectionResponseDefault) & {
+  headers: Headers;
+};
+
+export type getInspectionResponse = (getInspectionResponseSuccess | getInspectionResponseError)
+
+export const getGetInspectionUrl = (inspectionId: Id,) => {
+
+
+
+
+  return `/api/v1/inspections/${inspectionId}`
+}
+
+/**
+ * Managers, admins, and the driver who signed it.
+ * @summary Get a submitted inspection
+ */
+export const getInspection = async (inspectionId: Id, options?: RequestInit): Promise<getInspectionResponse> => {
+
+  const res = await fetch(getGetInspectionUrl(inspectionId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getInspectionResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getInspectionResponse
+}
+
+
+
+export type submitInspectionResponse200 = {
+  data: Inspection
+  status: 200
+}
+
+export type submitInspectionResponse422 = {
+  data: InspectionUnfinishedProblem
+  status: 422
+}
+
+export type submitInspectionResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200 | 422>
+}
+
+export type submitInspectionResponseSuccess = (submitInspectionResponse200) & {
+  headers: Headers;
+};
+export type submitInspectionResponseError = (submitInspectionResponse422 | submitInspectionResponseDefault) & {
+  headers: Headers;
+};
+
+export type submitInspectionResponse = (submitInspectionResponseSuccess | submitInspectionResponseError)
+
+export const getSubmitInspectionUrl = (inspectionId: Id,) => {
+
+
+
+
+  return `/api/v1/inspections/${inspectionId}`
+}
+
+/**
+ * Drivers and admins. The phone creates every ID in the record. It is safe to send the same record again: each time returns the same inspection. A submitted inspection never changes. Problems with scans never cause an error; they only affect the verdicts.
+ *
+ * Fails with `inspection_unfinished` if answers are missing, with `inspection_differs` if this ID was submitted with another record, with `vehicle_already_inspected` if another inspection in the same walkaround has the vehicle, with `walkaround_taken` if the walkaround belongs to another driver, with `id_in_use` if another record has one of the other IDs, with `not_signer` if the signer is not the user who sends it, and with `not_found` if the organization has no such vehicle or template version. A retired vehicle and an older template version are accepted, and so is a template of a type that the vehicle had earlier.
+ * @summary Submit a finished inspection
+ */
+export const submitInspection = async (inspectionId: Id,
+    inspectionSubmission: InspectionSubmission, options?: RequestInit): Promise<submitInspectionResponse> => {
+
+  const res = await fetch(getSubmitInspectionUrl(inspectionId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', inspectionSubmission, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: submitInspectionResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as submitInspectionResponse
+}
+
+
+
+export type amendInspectionResponse201 = {
+  data: Amendment
+  status: 201
+}
+
+export type amendInspectionResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 201>
+}
+
+export type amendInspectionResponseSuccess = (amendInspectionResponse201) & {
+  headers: Headers;
+};
+export type amendInspectionResponseError = (amendInspectionResponseDefault) & {
+  headers: Headers;
+};
+
+export type amendInspectionResponse = (amendInspectionResponseSuccess | amendInspectionResponseError)
+
+export const getAmendInspectionUrl = (inspectionId: Id,) => {
+
+
+
+
+  return `/api/v1/inspections/${inspectionId}/amendments`
+}
+
+/**
+ * Managers, admins, and the driver who signed it. The inspection itself stays as it is, and the amendment cannot be changed or removed.
+ * @summary Add a correction to a submitted inspection
+ */
+export const amendInspection = async (inspectionId: Id,
+    newAmendment: NewAmendment, options?: RequestInit): Promise<amendInspectionResponse> => {
+
+  const res = await fetch(getAmendInspectionUrl(inspectionId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newAmendment, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: amendInspectionResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as amendInspectionResponse
 }
 
 

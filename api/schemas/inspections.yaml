@@ -1,0 +1,298 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+InspectionRecord:
+  description: >-
+    What the driver signed. The server returns it with times in UTC, cut to microseconds, and
+    with each list in the order of its IDs. The signature's hash covers exactly that form, as
+    described in docs/CONTRACTS.md.
+  type: object
+  required: [id, walkaround_id, vehicle_id, template_version_id, scans, answers, signature]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    walkaround_id:
+      $ref: common.yaml#/Id
+    vehicle_id:
+      $ref: common.yaml#/Id
+    template_version_id:
+      $ref: common.yaml#/Id
+    scans:
+      type: array
+      description: >-
+        Every scan, and every zone that could not be scanned. A zone can have several, or none.
+      items:
+        $ref: "#/ZoneScan"
+    answers:
+      type: array
+      description: One for each component of the template version.
+      items:
+        $ref: "#/InspectionAnswer"
+    signature:
+      $ref: "#/InspectionSignature"
+
+PhotoIds:
+  type: array
+  description: The photos do not have to be uploaded yet.
+  items:
+    $ref: common.yaml#/Id
+
+ZoneScan:
+  type: object
+  description: The method `nfc_secure` is not accepted yet.
+  required: [id, zone_id, method, phone_time, photo_ids]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    zone_id:
+      $ref: common.yaml#/Id
+    method:
+      $ref: enums.yaml#/ScanMethod
+    raw:
+      type: string
+      maxLength: 65536
+      description: >-
+        The whole text that the phone read, whatever it is. Needed for every method except
+        `none`, which cannot have it.
+    reason:
+      $ref: "#/NoScanReason"
+    phone_time:
+      type: string
+      format: date-time
+      description: When the phone read the tag, by its own clock.
+    photo_ids:
+      $ref: "#/PhotoIds"
+
+NoScanReason:
+  type: string
+  description: Why there was no scan. Needed for the method `none`, and only allowed there.
+  enum: [tag_missing, tag_unreadable, phone_no_nfc, other]
+
+InspectionAnswer:
+  type: object
+  required: [id, component_id, result]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    component_id:
+      $ref: common.yaml#/Id
+    result:
+      $ref: enums.yaml#/AnswerResult
+    defect:
+      $ref: "#/ReportedDefect"
+
+ReportedDefect:
+  type: object
+  description: Needed for the result `defect`, and only allowed there.
+  required: [id, note, photo_ids]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    note:
+      type: string
+      minLength: 1
+      maxLength: 2000
+      example: Left low beam is out
+    photo_ids:
+      $ref: "#/PhotoIds"
+
+InspectionSignature:
+  type: object
+  required: [id, signer_id, signed_at, statement]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    signer_id:
+      $ref: common.yaml#/Id
+    signed_at:
+      type: string
+      format: date-time
+      description: When the driver signed, by the phone's clock.
+    statement:
+      type: string
+      minLength: 1
+      maxLength: 2000
+      description: The exact text that the driver saw and signed.
+
+InspectionSubmission:
+  type: object
+  required: [record, phone_time_at_sync]
+  properties:
+    record:
+      $ref: "#/InspectionRecord"
+    phone_time_at_sync:
+      type: string
+      format: date-time
+      description: >-
+        The phone's clock when it sends this request. It can differ each time the same record is
+        sent, and the server keeps the first one.
+
+Inspection:
+  type: object
+  required:
+    - record
+    - record_sha256
+    - inspection_type
+    - phone_time_at_sync
+    - received_at
+    - completed_at
+    - verdicts
+    - unscanned_zone_ids
+    - amendments
+  properties:
+    record:
+      $ref: "#/InspectionRecord"
+    record_sha256:
+      type: string
+      description: The SHA-256 of `record` in the form of RFC 8785, in hex.
+      pattern: ^[0-9a-f]{64}$
+    inspection_type:
+      $ref: enums.yaml#/InspectionType
+    phone_time_at_sync:
+      type: string
+      format: date-time
+    received_at:
+      type: string
+      format: date-time
+      description: The server's time when the record first arrived.
+    completed_at:
+      type: string
+      format: date-time
+      description: >-
+        When the driver signed, corrected by how far the phone's clock was off at sync. Never
+        later than `received_at`.
+    verdicts:
+      type: array
+      description: The latest verdict of each scan, in the order of `scans`.
+      items:
+        $ref: "#/ScanVerdictDetail"
+    unscanned_zone_ids:
+      type: array
+      description: >-
+        Zones where the template version requires a scan, but the record has none, not even a
+        failed one.
+      items:
+        $ref: common.yaml#/Id
+    amendments:
+      type: array
+      description: The oldest comes first.
+      items:
+        $ref: "#/Amendment"
+
+ScanVerdictDetail:
+  type: object
+  required: [scan_id, verdict, reasons]
+  properties:
+    scan_id:
+      $ref: common.yaml#/Id
+    verdict:
+      $ref: enums.yaml#/ScanVerdict
+    reasons:
+      type: array
+      description: Reason codes from the verdict rules in docs/CONTRACTS.md. More can be added later.
+      items:
+        type: string
+        example: wrong_zone
+
+InspectionSummary:
+  type: object
+  required:
+    - id
+    - walkaround_id
+    - vehicle_id
+    - driver_id
+    - template_version_id
+    - inspection_type
+    - completed_at
+    - received_at
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    walkaround_id:
+      $ref: common.yaml#/Id
+    vehicle_id:
+      $ref: common.yaml#/Id
+    driver_id:
+      $ref: common.yaml#/Id
+    template_version_id:
+      $ref: common.yaml#/Id
+    inspection_type:
+      $ref: enums.yaml#/InspectionType
+    completed_at:
+      type: string
+      format: date-time
+    received_at:
+      type: string
+      format: date-time
+
+InspectionList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/InspectionSummary"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+Amendment:
+  type: object
+  required: [id, author_id, created_at, text]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    author_id:
+      $ref: common.yaml#/Id
+    created_at:
+      type: string
+      format: date-time
+    text:
+      type: string
+
+NewAmendment:
+  type: object
+  required: [text]
+  properties:
+    text:
+      type: string
+      minLength: 1
+      maxLength: 2000
+      example: The unit number on the trailer was misread. It was T-114.
+
+InspectionUnfinishedProblem:
+  type: object
+  required: [title, status, code, missing]
+  properties:
+    title:
+      type: string
+    status:
+      type: integer
+    detail:
+      type: string
+    code:
+      type: string
+      example: inspection_unfinished
+    missing:
+      type: array
+      description: Everything that is missing, in template order.
+      items:
+        $ref: "#/MissingFromInspection"
+
+MissingFromInspection:
+  type: object
+  required: [zone_id, zone_name, component_id, component_name, missing]
+  properties:
+    zone_id:
+      $ref: common.yaml#/Id
+    zone_name:
+      type: string
+    component_id:
+      $ref: common.yaml#/Id
+    component_name:
+      type: string
+    missing:
+      $ref: "#/MissingPart"
+
+MissingPart:
+  type: string
+  description: "`note` and `photo` are missing from a defect."
+  enum: [answer, note, photo]

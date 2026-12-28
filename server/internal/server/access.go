@@ -76,6 +76,12 @@ var rules = map[string]access.Rule{
 	"POST /api/v1/tag-labels":            adminOnly,
 	"GET /api/v1/vehicle-zones":          managers,
 
+	// Drivers read only the inspections that they signed.
+	"GET /api/v1/inspections":                             access.Role(api.RoleManager, api.RoleDriver),
+	"GET /api/v1/inspections/{inspection_id}":             access.Role(api.RoleManager, api.RoleDriver),
+	"PUT /api/v1/inspections/{inspection_id}":             access.Role(api.RoleDriver),
+	"POST /api/v1/inspections/{inspection_id}/amendments": access.Role(api.RoleManager, api.RoleDriver),
+
 	"GET /api/v1/template-drafts":                              adminOnly,
 	"POST /api/v1/template-drafts":                             adminOnly,
 	"GET /api/v1/template-drafts/{template_draft_id}":          adminOnly,

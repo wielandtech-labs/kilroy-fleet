@@ -98,6 +98,16 @@ Known answer for all steps, with master key `000102...1E1F` (32 bytes counting u
 
 Reference: NXP application note AN12196.
 
+## Submitted inspections
+
+- An inspection is sent as one signed record, with the phone's time at sync beside it. The server puts the record in one form: times in UTC and cut to microseconds, and every list in the order of its IDs. It returns the record in this form, and `record_sha256` in the signature is the hash of exactly that.
+- Two requests with one inspection ID are the same if their records have the same hash. The phone's time at sync differs between retries, so it does not count, and the server keeps the first one.
+- The signer is the signed-in user who sends the record.
+- A record is finished when every component of its template version has an answer, and every defect has a note, and a photo ID if the template asks for a photo. Missing scans and photos that have not arrived yet do not matter.
+- The time an inspection was completed is the time of its signature, corrected as scan times are, but never later than when the server received it.
+- The template version must be for a vehicle type that the vehicle has or once had, because the type can change while a phone is offline. A retired vehicle and an older version are fine.
+- A walkaround has one driver, and one inspection for each vehicle.
+
 ## Verdict rules
 
 Apply in order. The first match sets the verdict. Store every reason that applies.
@@ -106,7 +116,7 @@ Apply in order. The first match sets the verdict. Store every reason that applie
 | --- | --- | --- | --- |
 | 1 | `method = none` | `unverified` | the driver's reason: `tag_missing`, `tag_unreadable`, `phone_no_nfc`, `other` |
 | 2 | Tag unknown, or belongs to another org | `rejected` | `unknown_tag` |
-| 3 | Tag was assigned to another vehicle or zone at the scan time | `rejected` | `wrong_zone` |
+| 3 | Tag was in another zone or on another vehicle at the scan time, or was in no zone and not retired | `rejected` | `wrong_zone` |
 | 4 | Tag was retired at the scan time | `rejected` | `retired_tag` |
 | 5 | Secure method, code invalid | `rejected` | `bad_code` |
 | 6 | Secure method, (tag, counter) already used by a different scan ID | `rejected` | `replay` |
@@ -122,6 +132,8 @@ Flags are added without changing the verdict:
 Counter gaps are normal and never flagged. Until M2, `nfc_secure` is not accepted by the API.
 
 Corrected scan time = phone time + (server time at sync - phone time at sync).
+
+A scan has the verdict `pending` until it is judged. Each time it is judged, the verdict is added to the earlier ones, and the latest counts. A text that is not a tag address counts as an unknown tag. A required zone without any scan counts as `unverified`.
 
 An inspection's verification level is the weakest verdict among its required zones, in this order: `rejected`, `unverified`, `basic`, `strong`. While any scan is `pending`, the level is `pending`.
 
