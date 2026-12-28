@@ -6,6 +6,8 @@ You need Go, Node, Docker, Git and `make`. The Makefile fetches every other tool
 | --- | --- |
 | `make check` | Generated-code check, license headers, lint, types and unit tests |
 | `make test-integration` | Server tests against a real Postgres in a container |
+| `make test-browser` | Dashboard tests in Chromium, against the built server and a Postgres container. Run `npm ci` and `npx playwright install chromium` in `web/` once |
+| `make build` | Builds `server/bin/kilroy` with the dashboard inside |
 | `make generate` | Rebuilds generated code |
 | `make dev` | Runs Postgres, the server and the dashboard |
 
@@ -16,6 +18,13 @@ You need Go, Node, Docker, Git and `make`. The Makefile fetches every other tool
 - Add a migration as `server/migrations/NNNNN_name.sql`, starting with `-- +goose Up`. Migrations only go forward, so leave out `Down`.
 - In an integration test, `testdb.New(t)` returns a migrated database that only that test uses.
 - Take the time from a `clock.Clock`. The linter rejects `time.Now` outside `server/internal/clock`.
+
+## Dashboard code
+
+- Add a screen to `web/src/screens.tsx`, with the roles that can open it. The main menu follows from that list.
+- Put every text that people read in `web/src/text/en.json`.
+- Call the generated client through `call()`, which turns every failure into an `ApiError`.
+- Use the parts in `web/src/components/`. With `npm run dev` in `web/`, `/gallery.html` shows them all.
 
 ## Submit a change
 

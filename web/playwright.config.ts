@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { defineConfig } from '@playwright/test'
+
+// `make test-browser` starts the server that these tests use, and says where it is.
+const galleryURL = 'http://localhost:5174'
+
+export default defineConfig({
+  testDir: 'e2e',
+  outputDir: 'node_modules/.tmp/playwright',
+  forbidOnly: !!process.env.CI,
+  reporter: 'list',
+  use: { screenshot: 'only-on-failure', deviceScaleFactor: process.env.SCREENSHOTS ? 2 : 1 },
+  webServer: { command: 'npm run dev -- --port 5174 --strictPort', url: `${galleryURL}/gallery.html` },
+  projects: [
+    { name: 'accounts', testMatch: 'accounts.setup.ts', use: { baseURL: process.env.KILROY_PUBLIC_URL } },
+    { name: 'dashboard', testMatch: 'dashboard.spec.ts', dependencies: ['accounts'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
+    { name: 'components', testMatch: 'components.spec.ts', use: { baseURL: galleryURL } },
+  ],
+})

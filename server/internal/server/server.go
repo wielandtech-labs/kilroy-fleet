@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -41,6 +42,10 @@ type Server struct {
 	// believed.
 	TrustedProxies []netip.Prefix
 
+	// Dashboard answers every GET outside the API that no other route does. Without one,
+	// those get 404.
+	Dashboard http.Handler
+
 	limits auth.Limits
 }
 
@@ -50,7 +55,11 @@ var _ api.StrictServerInterface = (*Server)(nil)
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(s.logRequests, s.recoverPanics, s.clientIP())
-	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
+	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
+		if s.Dashboard != nil && isRead(req) && !isAPI(req) {
+			s.Dashboard.ServeHTTP(w, req)
+			return
+		}
 		writeProblem(w, http.StatusNotFound, "not_found", "Not found", "")
 	})
 	r.MethodNotAllowed(func(w http.ResponseWriter, req *http.Request) {
@@ -62,7 +71,6 @@ func (s *Server) Handler() http.Handler {
 		writeProblem(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed", "")
 	})
 
-	r.Get("/", func(w http.ResponseWriter, _ *http.Request) { writeText(w, "Kilroy Fleet") })
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { writeText(w, "ok") })
 	r.Get("/readyz", s.readyz)
 
@@ -75,6 +83,12 @@ func (s *Server) Handler() http.Handler {
 		Middlewares:      []api.MiddlewareFunc{s.authorize},
 		ErrorHandlerFunc: badRequest,
 	})
+}
+
+func isRead(r *http.Request) bool { return r.Method == http.MethodGet || r.Method == http.MethodHead }
+
+func isAPI(r *http.Request) bool {
+	return r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/")
 }
 
 // clientIP finds the address a request came from, which limits sign-in attempts.
