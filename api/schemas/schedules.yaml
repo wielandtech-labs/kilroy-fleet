@@ -1,0 +1,156 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+Weekday:
+  type: string
+  enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+
+Day:
+  type: string
+  format: date
+  description: A calendar day in the site's time zone.
+  example: "2027-01-01"
+
+ScheduledInspection:
+  type: object
+  required: [inspection_type, deadline, grace_minutes]
+  properties:
+    inspection_type:
+      $ref: enums.yaml#/InspectionType
+    deadline:
+      type: string
+      pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+      description: The local time by which the inspection must be finished, on the same day.
+      example: "08:00"
+    grace_minutes:
+      type: integer
+      minimum: 0
+      maximum: 1440
+      description: How long after the deadline the server waits before it counts the inspection as missed.
+
+ScheduleContent:
+  type: object
+  required: [weekdays, inspections]
+  properties:
+    weekdays:
+      type: array
+      description: The days in service.
+      items:
+        $ref: "#/Weekday"
+    inspections:
+      type: array
+      description: >-
+        What to expect on each of these days, with each inspection type at most once. A vehicle
+        is only expected to have the inspection types that its vehicle type uses.
+      items:
+        $ref: "#/ScheduledInspection"
+
+Schedule:
+  description: Belongs to either a site or a vehicle.
+  type: object
+  required: [id, site_id, vehicle_id, weekdays, inspections]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    site_id:
+      type: string
+      format: uuid
+      nullable: true
+    vehicle_id:
+      type: string
+      format: uuid
+      nullable: true
+    weekdays:
+      type: array
+      items:
+        $ref: "#/Weekday"
+    inspections:
+      type: array
+      items:
+        $ref: "#/ScheduledInspection"
+
+ScheduleList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/Schedule"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+SiteHoliday:
+  type: object
+  required: [id, site_id, day, name]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    site_id:
+      $ref: common.yaml#/Id
+    day:
+      $ref: "#/Day"
+    name:
+      type: string
+      example: New Year's Day
+
+SiteHolidayList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/SiteHoliday"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+NewSiteHoliday:
+  type: object
+  required: [site_id, day, name]
+  properties:
+    site_id:
+      $ref: common.yaml#/Id
+    day:
+      $ref: "#/Day"
+    name:
+      type: string
+      minLength: 1
+      maxLength: 200
+
+UnusedDay:
+  description: A day on which a vehicle is not used.
+  type: object
+  required: [id, vehicle_id, day, reason]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    vehicle_id:
+      $ref: common.yaml#/Id
+    day:
+      $ref: "#/Day"
+    reason:
+      type: string
+      example: In the body shop
+
+UnusedDayList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/UnusedDay"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+NewUnusedDay:
+  type: object
+  required: [vehicle_id, day, reason]
+  properties:
+    vehicle_id:
+      $ref: common.yaml#/Id
+    day:
+      $ref: "#/Day"
+    reason:
+      type: string
+      minLength: 1
+      maxLength: 200

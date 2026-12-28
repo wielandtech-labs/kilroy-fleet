@@ -13,6 +13,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/access"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/schedules"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
 )
 
@@ -85,8 +86,10 @@ func (s Store) CreateVehicle(ctx context.Context, actor access.Actor, v Vehicle)
 		return Vehicle{}, err
 	}
 	err = s.change(ctx, actor, func(tx pgx.Tx, q *db.Queries) error {
-		v, err = s.insertVehicle(ctx, tx, q, actor, v)
-		return err
+		if v, err = s.insertVehicle(ctx, tx, q, actor, v); err != nil {
+			return err
+		}
+		return schedules.Refresh(ctx, tx, actor.OrgID, &v.ID, s.Clock.Now())
 	})
 	return v, err
 }
@@ -102,7 +105,10 @@ func (s Store) UpdateVehicle(ctx context.Context, actor access.Actor, id uuid.UU
 		if after, err = checked(before.with(c)); err != nil {
 			return err
 		}
-		return s.saveVehicle(ctx, tx, q, actor, before, after)
+		if err := s.saveVehicle(ctx, tx, q, actor, before, after); err != nil {
+			return err
+		}
+		return schedules.Refresh(ctx, tx, actor.OrgID, &id, s.Clock.Now())
 	})
 	return after, err
 }

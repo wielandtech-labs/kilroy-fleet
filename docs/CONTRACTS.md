@@ -109,6 +109,18 @@ Reference: NXP application note AN12196.
 - The template version must be for a vehicle type that the vehicle has or once had, because the type can change while a phone is offline. A retired vehicle and an older version are fine.
 - A walkaround has one driver, and one inspection for each vehicle.
 
+## Expected inspections
+
+- A schedule belongs to a site or a vehicle. It has weekdays, and for each inspection type a local deadline and a grace period. A vehicle with its own schedule ignores the one of its site. An empty schedule expects nothing.
+- A vehicle is only expected to have the inspection types that its vehicle type uses. A retired vehicle is expected to have none.
+- Nothing is expected of a vehicle on a holiday of its site, even if the vehicle has its own schedule, or on a day for which it is marked as not used.
+- There is at most one expected inspection for each vehicle, day and inspection type. The server keeps them for the 7 days after today. A daily job adds new days, and a change to a schedule, site or vehicle takes effect at once.
+- Changes never touch today or earlier days, in the time zone of the row or in that of the vehicle's site now. This includes holidays and days not used: to let a vehicle off today, excuse the row.
+- A row keeps the site and time zone that held when its day began. Use that time zone to decide which day an inspection belongs to.
+- Only rows that are `due` follow later changes. A row for a day ahead with another status stays.
+- Deadlines are clock times. If clocks show a time twice on a day, the second one counts. If they skip it, the deadline moves on by as much, so 02:30 becomes 03:30.
+- The grace period is how long after the deadline the server waits before a row is `missed`.
+
 ## Verdict rules
 
 Apply in order. The first match sets the verdict. Store every reason that applies.

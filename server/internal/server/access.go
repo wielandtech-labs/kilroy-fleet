@@ -101,6 +101,18 @@ var rules = map[string]access.Rule{
 	"POST /api/v1/defects/{defect_id}/certifications":                         certifiers,
 	"GET /api/v1/defects/{defect_id}/certifications/{certification_id}/check": defectReaders,
 
+	"GET /api/v1/schedules":                          managers,
+	"PUT /api/v1/sites/{site_id}/schedule":           adminOnly,
+	"DELETE /api/v1/sites/{site_id}/schedule":        adminOnly,
+	"PUT /api/v1/vehicles/{vehicle_id}/schedule":     adminOnly,
+	"DELETE /api/v1/vehicles/{vehicle_id}/schedule":  adminOnly,
+	"GET /api/v1/site-holidays":                      managers,
+	"POST /api/v1/site-holidays":                     adminOnly,
+	"DELETE /api/v1/site-holidays/{site_holiday_id}": adminOnly,
+	"GET /api/v1/unused-days":                        managers,
+	"POST /api/v1/unused-days":                       managers,
+	"DELETE /api/v1/unused-days/{unused_day_id}":     managers,
+
 	"GET /api/v1/template-drafts":                              adminOnly,
 	"POST /api/v1/template-drafts":                             adminOnly,
 	"GET /api/v1/template-drafts/{template_draft_id}":          adminOnly,

@@ -26,12 +26,25 @@ const (
 	hardStop = 2 * time.Second
 )
 
-// Worker is the code for one kind of job. Make one with Work.
-type Worker func(*river.Workers)
+// Worker is the code for one kind of job. Make one with Work or Daily.
+type Worker func(*river.Config)
 
 // Work wraps a River worker for New.
 func Work[T river.JobArgs](w river.Worker[T]) Worker {
-	return func(all *river.Workers) { river.AddWorker(all, w) }
+	return func(cfg *river.Config) { river.AddWorker(cfg.Workers, w) }
+}
+
+// Daily is Work for a job that also runs by itself, once the server has started and then every
+// 24 hours. It must be safe to run more often, because every start counts.
+func Daily[T river.JobArgs](w river.Worker[T], args T) Worker {
+	return func(cfg *river.Config) {
+		river.AddWorker(cfg.Workers, w)
+		cfg.PeriodicJobs = append(cfg.PeriodicJobs, river.NewPeriodicJob(
+			river.PeriodicInterval(24*time.Hour),
+			func() (river.JobArgs, *river.InsertOpts) { return args, nil },
+			&river.PeriodicJobOpts{RunOnStart: true},
+		))
+	}
 }
 
 // Client adds jobs to the queue and works them. Use InsertTx to add a job in the same
@@ -54,7 +67,7 @@ func New(pool *pgxpool.Pool, logger *slog.Logger, workers ...Worker) (*Client, e
 		cfg.Queues = map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: maxWorkers}}
 		cfg.Workers = river.NewWorkers()
 		for _, add := range workers {
-			add(cfg.Workers)
+			add(cfg)
 		}
 	}
 	client, err := river.NewClient(riverpgxv5.New(pool), cfg)

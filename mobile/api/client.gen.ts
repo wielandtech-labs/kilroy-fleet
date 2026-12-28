@@ -277,6 +277,11 @@ export interface Credentials {
 }
 
 /**
+ * A calendar day in the site's time zone.
+ */
+export type Day = string;
+
+/**
  * The number of the defect's latest event. Send the one that you last read with every change. The change is refused if someone else changed the defect since.
  */
 export type DefectRevision = number;
@@ -685,6 +690,16 @@ export interface NewSite {
   time_zone: TimeZone;
 }
 
+export interface NewSiteHoliday {
+  day: Day;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  name: string;
+  site_id: Id;
+}
+
 export interface NewTags {
   /**
      * How many tags to create.
@@ -699,6 +714,16 @@ export interface NewTemplateDraft {
   from_version_id?: string;
   inspection_type: InspectionType;
   vehicle_type_id: Id;
+}
+
+export interface NewUnusedDay {
+  day: Day;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  reason: string;
+  vehicle_id: Id;
 }
 
 export interface NewUser {
@@ -807,6 +832,59 @@ export interface RefreshRequest {
   refresh_token: string;
 }
 
+export interface ScheduledInspection {
+  /**
+     * The local time by which the inspection must be finished, on the same day.
+     * @pattern ^([01][0-9]|2[0-3]):[0-5][0-9]$
+     */
+  deadline: string;
+  /**
+     * How long after the deadline the server waits before it counts the inspection as missed.
+     * @minimum 0
+     * @maximum 1440
+     */
+  grace_minutes: number;
+  inspection_type: InspectionType;
+}
+
+export type Weekday = typeof Weekday[keyof typeof Weekday];
+
+
+export const Weekday = {
+  monday: 'monday',
+  tuesday: 'tuesday',
+  wednesday: 'wednesday',
+  thursday: 'thursday',
+  friday: 'friday',
+  saturday: 'saturday',
+  sunday: 'sunday',
+} as const;
+
+/**
+ * Belongs to either a site or a vehicle.
+ */
+export interface Schedule {
+  id: Id;
+  inspections: ScheduledInspection[];
+  /** @nullable */
+  site_id: string | null;
+  /** @nullable */
+  vehicle_id: string | null;
+  weekdays: Weekday[];
+}
+
+export interface ScheduleContent {
+  /** What to expect on each of these days, with each inspection type at most once. A vehicle is only expected to have the inspection types that its vehicle type uses. */
+  inspections: ScheduledInspection[];
+  /** The days in service. */
+  weekdays: Weekday[];
+}
+
+export interface ScheduleList {
+  items: Schedule[];
+  next_cursor: NextCursor | null;
+}
+
 export interface Session {
   user: User;
 }
@@ -820,6 +898,18 @@ export interface Site {
 export interface SiteChanges {
   name?: SiteName;
   time_zone?: TimeZone;
+}
+
+export interface SiteHoliday {
+  day: Day;
+  id: Id;
+  name: string;
+  site_id: Id;
+}
+
+export interface SiteHolidayList {
+  items: SiteHoliday[];
+  next_cursor: NextCursor | null;
 }
 
 export interface SiteList {
@@ -1091,6 +1181,21 @@ export interface TemplateVersionList {
   next_cursor: NextCursor | null;
 }
 
+/**
+ * A day on which a vehicle is not used.
+ */
+export interface UnusedDay {
+  day: Day;
+  id: Id;
+  reason: string;
+  vehicle_id: Id;
+}
+
+export interface UnusedDayList {
+  items: UnusedDay[];
+  next_cursor: NextCursor | null;
+}
+
 export interface UserChanges {
   active?: boolean;
   email?: UserEmail;
@@ -1317,6 +1422,34 @@ export type ListInspectionsParams = {
   cursor?: CursorParameter;
 };
 
+export type ListSchedulesParams = {
+  /** Leave out other sites. */
+  site_id?: Id;
+  /** Leave out other vehicles. */
+  vehicle_id?: Id;
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
+export type ListSiteHolidaysParams = {
+  /** Leave out other sites. */
+  site_id?: Id;
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
 export type ListSitesParams = {
   /**
    * The most items to return.
@@ -1380,6 +1513,19 @@ export type ListTemplateVersionsParams = {
   vehicle_type_id?: Id;
   /** Leave out the templates for other inspection types. */
   inspection_type?: InspectionType;
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
+export type ListUnusedDaysParams = {
+  /** Leave out other vehicles. */
+  vehicle_id?: Id;
   /**
    * The most items to return.
    * @minimum 1
@@ -2665,6 +2811,64 @@ export const resetPassword = async (passwordReset: PasswordReset, options?: Requ
 
 
 
+export type listSchedulesResponse200 = {
+  data: ScheduleList
+  status: 200
+}
+
+export type listSchedulesResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listSchedulesResponseSuccess = (listSchedulesResponse200) & {
+  headers: Headers;
+};
+export type listSchedulesResponseError = (listSchedulesResponseDefault) & {
+  headers: Headers;
+};
+
+export type listSchedulesResponse = (listSchedulesResponseSuccess | listSchedulesResponseError)
+
+export const getListSchedulesUrl = (params?: ListSchedulesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${getServerUrl()}/api/v1/schedules?${stringifiedParams}` : `${getServerUrl()}/api/v1/schedules`
+}
+
+/**
+ * Managers and admins. The oldest schedules come first.
+ * @summary List the schedules of sites and vehicles
+ */
+export const listSchedules = async (params?: ListSchedulesParams, options?: RequestInit): Promise<listSchedulesResponse> => {
+
+  const res = await fetch(getListSchedulesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listSchedulesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listSchedulesResponse
+}
+
+
+
 export type signOutResponse204 = {
   data: void
   status: 204
@@ -2811,6 +3015,164 @@ export const signIn = async (credentials: Credentials, options?: RequestInit): P
 
   const data: signInResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as signInResponse
+}
+
+
+
+export type listSiteHolidaysResponse200 = {
+  data: SiteHolidayList
+  status: 200
+}
+
+export type listSiteHolidaysResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listSiteHolidaysResponseSuccess = (listSiteHolidaysResponse200) & {
+  headers: Headers;
+};
+export type listSiteHolidaysResponseError = (listSiteHolidaysResponseDefault) & {
+  headers: Headers;
+};
+
+export type listSiteHolidaysResponse = (listSiteHolidaysResponseSuccess | listSiteHolidaysResponseError)
+
+export const getListSiteHolidaysUrl = (params?: ListSiteHolidaysParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${getServerUrl()}/api/v1/site-holidays?${stringifiedParams}` : `${getServerUrl()}/api/v1/site-holidays`
+}
+
+/**
+ * Managers and admins. The oldest records come first.
+ * @summary List the holidays of sites
+ */
+export const listSiteHolidays = async (params?: ListSiteHolidaysParams, options?: RequestInit): Promise<listSiteHolidaysResponse> => {
+
+  const res = await fetch(getListSiteHolidaysUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listSiteHolidaysResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listSiteHolidaysResponse
+}
+
+
+
+export type createSiteHolidayResponse201 = {
+  data: SiteHoliday
+  status: 201
+}
+
+export type createSiteHolidayResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 201>
+}
+
+export type createSiteHolidayResponseSuccess = (createSiteHolidayResponse201) & {
+  headers: Headers;
+};
+export type createSiteHolidayResponseError = (createSiteHolidayResponseDefault) & {
+  headers: Headers;
+};
+
+export type createSiteHolidayResponse = (createSiteHolidayResponseSuccess | createSiteHolidayResponseError)
+
+export const getCreateSiteHolidayUrl = () => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/site-holidays`
+}
+
+/**
+ * Admins only. Nothing is expected of the site's vehicles on that day, even of those with a schedule of their own. Fails with `day_started` if the day is today or earlier at the site, and with `day_taken` if the site has a holiday then.
+ * @summary Add a holiday to a site
+ */
+export const createSiteHoliday = async (newSiteHoliday: NewSiteHoliday, options?: RequestInit): Promise<createSiteHolidayResponse> => {
+
+  const res = await fetch(getCreateSiteHolidayUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newSiteHoliday, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createSiteHolidayResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createSiteHolidayResponse
+}
+
+
+
+export type deleteSiteHolidayResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteSiteHolidayResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type deleteSiteHolidayResponseSuccess = (deleteSiteHolidayResponse204) & {
+  headers: Headers;
+};
+export type deleteSiteHolidayResponseError = (deleteSiteHolidayResponseDefault) & {
+  headers: Headers;
+};
+
+export type deleteSiteHolidayResponse = (deleteSiteHolidayResponseSuccess | deleteSiteHolidayResponseError)
+
+export const getDeleteSiteHolidayUrl = (siteHolidayId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/site-holidays/${siteHolidayId}`
+}
+
+/**
+ * Admins only. Fails with `day_started` if the day is today or earlier at the site.
+ * @summary Remove a holiday from a site
+ */
+export const deleteSiteHoliday = async (siteHolidayId: Id, options?: RequestInit): Promise<deleteSiteHolidayResponse> => {
+
+  const res = await fetch(getDeleteSiteHolidayUrl(siteHolidayId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: deleteSiteHolidayResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as deleteSiteHolidayResponse
 }
 
 
@@ -2968,6 +3330,107 @@ export const updateSite = async (siteId: Id,
 
   const data: updateSiteResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as updateSiteResponse
+}
+
+
+
+export type deleteSiteScheduleResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteSiteScheduleResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type deleteSiteScheduleResponseSuccess = (deleteSiteScheduleResponse204) & {
+  headers: Headers;
+};
+export type deleteSiteScheduleResponseError = (deleteSiteScheduleResponseDefault) & {
+  headers: Headers;
+};
+
+export type deleteSiteScheduleResponse = (deleteSiteScheduleResponseSuccess | deleteSiteScheduleResponseError)
+
+export const getDeleteSiteScheduleUrl = (siteId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/sites/${siteId}/schedule`
+}
+
+/**
+ * Admins only. This changes what is expected from tomorrow on, never today or earlier. Fails with `not_found` if the site has no schedule.
+ * @summary Remove the schedule of a site
+ */
+export const deleteSiteSchedule = async (siteId: Id, options?: RequestInit): Promise<deleteSiteScheduleResponse> => {
+
+  const res = await fetch(getDeleteSiteScheduleUrl(siteId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: deleteSiteScheduleResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as deleteSiteScheduleResponse
+}
+
+
+
+export type setSiteScheduleResponse200 = {
+  data: Schedule
+  status: 200
+}
+
+export type setSiteScheduleResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type setSiteScheduleResponseSuccess = (setSiteScheduleResponse200) & {
+  headers: Headers;
+};
+export type setSiteScheduleResponseError = (setSiteScheduleResponseDefault) & {
+  headers: Headers;
+};
+
+export type setSiteScheduleResponse = (setSiteScheduleResponseSuccess | setSiteScheduleResponseError)
+
+export const getSetSiteScheduleUrl = (siteId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/sites/${siteId}/schedule`
+}
+
+/**
+ * Admins only. Replaces the site's schedule, if it has one. It applies to every vehicle of the site without a schedule of its own. This changes what is expected from tomorrow on, never today or earlier.
+ * @summary Set the schedule of a site
+ */
+export const setSiteSchedule = async (siteId: Id,
+    scheduleContent: ScheduleContent, options?: RequestInit): Promise<setSiteScheduleResponse> => {
+
+  const res = await fetch(getSetSiteScheduleUrl(siteId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', scheduleContent, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setSiteScheduleResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as setSiteScheduleResponse
 }
 
 
@@ -3856,6 +4319,164 @@ export const getTemplateVersion = async (templateVersionId: Id, options?: Reques
 
 
 
+export type listUnusedDaysResponse200 = {
+  data: UnusedDayList
+  status: 200
+}
+
+export type listUnusedDaysResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listUnusedDaysResponseSuccess = (listUnusedDaysResponse200) & {
+  headers: Headers;
+};
+export type listUnusedDaysResponseError = (listUnusedDaysResponseDefault) & {
+  headers: Headers;
+};
+
+export type listUnusedDaysResponse = (listUnusedDaysResponseSuccess | listUnusedDaysResponseError)
+
+export const getListUnusedDaysUrl = (params?: ListUnusedDaysParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${getServerUrl()}/api/v1/unused-days?${stringifiedParams}` : `${getServerUrl()}/api/v1/unused-days`
+}
+
+/**
+ * Managers and admins. The oldest records come first.
+ * @summary List the days on which vehicles are not used
+ */
+export const listUnusedDays = async (params?: ListUnusedDaysParams, options?: RequestInit): Promise<listUnusedDaysResponse> => {
+
+  const res = await fetch(getListUnusedDaysUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listUnusedDaysResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listUnusedDaysResponse
+}
+
+
+
+export type createUnusedDayResponse201 = {
+  data: UnusedDay
+  status: 201
+}
+
+export type createUnusedDayResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 201>
+}
+
+export type createUnusedDayResponseSuccess = (createUnusedDayResponse201) & {
+  headers: Headers;
+};
+export type createUnusedDayResponseError = (createUnusedDayResponseDefault) & {
+  headers: Headers;
+};
+
+export type createUnusedDayResponse = (createUnusedDayResponseSuccess | createUnusedDayResponseError)
+
+export const getCreateUnusedDayUrl = () => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/unused-days`
+}
+
+/**
+ * Managers and admins. Nothing is expected of the vehicle on that day. Fails with `day_started` if the day is today or earlier at the vehicle's site, and with `day_taken` if the vehicle is already marked for that day.
+ * @summary Mark a vehicle as not used on a day
+ */
+export const createUnusedDay = async (newUnusedDay: NewUnusedDay, options?: RequestInit): Promise<createUnusedDayResponse> => {
+
+  const res = await fetch(getCreateUnusedDayUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newUnusedDay, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createUnusedDayResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createUnusedDayResponse
+}
+
+
+
+export type deleteUnusedDayResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteUnusedDayResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type deleteUnusedDayResponseSuccess = (deleteUnusedDayResponse204) & {
+  headers: Headers;
+};
+export type deleteUnusedDayResponseError = (deleteUnusedDayResponseDefault) & {
+  headers: Headers;
+};
+
+export type deleteUnusedDayResponse = (deleteUnusedDayResponseSuccess | deleteUnusedDayResponseError)
+
+export const getDeleteUnusedDayUrl = (unusedDayId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/unused-days/${unusedDayId}`
+}
+
+/**
+ * Managers and admins. Fails with `day_started` if the day is today or earlier at the vehicle's site.
+ * @summary Expect a vehicle to be used after all
+ */
+export const deleteUnusedDay = async (unusedDayId: Id, options?: RequestInit): Promise<deleteUnusedDayResponse> => {
+
+  const res = await fetch(getDeleteUnusedDayUrl(unusedDayId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: deleteUnusedDayResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as deleteUnusedDayResponse
+}
+
+
+
 export type listUsersResponse200 = {
   data: UserList
   status: 200
@@ -4598,4 +5219,105 @@ export const updateVehicle = async (vehicleId: Id,
 
   const data: updateVehicleResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as updateVehicleResponse
+}
+
+
+
+export type deleteVehicleScheduleResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteVehicleScheduleResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type deleteVehicleScheduleResponseSuccess = (deleteVehicleScheduleResponse204) & {
+  headers: Headers;
+};
+export type deleteVehicleScheduleResponseError = (deleteVehicleScheduleResponseDefault) & {
+  headers: Headers;
+};
+
+export type deleteVehicleScheduleResponse = (deleteVehicleScheduleResponseSuccess | deleteVehicleScheduleResponseError)
+
+export const getDeleteVehicleScheduleUrl = (vehicleId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/vehicles/${vehicleId}/schedule`
+}
+
+/**
+ * Admins only. The vehicle follows its site's schedule again. This changes what is expected from tomorrow on, never today or earlier. Fails with `not_found` if the vehicle has no schedule of its own.
+ * @summary Remove the schedule of a vehicle
+ */
+export const deleteVehicleSchedule = async (vehicleId: Id, options?: RequestInit): Promise<deleteVehicleScheduleResponse> => {
+
+  const res = await fetch(getDeleteVehicleScheduleUrl(vehicleId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: deleteVehicleScheduleResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as deleteVehicleScheduleResponse
+}
+
+
+
+export type setVehicleScheduleResponse200 = {
+  data: Schedule
+  status: 200
+}
+
+export type setVehicleScheduleResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type setVehicleScheduleResponseSuccess = (setVehicleScheduleResponse200) & {
+  headers: Headers;
+};
+export type setVehicleScheduleResponseError = (setVehicleScheduleResponseDefault) & {
+  headers: Headers;
+};
+
+export type setVehicleScheduleResponse = (setVehicleScheduleResponseSuccess | setVehicleScheduleResponseError)
+
+export const getSetVehicleScheduleUrl = (vehicleId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/vehicles/${vehicleId}/schedule`
+}
+
+/**
+ * Admins only. Replaces the vehicle's schedule, if it has one. The vehicle then ignores its site's schedule, but not its holidays. Without weekdays and inspections, nothing is expected of the vehicle. This changes what is expected from tomorrow on, never today or earlier.
+ * @summary Set the schedule of a vehicle
+ */
+export const setVehicleSchedule = async (vehicleId: Id,
+    scheduleContent: ScheduleContent, options?: RequestInit): Promise<setVehicleScheduleResponse> => {
+
+  const res = await fetch(getSetVehicleScheduleUrl(vehicleId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', scheduleContent, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setVehicleScheduleResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as setVehicleScheduleResponse
 }

@@ -104,6 +104,20 @@ paths:
     $ref: paths/defects.yaml#/certification_check
   /api/v1/certification-statements:
     $ref: paths/defects.yaml#/certification_statements
+  /api/v1/schedules:
+    $ref: paths/schedules.yaml#/schedules
+  /api/v1/sites/{site_id}/schedule:
+    $ref: paths/schedules.yaml#/site
+  /api/v1/vehicles/{vehicle_id}/schedule:
+    $ref: paths/schedules.yaml#/vehicle
+  /api/v1/site-holidays:
+    $ref: paths/schedules.yaml#/holidays
+  /api/v1/site-holidays/{site_holiday_id}:
+    $ref: paths/schedules.yaml#/holiday
+  /api/v1/unused-days:
+    $ref: paths/schedules.yaml#/unused_days
+  /api/v1/unused-days/{unused_day_id}:
+    $ref: paths/schedules.yaml#/unused_day
 
 components:
   securitySchemes:
