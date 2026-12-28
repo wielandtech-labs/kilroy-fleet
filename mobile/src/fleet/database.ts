@@ -17,7 +17,13 @@ async function connect(name: string, options?: { useNewConnection: boolean }): P
   return db
 }
 
-const selectReports = 'SELECT id, vehicle_id, zone_name, component_name, severity, note FROM reported_defects'
+const selectReports = 'SELECT id, vehicle_id, component_id, zone_name, component_name, severity, note FROM reported_defects'
+
+/** What the server has and the fleet data may not show yet. */
+export interface Sent {
+  defects: string[]
+  submissions: string[]
+}
 
 /**
  * What the phone knows about one fleet. Each server has its own file, so that work for one
@@ -93,12 +99,13 @@ export class FleetDatabase {
   }
 
   /** Adds a defect that the driver just reported, or changes one that is not sent yet. */
-  async saveReport({ id, vehicle_id, zone_name, component_name, severity, note }: ReportedDefect): Promise<void> {
+  async saveReport({ id, vehicle_id, component_id, zone_name, component_name, severity, note }: ReportedDefect): Promise<void> {
     await this.db.runAsync(
-      `INSERT INTO reported_defects (id, vehicle_id, zone_name, component_name, severity, note) VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO reported_defects (id, vehicle_id, component_id, zone_name, component_name, severity, note) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (id) DO UPDATE SET severity = excluded.severity, note = excluded.note`,
       id,
       vehicle_id,
+      component_id,
       zone_name,
       component_name,
       severity,
@@ -116,24 +123,28 @@ export class FleetDatabase {
     await this.db.runAsync('UPDATE reported_defects SET sent = 1 WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(ids))
   }
 
-  /** The defects that the server has. Read them before a sync, and give them to `apply`. */
-  async sentReports(): Promise<string[]> {
-    const rows = await this.db.getAllAsync<{ id: string }>('SELECT id FROM reported_defects WHERE sent')
-    return rows.map(({ id }) => id)
+  /** What the server has. Read it before a sync, and give it to `apply`. */
+  async sent(): Promise<Sent> {
+    const ids = async (query: string) => (await this.db.getAllAsync<{ id: string }>(query)).map(({ id }) => id)
+    return {
+      defects: await ids('SELECT id FROM reported_defects WHERE sent'),
+      submissions: await ids('SELECT id FROM submissions WHERE sent_at IS NOT NULL AND NOT in_fleet_data'),
+    }
   }
 
   /**
-   * Saves all pages of one sync, or nothing if it fails. The defects in `sent` are part of the
-   * pages, unless someone has already dealt with them, so the phone's own copy goes.
+   * Saves all pages of one sync, or nothing if it fails. What is in `sent` is part of the pages,
+   * unless someone has already dealt with it, so the phone's own copy does not count any more.
    */
-  async apply(pages: SyncReference[], syncedAt: Date, sent: string[] = []): Promise<void> {
+  async apply(pages: SyncReference[], syncedAt: Date, sent: Sent = { defects: [], submissions: [] }): Promise<void> {
     await this.transaction(async (db) => {
       for (const page of pages) {
         if (page.reset) await removeAll(db)
         await save(db, page)
       }
       await dropUnused(db)
-      await db.runAsync('DELETE FROM reported_defects WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(sent))
+      await db.runAsync('DELETE FROM reported_defects WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(sent.defects))
+      await db.runAsync('UPDATE submissions SET in_fleet_data = 1 WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(sent.submissions))
       await db.runAsync(
         `INSERT INTO sync_state (id, cursor, synced_at) VALUES (1, ?, ?)
         ON CONFLICT (id) DO UPDATE SET cursor = excluded.cursor, synced_at = excluded.synced_at`,

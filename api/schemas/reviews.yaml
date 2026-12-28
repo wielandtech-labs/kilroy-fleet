@@ -1,0 +1,184 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+LastReport:
+  type: object
+  description: >-
+    The inspection of the vehicle that was completed last, whatever its type, with its defects as
+    they are now.
+  required: [inspection_id, inspection_type, driver_id, completed_at, defects, amendments]
+  properties:
+    inspection_id:
+      $ref: common.yaml#/Id
+    inspection_type:
+      $ref: enums.yaml#/InspectionType
+    driver_id:
+      $ref: common.yaml#/Id
+    completed_at:
+      type: string
+      format: date-time
+    defects:
+      type: array
+      description: >-
+        What the driver reported. Safety defects come first. If there is one, the next driver has to
+        sign the review.
+      items:
+        $ref: "#/ReviewDefect"
+    amendments:
+      type: array
+      description: The oldest comes first.
+      items:
+        $ref: inspections.yaml#/Amendment
+
+ReviewDefect:
+  type: object
+  required: [id, revision, zone_name, component_name, status, severity, reported_at, note, certification]
+  properties:
+    id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: >-
+        Of the defect that the report became or was added to. Two reports can be about one defect.
+    revision:
+      $ref: defects.yaml#/DefectRevision
+    zone_name:
+      type: string
+      nullable: true
+      description: Null if the manager who reported the defect did not name a component.
+    component_name:
+      type: string
+      nullable: true
+    status:
+      $ref: enums.yaml#/DefectStatus
+    severity:
+      $ref: enums.yaml#/DefectSeverity
+    reported_at:
+      type: string
+      format: date-time
+      description: When the defect was first reported.
+    note:
+      type: string
+      description: What this report said.
+    certification:
+      description: Null unless the defect is resolved or closed.
+      nullable: true
+      allOf:
+        - $ref: defects.yaml#/Certification
+
+VehicleReview:
+  type: object
+  description: What a driver should know before a pre-trip.
+  required: [last_report, unreviewed_defects, pending_defects]
+  properties:
+    last_report:
+      description: Null if the vehicle was never inspected.
+      nullable: true
+      allOf:
+        - $ref: "#/LastReport"
+    unreviewed_defects:
+      $ref: "#/UnreviewedDefects"
+    pending_defects:
+      type: array
+      description: >-
+        Every defect that is open, in progress or waiting for parts, those in the last report too.
+        Safety defects come first.
+      items:
+        $ref: sync.yaml#/SyncDefect
+
+UnreviewedDefects:
+  type: array
+  description: >-
+    Defects that are certified and that no driver has reviewed since, apart from those in the last
+    report. Safety defects come first.
+  items:
+    $ref: "#/ReviewDefect"
+
+ReportReviewRecord:
+  description: >-
+    What the driver signed. The server returns it with times in UTC, cut to microseconds, and with
+    each list in the order of its IDs. The hash covers exactly that form.
+  type: object
+  required: [id, vehicle_id, report_id, amendment_ids, defects, fleet_synced_at, signer_id, signed_at, statement]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    vehicle_id:
+      $ref: common.yaml#/Id
+    report_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: >-
+        The inspection that the phone showed as the last report. The server may not have it yet.
+    amendment_ids:
+      type: array
+      description: The amendments of the report that the phone showed.
+      items:
+        $ref: common.yaml#/Id
+    defects:
+      type: array
+      description: Every defect that the phone showed as part of the review.
+      items:
+        $ref: "#/ReviewedDefect"
+    fleet_synced_at:
+      type: string
+      format: date-time
+      description: When the phone last got data from the server, by the phone's clock.
+    signer_id:
+      $ref: common.yaml#/Id
+    signed_at:
+      type: string
+      format: date-time
+      description: When the driver signed, by the phone's clock.
+    statement:
+      type: string
+      minLength: 1
+      maxLength: 2000
+      description: The exact text that the driver saw and signed.
+
+ReviewedDefect:
+  type: object
+  required: [id]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    revision:
+      type: integer
+      minimum: 1
+      description: >-
+        The defect's revision that the phone showed. Left out if the phone had reported the defect
+        itself and did not have it from the server yet.
+
+ReportReviewSubmission:
+  type: object
+  required: [record, phone_time_at_sync]
+  properties:
+    record:
+      $ref: "#/ReportReviewRecord"
+    phone_time_at_sync:
+      type: string
+      format: date-time
+      description: >-
+        The phone's clock when it sends this request. It can differ each time the same record is
+        sent, and the server keeps the first one.
+
+ReportReview:
+  type: object
+  required: [record, record_sha256, phone_time_at_sync, received_at, reviewed_at]
+  properties:
+    record:
+      $ref: "#/ReportReviewRecord"
+    record_sha256:
+      type: string
+      description: The SHA-256 of `record` in the form of RFC 8785, in hex.
+      pattern: ^[0-9a-f]{64}$
+    phone_time_at_sync:
+      type: string
+      format: date-time
+    received_at:
+      type: string
+      format: date-time
+      description: The server's time when the record first arrived.
+    reviewed_at:
+      type: string
+      format: date-time
+      description: >-
+        When the driver signed, corrected by how far the phone's clock was off at sync. Never
+        later than `received_at`.

@@ -95,12 +95,12 @@ func (p *phone) want(what string, records map[uuid.UUID]any) {
 	}
 }
 
-// syncVehicle is what phones get for a vehicle without defects.
+// syncVehicle is what phones get for a vehicle without defects or inspections.
 func syncVehicle(v api.Vehicle) api.SyncVehicle {
 	return api.SyncVehicle{
 		Id: v.Id, UnitNumber: v.UnitNumber, TypeId: v.TypeId, SiteId: v.SiteId, Vin: v.Vin, SerialNumber: v.SerialNumber, Plate: v.Plate,
 		MeterUnit: v.MeterUnit, Status: v.Status, VehicleStatus: v.VehicleStatus, Hold: v.Hold, Warnings: v.Warnings,
-		PendingDefects: []api.SyncDefect{},
+		PendingDefects: []api.SyncDefect{}, UnreviewedDefects: []api.ReviewDefect{},
 	}
 }
 

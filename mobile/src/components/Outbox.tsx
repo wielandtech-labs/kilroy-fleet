@@ -7,10 +7,11 @@ import { shareDiagnostic } from '../sending/diagnostic'
 import { useSession } from '../session/context'
 import { countedText, text } from '../text'
 import { themed } from './theme'
+import { localTime } from './time'
 import { Button, Paragraph, Problem } from './ui'
 import { useTask } from './useTask'
 
-/** The signed inspections of the signed-in driver. */
+/** The signed inspections and reviews of the signed-in driver. */
 export function useOutbox() {
   const user = useSession().state.account?.user.id ?? ''
   return useFleetData(`outbox ${user}`, (database) => loadOutbox(database, user))
@@ -32,12 +33,22 @@ const reasons = {
   forbidden: 'refused.forbidden',
 } as const
 
-function describe({ code }: Refusal): string {
+const reviewReasons = {
+  review_differs: 'refused_review.review_differs',
+  not_found: 'refused_review.not_found',
+  forbidden: 'refused_review.forbidden',
+} as const
+
+function describe(kind: OutboxItem['kind'], { code }: Refusal): string {
+  if (kind === 'review') {
+    const key = code in reviewReasons ? reviewReasons[code as keyof typeof reviewReasons] : undefined
+    return key === undefined ? text('refused_review.other', { code }) : text(key)
+  }
   const key = code in reasons ? reasons[code as keyof typeof reasons] : undefined
   return key === undefined ? text('refused.other', { code }) : text(key)
 }
 
-/** One signed inspection, with how far it is on its way to the server. */
+/** One signed inspection or review, with how far it is on its way to the server. */
 export function OutboxEntry({ item }: { item: OutboxItem }) {
   const styles = useStyles()
   const { session } = useSession()
@@ -62,7 +73,9 @@ export function OutboxEntry({ item }: { item: OutboxItem }) {
   return (
     <View style={[styles.item, state === 'attention' && styles.attention]}>
       <Text accessibilityRole="header" style={styles.unit}>
-        {text('sending.item', { unit: item.unitNumber, type: text(`type.${item.type}`) })}
+        {item.kind === 'review'
+          ? text('sending.review', { unit: item.unitNumber })
+          : text('sending.item', { unit: item.unitNumber, type: text(`type.${item.type}`) })}
       </Text>
       <Paragraph quiet>{text('sending.signed', { time: localTime(item.signedAt) })}</Paragraph>
       <Text accessibilityLiveRegion="polite" style={styles.state}>
@@ -70,7 +83,7 @@ export function OutboxEntry({ item }: { item: OutboxItem }) {
       </Text>
       {state === 'attention' && (
         <>
-          {item.refusal !== null && <Problem>{describe(item.refusal)}</Problem>}
+          {item.refusal !== null && <Problem>{describe(item.kind, item.refusal)}</Problem>}
           {refusedPhotos > 0 && (
             <Problem>{countedText(item.sentAt === null ? 'refused.photos' : 'refused.only_photos', refusedPhotos)}</Problem>
           )}
@@ -83,8 +96,6 @@ export function OutboxEntry({ item }: { item: OutboxItem }) {
     </View>
   )
 }
-
-const localTime = (time: string) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 const useStyles = themed((colors) =>
   StyleSheet.create({

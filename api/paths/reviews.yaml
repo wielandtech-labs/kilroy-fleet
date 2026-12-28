@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+last_report:
+  parameters:
+    - name: vehicle_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  get:
+    operationId: getLastReport
+    summary: Show the last report of a vehicle and what became of its defects
+    description: >-
+      Every role. The driver app gets the same with `GET /api/v1/sync/reference`, so that a driver
+      can review it without a connection.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The last report, with certifications and open defects.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/reviews.yaml#/VehicleReview
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+item:
+  parameters:
+    - name: report_review_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  put:
+    operationId: submitReportReview
+    summary: Submit a signed review of a vehicle's last report
+    description: >-
+      Drivers and admins. The phone creates the ID, and it is safe to send the same record again.
+      A review is kept whatever happened since the phone last synced, even if there is a newer
+      report. It closes each defect in it that is still resolved by a certification that the driver
+      saw.
+
+
+      Fails with `review_differs` if this ID was submitted with another record, with `not_signer`
+      if the signer is not the user who sends it, and with `not_found` if the organization has no
+      such vehicle. A retired vehicle is accepted.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/reviews.yaml#/ReportReviewSubmission
+    responses:
+      "200":
+        description: The review, which is now saved.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/reviews.yaml#/ReportReview
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

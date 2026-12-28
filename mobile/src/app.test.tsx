@@ -319,6 +319,7 @@ describe('the status of a vehicle', () => {
     await database.saveReport({
       id: 'd-1',
       vehicle_id: 'vehicle-1',
+      component_id: 'component-1',
       zone_name: 'Front',
       component_name: 'Lights',
       severity: 'safety',

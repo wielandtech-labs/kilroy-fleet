@@ -7,7 +7,7 @@ import { itemState } from '../sending/outbox'
 import { useSession } from '../session/context'
 import { text } from '../text'
 
-/** The signed inspections of a driver. Right after signing, `signed` is the walkaround, and it says that it is saved. */
+/** The signed inspections and reviews of a driver. Right after signing, `signed` is the walkaround, and it says that it is saved. */
 export default function Outbox() {
   const { signed } = useLocalSearchParams<{ signed?: string }>()
   const router = useRouter()

@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { DefectSeverity, SyncVehicle, VehicleStatus } from '../../api/client.gen'
+import type { DefectSeverity, LastReport, ReviewDefect, SyncDefect, SyncVehicle, VehicleStatus } from '../../api/client.gen'
 
 /** A defect that a driver reported on this phone. */
 export interface ReportedDefect {
   id: string
   vehicle_id: string
+  /** Null if an earlier version of the app saved it. */
+  component_id: string | null
   zone_name: string
   component_name: string
   severity: DefectSeverity
   note: string
 }
 
-/** What the phone keeps of a vehicle. The status is null if an earlier version of the app saved it. */
-export type SavedVehicle = Omit<SyncVehicle, 'vehicle_status'> & { vehicle_status: VehicleStatus | null }
+type Later = 'vehicle_status' | 'last_report' | 'unreviewed_defects'
+
+/** What the phone keeps of a vehicle. If an earlier version of the app saved it, some of it is not known. */
+export type SavedVehicle = Omit<SyncVehicle, Later> & {
+  vehicle_status: VehicleStatus | null
+  last_report?: LastReport | null
+  unreviewed_defects?: ReviewDefect[]
+}
 
 /** A vehicle as the server last described it, with what was reported on this phone since. */
 export interface KnownVehicle extends SavedVehicle {
@@ -34,3 +42,6 @@ export function withReports(vehicle: SavedVehicle, reports: ReportedDefect[], re
   else if (added.length > 0 && status !== 'do_not_operate') status = 'open_defects'
   return { ...vehicle, vehicle_status: status, reports: added, removed }
 }
+
+/** Every open defect of a vehicle. Those that were reported on this phone come first. */
+export const openDefects = ({ reports, pending_defects }: KnownVehicle): (ReportedDefect | SyncDefect)[] => [...reports, ...pending_defects]

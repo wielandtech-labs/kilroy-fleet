@@ -157,6 +157,10 @@ DefectEvent:
       allOf:
         - $ref: common.yaml#/Id
       description: The certification that resolved the defect. Set if the new status is `resolved`.
+    review_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: The driver's review that closed the defect. Set if the new status is `closed`.
 
 DefectWork:
   type: object

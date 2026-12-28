@@ -148,6 +148,59 @@ func (b *InsertExpectedInspectionBatchResults) Close() error {
 	return b.br.Close()
 }
 
+const insertReportReviewDefect = `-- name: InsertReportReviewDefect :batchexec
+INSERT INTO report_review_defects (org_id, review_id, defect_id, revision) VALUES ($1, $2, $3, $4)
+`
+
+type InsertReportReviewDefectBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type InsertReportReviewDefectParams struct {
+	OrgID    uuid.UUID
+	ReviewID uuid.UUID
+	DefectID uuid.UUID
+	Revision *int32
+}
+
+func (q *Queries) InsertReportReviewDefect(ctx context.Context, arg []InsertReportReviewDefectParams) *InsertReportReviewDefectBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []any{
+			a.OrgID,
+			a.ReviewID,
+			a.DefectID,
+			a.Revision,
+		}
+		batch.Queue(insertReportReviewDefect, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &InsertReportReviewDefectBatchResults{br, len(arg), false}
+}
+
+func (b *InsertReportReviewDefectBatchResults) Exec(f func(int, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		if b.closed {
+			if f != nil {
+				f(t, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		_, err := b.br.Exec()
+		if f != nil {
+			f(t, err)
+		}
+	}
+}
+
+func (b *InsertReportReviewDefectBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
 const insertScanVerdict = `-- name: InsertScanVerdict :batchexec
 INSERT INTO scan_verdicts (org_id, scan_id, number, verdict, reasons, flags, judged_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7)

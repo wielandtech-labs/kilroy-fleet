@@ -6,9 +6,18 @@ import type { AnswerResult, TemplateComponent, TemplateZone } from '../../api/cl
 import { useFleet } from '../fleet/context'
 import { deletePhotoFile, photoFile, type SavedPhoto } from '../photos/photos'
 import { text } from '../text'
-import { removePhoto, saveAnswer, type Answer, type Inspection } from '../walkaround/walkaround'
+import {
+  alreadyReported,
+  removePhoto,
+  saveAnswer,
+  stillThere,
+  type Answer,
+  type AnswerChange,
+  type Inspection,
+} from '../walkaround/walkaround'
 import { themed, touchHeight } from './theme'
-import { Button, Field, Paragraph, Problem } from './ui'
+import { localTime } from './time'
+import { Button, Field, Notice, Paragraph, Problem } from './ui'
 
 const order: AnswerResult[] = ['ok', 'defect', 'not_applicable']
 
@@ -30,7 +39,7 @@ function Component({ inspection, zone, component, answer }: ComponentProps) {
   const styles = useStyles()
   const { fleet } = useFleet()
   const [failed, setFailed] = useState(false)
-  const save = (change: Parameters<typeof saveAnswer>[4]) =>
+  const save = (change: AnswerChange) =>
     void fleet
       .write((database) => saveAnswer(database, inspection, zone, component, change))
       .then(() => setFailed(false), () => setFailed(true))
@@ -47,31 +56,56 @@ function Component({ inspection, zone, component, answer }: ComponentProps) {
           .map((result) => (
             <Choice
               key={result}
-              result={result}
+              defect={result === 'defect'}
               label={`${name}: ${text(`answer.${result}`)}`}
+              shown={text(`answer.${result}`)}
               chosen={answer?.result === result}
               onPress={() => save({ result })}
             />
           ))}
       </View>
       {failed && <Problem>{text('answer.not_saved')}</Problem>}
+      {alreadyReported(inspection, component, answer).map((known) => (
+        <View key={known.id} style={styles.known}>
+          <Paragraph>
+            {'reported_at' in known
+              ? text('answer.reported', { time: localTime(known.reported_at), note: known.note })
+              : text('answer.reported_here', { note: known.note })}
+          </Paragraph>
+          <Choice
+            label={text('answer.still_there_for', { component: name, note: known.note })}
+            shown={text('answer.still_there')}
+            defect
+            chosen={answer?.result === 'defect' && answer.existingDefectId === known.id}
+            onPress={() => save({ stillThere: known.id, note: text('answer.still_there_note') })}
+          />
+        </View>
+      ))}
       {answer?.result === 'defect' && (
-        <Defect inspection={inspection} component={component} answer={answer} onNote={(note) => save({ note })} />
+        <Defect
+          // Its note can change with this.
+          key={answer.existingDefectId}
+          inspection={inspection}
+          component={component}
+          answer={answer}
+          save={save}
+        />
       )}
     </View>
   )
 }
 
 interface ChoiceProps {
-  result: AnswerResult
+  defect: boolean
   label: string
+  /** What is on the button. Its place on the screen says what it is about. */
+  shown: string
   chosen: boolean
   onPress: () => void
 }
 
-function Choice({ result, label, chosen, onPress }: ChoiceProps) {
+function Choice({ defect, label, shown, chosen, onPress }: ChoiceProps) {
   const styles = useStyles()
-  const defect = result === 'defect'
   return (
     <Pressable
       accessibilityRole="radio"
@@ -87,7 +121,7 @@ function Choice({ result, label, chosen, onPress }: ChoiceProps) {
       <Text style={[styles.choiceText, chosen && (defect ? styles.chosenDefectText : styles.chosenText)]}>
         {/* The mark says the same as the color. */}
         {chosen && '✓ '}
-        {text(`answer.${result}`)}
+        {shown}
       </Text>
     </Pressable>
   )
@@ -97,22 +131,32 @@ interface DefectProps {
   inspection: Inspection
   component: TemplateComponent
   answer: Answer
-  onNote: (note: string) => void
+  save: (change: AnswerChange) => void
 }
 
-function Defect({ inspection, component, answer, onNote }: DefectProps) {
+function Defect({ inspection, component, answer, save }: DefectProps) {
   const router = useRouter()
   // What is typed shows at once. The database follows.
   const [note, setNote] = useState(answer.note)
   const { name } = component
+  const isAnother = () => {
+    if (note === text('answer.still_there_note')) save({ note: '' })
+    save({ stillThere: null })
+  }
   return (
     <>
+      {answer.existingDefectId !== null && (
+        <>
+          {stillThere(inspection, answer) === undefined && <Notice>{text('answer.not_open')}</Notice>}
+          <Button label={text('answer.another_problem', { component: name })} onPress={isAnother} secondary />
+        </>
+      )}
       <Field
         label={text('answer.note_for', { component: name })}
         value={note}
         onChangeText={(value) => {
           setNote(value)
-          onNote(value)
+          save({ note: value })
         }}
         multiline
         maxLength={2000}
@@ -157,6 +201,7 @@ const useStyles = themed((colors) =>
     name: { fontSize: 20, lineHeight: 28, fontWeight: '700', color: colors.text },
     // With large text, the answers move below each other.
     answers: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+    known: { gap: 8, padding: 12, borderRadius: 8, backgroundColor: colors.noticeBackground },
     choice: {
       minHeight: touchHeight,
       minWidth: 96,

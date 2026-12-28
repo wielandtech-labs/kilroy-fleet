@@ -86,6 +86,8 @@ type Event struct {
 	Work         *api.DefectWork
 	// CertificationID is set if the event resolved the defect.
 	CertificationID *uuid.UUID
+	// ReviewID is set if the event closed the defect.
+	ReviewID *uuid.UUID
 }
 
 // API returns the event as the API sends it, which is also how a certification signs it.
@@ -93,7 +95,7 @@ func (e Event) API() api.DefectEvent {
 	return api.DefectEvent{
 		Number: int(e.Number), Kind: e.Kind, ActorId: e.ActorID, At: e.At.UTC(), Status: e.Status, Severity: e.Severity,
 		AssigneeId: e.AssigneeID, Text: e.Text, InspectionId: e.InspectionID, PhotoIds: e.PhotoIDs, Work: e.Work,
-		CertificationId: e.CertificationID,
+		CertificationId: e.CertificationID, ReviewId: e.ReviewID,
 	}
 }
 
@@ -200,7 +202,7 @@ func (s Store) List(ctx context.Context, orgID uuid.UUID, f Filter, order api.De
 		for i, row := range rows {
 			ids[i] = row.ID
 		}
-		signed, err := certifications(ctx, q, orgID, ids...)
+		signed, err := Certifications(ctx, q, orgID, ids...)
 		if err != nil {
 			return err
 		}
@@ -511,11 +513,17 @@ func insert(ctx context.Context, tx pgx.Tx, q *db.Queries, orgID uuid.UUID, d De
 	if err := announce(ctx, tx, orgID, d, first, api.EventTypeDefectReported); err != nil {
 		return err
 	}
-	return log(ctx, tx, orgID, d.ID, first, nil, d.audited())
+	return log(ctx, tx, orgID, *first.ActorID, d.ID, first, nil, d.audited())
 }
 
-// add saves the next event of a defect and what it changes.
+// add saves the next event of a defect, which has an actor, and what it changes.
 func add(ctx context.Context, tx pgx.Tx, q *db.Queries, orgID uuid.UUID, d Defect, e Event) error {
+	return addFor(ctx, tx, q, orgID, *e.ActorID, d, e)
+}
+
+// addFor does the same for an event that may have no actor. The audit log then names the person
+// who caused it.
+func addFor(ctx context.Context, tx pgx.Tx, q *db.Queries, orgID, cause uuid.UUID, d Defect, e Event) error {
 	before := d.audited()
 	d.State, d.Revision = d.after(e), d.Revision+1
 	e.Number = d.Revision
@@ -531,7 +539,7 @@ func add(ctx context.Context, tx pgx.Tx, q *db.Queries, orgID uuid.UUID, d Defec
 	if err := announce(ctx, tx, orgID, d, e, api.EventTypeDefectChanged); err != nil {
 		return err
 	}
-	return log(ctx, tx, orgID, d.ID, e, before, d.audited())
+	return log(ctx, tx, orgID, cause, d.ID, e, before, d.audited())
 }
 
 // announce tells webhooks about an event of a defect, which has already changed the defect. It
@@ -563,7 +571,7 @@ func insertEvent(ctx context.Context, q *db.Queries, orgID, id uuid.UUID, e Even
 		OrgID: orgID, DefectID: id, Number: e.Number, Kind: string(e.Kind), ActorID: e.ActorID, At: e.At,
 		Status: (*string)(e.Status), Severity: (*string)(e.Severity), AssigneeID: e.AssigneeID, Text: e.Text,
 		InspectionID: e.InspectionID, PhotoIds: append([]uuid.UUID{}, e.PhotoIDs...),
-		CertificationID: e.CertificationID,
+		CertificationID: e.CertificationID, ReviewID: e.ReviewID,
 	}
 	if e.Work != nil {
 		var err error
@@ -653,7 +661,7 @@ func detail(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Detail, er
 	if err != nil {
 		return Detail{}, err
 	}
-	signed, err := certifications(ctx, q, orgID, id)
+	signed, err := Certifications(ctx, q, orgID, id)
 	if err != nil {
 		return Detail{}, err
 	}
@@ -662,7 +670,7 @@ func detail(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Detail, er
 		found.Events[i] = Event{
 			Number: row.Number, Kind: api.DefectEventKind(row.Kind), ActorID: row.ActorID, At: row.At,
 			Status: (*api.DefectStatus)(row.Status), Severity: (*api.DefectSeverity)(row.Severity), AssigneeID: row.AssigneeID,
-			Text: row.Text, InspectionID: row.InspectionID, PhotoIDs: row.PhotoIds, CertificationID: row.CertificationID,
+			Text: row.Text, InspectionID: row.InspectionID, PhotoIDs: row.PhotoIds, CertificationID: row.CertificationID, ReviewID: row.ReviewID,
 		}
 		if row.Work != nil {
 			if err := json.Unmarshal(row.Work, &found.Events[i].Work); err != nil {
@@ -686,12 +694,12 @@ func (d Defect) audited() audited {
 	return audited{Revision: d.Revision, Status: d.Status, Severity: d.Severity, AssigneeID: d.AssigneeID}
 }
 
-func log(ctx context.Context, tx pgx.Tx, orgID, id uuid.UUID, e Event, before any, after audited) error {
+func log(ctx context.Context, tx pgx.Tx, orgID, userID, id uuid.UUID, e Event, before any, after audited) error {
 	if e.Kind == api.DefectEventKindStatusChanged || e.Kind == api.DefectEventKindSeverityChanged {
 		after.Reason = orEmpty(e.Text)
 	}
 	return audit.Write(ctx, tx, audit.Entry{
-		OrgID: orgID, Actor: audit.User(*e.ActorID), Action: "defect." + string(e.Kind),
+		OrgID: orgID, Actor: audit.User(userID), Action: "defect." + string(e.Kind),
 		Target: audit.Target{Kind: "defect", ID: id}, At: e.At, Before: before, After: after,
 	})
 }

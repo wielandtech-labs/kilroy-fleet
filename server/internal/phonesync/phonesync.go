@@ -17,6 +17,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/fleet"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/inspections"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/templates"
 )
 
@@ -41,6 +42,7 @@ type Page struct {
 type Vehicle struct {
 	fleet.Vehicle
 	PendingDefects []db.SyncPendingDefectsRow // safety defects first
+	Review         inspections.VehicleReview
 }
 
 // Tag is a tag and the zone that it is in.
@@ -121,9 +123,13 @@ func (p *Page) fill(ctx context.Context, q *db.Queries, orgID uuid.UUID, changes
 	for _, row := range rows {
 		pending[row.VehicleID] = append(pending[row.VehicleID], row)
 	}
+	reviews, err := inspections.Reviews(ctx, q, orgID, ids["vehicle"]...)
+	if err != nil {
+		return err
+	}
 	for _, row := range vehicles {
 		found[row.ID] = true
-		p.Vehicles = append(p.Vehicles, Vehicle{fleet.VehicleFrom(db.GetVehicleRow(row)), pending[row.ID]})
+		p.Vehicles = append(p.Vehicles, Vehicle{fleet.VehicleFrom(db.GetVehicleRow(row)), pending[row.ID], reviews[row.ID]})
 	}
 
 	versions, err := q.SyncTemplateVersions(ctx, db.SyncTemplateVersionsParams{OrgID: orgID, Ids: ids["template_version"]})

@@ -103,6 +103,7 @@ async function startByNumber(unit = 'T-1', start = 'Start Pre-trip') {
   await press('Start an inspection')
   await press(`${unit}, No open defects`)
   await press(start)
+  if (start === 'Start Pre-trip') await press('Start the inspection')
 }
 
 async function startByScan(raw: string, start = 'Start Pre-trip') {
@@ -110,6 +111,7 @@ async function startByScan(raw: string, start = 'Start Pre-trip') {
   await press('Scan a tag on the vehicle')
   await scan(raw)
   await press(start)
+  if (start === 'Start Pre-trip') await press('Start the inspection')
 }
 
 /** What is saved, with a second look at the files. */
@@ -129,6 +131,7 @@ describe('starting', () => {
     expect(screen.getByText('Tractor, North')).toBeTruthy()
     expect(screen.getByText(text('begin.not_ready', { type: 'Pre-shift' }))).toBeTruthy()
     await press('Start Pre-trip')
+    await press('Start the inspection')
     await press('Front, Not done')
     expect(await screen.findByRole('radio', { name: 'Lights: OK' })).toBeTruthy()
     const [inspection] = await saved()
@@ -179,6 +182,7 @@ describe('starting', () => {
     await press('T-1, Do not operate')
     await press('I have read this')
     await press('Start Pre-trip')
+    await press('Start the inspection')
     expect(await button('Front, Not done')).toBeTruthy()
   })
 })
@@ -191,6 +195,7 @@ describe('trailers', () => {
     await press('Scan a tag on the trailer')
     await scan(tagText('e'))
     await press('Add to this walkaround')
+    await press('Add the trailer')
     await press('Nose, Not done')
     await answer('Hoses: OK')
     await press('Back to the zones')
@@ -211,6 +216,7 @@ describe('trailers', () => {
     for (const unit of ['T-4', 'T-5']) {
       await tryToAdd(unit)
       await press('Add to this walkaround')
+    await press('Add the trailer')
       await button(`Remove ${unit}`)
     }
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Add a trailer' })).toBeNull())
@@ -401,6 +407,7 @@ describe('answers', () => {
         id: lights.defectId,
         vehicle_id: 'vehicle-1',
         zone_name: 'Front',
+        component_id: 'lights',
         component_name: 'Lights',
         severity: 'safety',
         note: 'Left one is out',
@@ -450,6 +457,9 @@ describe('closing and reopening the app', () => {
     await button('Start Pre-trip')
     await restart()
     await press('Start Pre-trip')
+    await button('Start the inspection')
+    await restart()
+    await press('Start the inspection')
 
     // The scan before the restart still counts.
     await button('Front, Not done')
@@ -476,6 +486,9 @@ describe('closing and reopening the app', () => {
     await button('Add to this walkaround')
     await restart()
     await press('Add to this walkaround')
+    await button('Add the trailer')
+    await restart()
+    await press('Add the trailer')
     await press('Nose, Not done')
     await button("Can't scan")
     await restart()
@@ -549,6 +562,7 @@ describe('deleting', () => {
     await press('Add a trailer')
     await press('T-3, No open defects')
     await press('Add to this walkaround')
+    await press('Add the trailer')
     await press('Remove T-3')
     expect(await button('Nose, Not done')).toBeTruthy()
     await confirm(alert)

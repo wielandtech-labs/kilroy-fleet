@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHash } from 'node:crypto'
-import type { InspectionRecord, InspectionSubmission, Meta, SyncReference } from '../../api/client.gen'
+import type {
+  Certification,
+  InspectionRecord,
+  InspectionSubmission,
+  LastReport,
+  Meta,
+  ReportReviewRecord,
+  ReportReviewSubmission,
+  ReviewDefect,
+  SyncReference,
+} from '../../api/client.gen'
 
 export const kilroyUrl = 'https://kilroy.example.com'
 
@@ -41,7 +51,44 @@ export const vehicle = (number: number, more: object = {}) => ({
   hold: null,
   warnings: [],
   pending_defects: [],
+  last_report: null,
+  unreviewed_defects: [],
   ...more,
+})
+
+export const certification = (more: Partial<Certification> = {}): Certification => ({
+  id: 'certification-1',
+  kind: 'repaired',
+  statement: 'I certify that the defect described in this record has been repaired.',
+  statement_version: 1,
+  signer_id: 'max',
+  signed_at: '2026-12-28T05:30:00Z',
+  revision: 2,
+  record_sha256: 'ab'.repeat(32),
+  ...more,
+})
+
+/** A defect of a last report. It is certified, and nobody has reviewed that. */
+export const reviewDefect = (id: string, more: Partial<ReviewDefect> = {}): ReviewDefect => ({
+  id,
+  revision: 3,
+  zone_name: 'Front',
+  component_name: 'Lights',
+  status: 'resolved',
+  severity: 'safety',
+  reported_at: '2026-12-27T20:00:00Z',
+  note: `Note of ${id}`,
+  certification: certification(),
+  ...more,
+})
+
+export const lastReport = (...defects: ReviewDefect[]): LastReport => ({
+  inspection_id: 'report-1',
+  inspection_type: 'post_trip',
+  driver_id: 'dora',
+  completed_at: '2026-12-27T20:00:00Z',
+  defects,
+  amendments: [],
 })
 
 export const defect = (id: string, severity: 'safety' | 'minor' = 'safety') => ({
@@ -204,6 +251,12 @@ export class FakeServer {
       this.inspections.set(id, record)
       return json(200, { record })
     },
+    'PUT /api/v1/report-reviews/{id}': (body, token, _, id) => {
+      if (!this.accepts(token)) return refuse(401, 'unauthenticated')
+      const { record } = body as unknown as ReportReviewSubmission
+      this.reviews.set(id, record)
+      return json(200, { record })
+    },
     'DELETE /api/v1/session': (_, token) => {
       if (!this.accepts(token)) return refuse(401, 'unauthenticated')
       this.signedOut = true
@@ -212,6 +265,7 @@ export class FakeServer {
   }
   /** What the phone sent, by its ID. */
   readonly inspections = new Map<string, InspectionRecord>()
+  readonly reviews = new Map<string, ReportReviewRecord>()
   readonly photos = new Set<string>()
   private expired = 0
 

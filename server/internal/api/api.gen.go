@@ -1046,6 +1046,9 @@ type DefectEvent struct {
 	// PhotoIds The photos do not have to be uploaded yet.
 	PhotoIds PhotoIds `json:"photo_ids"`
 
+	// ReviewId The driver's review that closed the defect. Set if the new status is `closed`.
+	ReviewId *Id `json:"review_id,omitempty"`
+
 	// Severity The new severity, for `reported` and `severity_changed`.
 	Severity *DefectSeverity `json:"severity,omitempty"`
 
@@ -1481,6 +1484,27 @@ type InspectionUnfinishedProblem struct {
 // LabelSize The label sheet to print on, both US Letter. `square_2in` has 12 labels of 2 by 2 inches, as Avery 22806. `wide_2x4in` has 10 labels of 2 by 4 inches, as Avery 5163.
 type LabelSize string
 
+// LastReport The inspection of the vehicle that was completed last, whatever its type, with its defects as they are now.
+type LastReport struct {
+	// Amendments The oldest comes first.
+	Amendments  []Amendment `json:"amendments"`
+	CompletedAt time.Time   `json:"completed_at"`
+
+	// Defects What the driver reported. Safety defects come first. If there is one, the next driver has to sign the review.
+	Defects []ReviewDefect `json:"defects"`
+
+	// DriverId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	DriverId Id `json:"driver_id"`
+
+	// InspectionId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	InspectionId   Id             `json:"inspection_id"`
+	InspectionType InspectionType `json:"inspection_type"`
+}
+
 // MatchedInspection The inspection that counts for an expected one. If there are several of that day, it is the one completed first. Not set if there is none.
 type MatchedInspection struct {
 	CompletedAt time.Time `json:"completed_at"`
@@ -1849,6 +1873,68 @@ type RefreshRequest struct {
 	RefreshToken string `json:"refresh_token"`
 }
 
+// ReportReview defines model for ReportReview.
+type ReportReview struct {
+	PhoneTimeAtSync time.Time `json:"phone_time_at_sync"`
+
+	// ReceivedAt The server's time when the record first arrived.
+	ReceivedAt time.Time `json:"received_at"`
+
+	// Record What the driver signed. The server returns it with times in UTC, cut to microseconds, and with each list in the order of its IDs. The hash covers exactly that form.
+	Record ReportReviewRecord `json:"record"`
+
+	// RecordSha256 The SHA-256 of `record` in the form of RFC 8785, in hex.
+	RecordSha256 string `json:"record_sha256"`
+
+	// ReviewedAt When the driver signed, corrected by how far the phone's clock was off at sync. Never later than `received_at`.
+	ReviewedAt time.Time `json:"reviewed_at"`
+}
+
+// ReportReviewRecord What the driver signed. The server returns it with times in UTC, cut to microseconds, and with each list in the order of its IDs. The hash covers exactly that form.
+type ReportReviewRecord struct {
+	// AmendmentIds The amendments of the report that the phone showed.
+	AmendmentIds []Id `json:"amendment_ids"`
+
+	// Defects Every defect that the phone showed as part of the review.
+	Defects []ReviewedDefect `json:"defects"`
+
+	// FleetSyncedAt When the phone last got data from the server, by the phone's clock.
+	FleetSyncedAt time.Time `json:"fleet_synced_at"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// ReportId The inspection that the phone showed as the last report. The server may not have it yet.
+	ReportId Id `json:"report_id"`
+
+	// SignedAt When the driver signed, by the phone's clock.
+	SignedAt time.Time `json:"signed_at"`
+
+	// SignerId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	SignerId Id `json:"signer_id"`
+
+	// Statement The exact text that the driver saw and signed.
+	Statement string `json:"statement"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id `json:"vehicle_id"`
+}
+
+// ReportReviewSubmission defines model for ReportReviewSubmission.
+type ReportReviewSubmission struct {
+	// PhoneTimeAtSync The phone's clock when it sends this request. It can differ each time the same record is sent, and the server keeps the first one.
+	PhoneTimeAtSync time.Time `json:"phone_time_at_sync"`
+
+	// Record What the driver signed. The server returns it with times in UTC, cut to microseconds, and with each list in the order of its IDs. The hash covers exactly that form.
+	Record ReportReviewRecord `json:"record"`
+}
+
 // ReportedDefect Needed for the result `defect`, and only allowed there.
 type ReportedDefect struct {
 	// ExistingDefectId Set this if the driver says that the problem was already reported as this defect. The report is then added to it. If it does not fit, for example because the defect was resolved before the inspection arrived, the report becomes a new defect with the ID in `id`, and causes no error. docs/CONTRACTS.md has the rules.
@@ -1864,6 +1950,43 @@ type ReportedDefect struct {
 
 	// PhotoIds The photos do not have to be uploaded yet.
 	PhotoIds PhotoIds `json:"photo_ids"`
+}
+
+// ReviewDefect defines model for ReviewDefect.
+type ReviewDefect struct {
+	// Certification Null unless the defect is resolved or closed.
+	Certification *Certification `json:"certification"`
+	ComponentName *string        `json:"component_name"`
+
+	// Id Of the defect that the report became or was added to. Two reports can be about one defect.
+	Id Id `json:"id"`
+
+	// Note What this report said.
+	Note string `json:"note"`
+
+	// ReportedAt When the defect was first reported.
+	ReportedAt time.Time `json:"reported_at"`
+
+	// Revision The number of the defect's latest event. Send the one that you last read with every change. The change is refused if someone else changed the defect since.
+	//
+	// Example: 3
+	Revision DefectRevision `json:"revision"`
+	Severity DefectSeverity `json:"severity"`
+	Status   DefectStatus   `json:"status"`
+
+	// ZoneName Null if the manager who reported the defect did not name a component.
+	ZoneName *string `json:"zone_name"`
+}
+
+// ReviewedDefect defines model for ReviewedDefect.
+type ReviewedDefect struct {
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// Revision The defect's revision that the phone showed. Left out if the phone had reported the defect itself and did not have it from the server yet.
+	Revision *int `json:"revision,omitempty"`
 }
 
 // Role defines model for Role.
@@ -2138,8 +2261,11 @@ type SyncVehicle struct {
 	// Id A UUIDv7.
 	//
 	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
-	Id        Id        `json:"id"`
-	MeterUnit MeterUnit `json:"meter_unit"`
+	Id Id `json:"id"`
+
+	// LastReport Null if the vehicle was never inspected.
+	LastReport *LastReport `json:"last_report"`
+	MeterUnit  MeterUnit   `json:"meter_unit"`
 
 	// PendingDefects Those that are open, in progress or waiting for parts. Safety defects come first.
 	PendingDefects []SyncDefect `json:"pending_defects"`
@@ -2162,8 +2288,11 @@ type SyncVehicle struct {
 	// UnitNumber The fleet's own name for the vehicle. No two active vehicles share one, ignoring case.
 	//
 	// Example: T-104
-	UnitNumber    UnitNumber    `json:"unit_number"`
-	VehicleStatus VehicleStatus `json:"vehicle_status"`
+	UnitNumber UnitNumber `json:"unit_number"`
+
+	// UnreviewedDefects Defects that are certified and that no driver has reviewed since, apart from those in the last report. Safety defects come first.
+	UnreviewedDefects UnreviewedDefects `json:"unreviewed_defects"`
+	VehicleStatus     VehicleStatus     `json:"vehicle_status"`
 
 	// Vin 17 letters and digits, without I, O and Q.
 	//
@@ -2567,6 +2696,9 @@ type UncoveredItems = []FmcsaItem
 // Example: T-104
 type UnitNumber = string
 
+// UnreviewedDefects Defects that are certified and that no driver has reviewed since, apart from those in the last report. Safety defects come first.
+type UnreviewedDefects = []ReviewDefect
+
 // UnusedDay A day on which a vehicle is not used.
 type UnusedDay struct {
 	// Day A calendar day in the site's time zone.
@@ -2825,6 +2957,18 @@ type VehicleList struct {
 
 	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
 	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// VehicleReview What a driver should know before a pre-trip.
+type VehicleReview struct {
+	// LastReport Null if the vehicle was never inspected.
+	LastReport *LastReport `json:"last_report"`
+
+	// PendingDefects Every defect that is open, in progress or waiting for parts, those in the last report too. Safety defects come first.
+	PendingDefects []SyncDefect `json:"pending_defects"`
+
+	// UnreviewedDefects Defects that are certified and that no driver has reviewed since, apart from those in the last report. Safety defects come first.
+	UnreviewedDefects UnreviewedDefects `json:"unreviewed_defects"`
 }
 
 // VehicleStatus defines model for VehicleStatus.
@@ -3450,6 +3594,9 @@ type ConfirmPasswordJSONRequestBody = PasswordConfirmation
 // ResetPasswordJSONRequestBody defines body for ResetPassword for application/json ContentType.
 type ResetPasswordJSONRequestBody = PasswordReset
 
+// SubmitReportReviewJSONRequestBody defines body for SubmitReportReview for application/json ContentType.
+type SubmitReportReviewJSONRequestBody = ReportReviewSubmission
+
 // SignInJSONRequestBody defines body for SignIn for application/json ContentType.
 type SignInJSONRequestBody = Credentials
 
@@ -3632,6 +3779,9 @@ type ServerInterface interface {
 	// UploadPhoto Upload a photo
 	// (PUT /api/v1/photos/{photo_id})
 	UploadPhoto(w http.ResponseWriter, r *http.Request, photoId Id, params UploadPhotoParams)
+	// SubmitReportReview Submit a signed review of a vehicle's last report
+	// (PUT /api/v1/report-reviews/{report_review_id})
+	SubmitReportReview(w http.ResponseWriter, r *http.Request, reportReviewId Id)
 	// ListSchedules List the schedules of sites and vehicles
 	// (GET /api/v1/schedules)
 	ListSchedules(w http.ResponseWriter, r *http.Request, params ListSchedulesParams)
@@ -3791,6 +3941,9 @@ type ServerInterface interface {
 	// ReleaseVehicleHold Release a hold
 	// (POST /api/v1/vehicles/{vehicle_id}/holds/{hold_id}/release)
 	ReleaseVehicleHold(w http.ResponseWriter, r *http.Request, vehicleId Id, holdId Id)
+	// GetLastReport Show the last report of a vehicle and what became of its defects
+	// (GET /api/v1/vehicles/{vehicle_id}/last-report)
+	GetLastReport(w http.ResponseWriter, r *http.Request, vehicleId Id)
 	// DeleteVehicleSchedule Remove the schedule of a vehicle
 	// (DELETE /api/v1/vehicles/{vehicle_id}/schedule)
 	DeleteVehicleSchedule(w http.ResponseWriter, r *http.Request, vehicleId Id)
@@ -4006,6 +4159,12 @@ func (_ Unimplemented) GetPhoto(w http.ResponseWriter, r *http.Request, photoId 
 // UploadPhoto Upload a photo
 // (PUT /api/v1/photos/{photo_id})
 func (_ Unimplemented) UploadPhoto(w http.ResponseWriter, r *http.Request, photoId Id, params UploadPhotoParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SubmitReportReview Submit a signed review of a vehicle's last report
+// (PUT /api/v1/report-reviews/{report_review_id})
+func (_ Unimplemented) SubmitReportReview(w http.ResponseWriter, r *http.Request, reportReviewId Id) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4324,6 +4483,12 @@ func (_ Unimplemented) PlaceVehicleHold(w http.ResponseWriter, r *http.Request, 
 // ReleaseVehicleHold Release a hold
 // (POST /api/v1/vehicles/{vehicle_id}/holds/{hold_id}/release)
 func (_ Unimplemented) ReleaseVehicleHold(w http.ResponseWriter, r *http.Request, vehicleId Id, holdId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetLastReport Show the last report of a vehicle and what became of its defects
+// (GET /api/v1/vehicles/{vehicle_id}/last-report)
+func (_ Unimplemented) GetLastReport(w http.ResponseWriter, r *http.Request, vehicleId Id) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -5738,6 +5903,32 @@ func (siw *ServerInterfaceWrapper) UploadPhoto(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UploadPhoto(w, r, photoId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SubmitReportReview operation middleware
+func (siw *ServerInterfaceWrapper) SubmitReportReview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "report_review_id" -------------
+	var reportReviewId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "report_review_id", chi.URLParam(r, "report_review_id"), &reportReviewId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "report_review_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SubmitReportReview(w, r, reportReviewId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7426,6 +7617,32 @@ func (siw *ServerInterfaceWrapper) ReleaseVehicleHold(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// GetLastReport operation middleware
+func (siw *ServerInterfaceWrapper) GetLastReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "vehicle_id" -------------
+	var vehicleId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "vehicle_id", chi.URLParam(r, "vehicle_id"), &vehicleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLastReport(w, r, vehicleId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteVehicleSchedule operation middleware
 func (siw *ServerInterfaceWrapper) DeleteVehicleSchedule(w http.ResponseWriter, r *http.Request) {
 
@@ -7856,6 +8073,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/api/v1/photos/{photo_id}", wrapper.UploadPhoto)
 	})
 	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/report-reviews/{report_review_id}", wrapper.SubmitReportReview)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/schedules", wrapper.ListSchedules)
 	})
 	r.Group(func(r chi.Router) {
@@ -8013,6 +8233,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/vehicles/{vehicle_id}/holds/{hold_id}/release", wrapper.ReleaseVehicleHold)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/vehicles/{vehicle_id}/last-report", wrapper.GetLastReport)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/vehicles/{vehicle_id}/schedule", wrapper.DeleteVehicleSchedule)
@@ -9272,6 +9495,46 @@ type UploadPhotodefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UploadPhotodefaultApplicationProblemPlusJSONResponse) VisitUploadPhotoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SubmitReportReviewRequestObject struct {
+	ReportReviewId Id `json:"report_review_id"`
+	Body           *SubmitReportReviewJSONRequestBody
+}
+
+type SubmitReportReviewResponseObject interface {
+	VisitSubmitReportReviewResponse(w http.ResponseWriter) error
+}
+
+type SubmitReportReview200JSONResponse ReportReview
+
+func (response SubmitReportReview200JSONResponse) VisitSubmitReportReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SubmitReportReviewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SubmitReportReviewdefaultApplicationProblemPlusJSONResponse) VisitSubmitReportReviewResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -11431,6 +11694,45 @@ func (response ReleaseVehicleHolddefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type GetLastReportRequestObject struct {
+	VehicleId Id `json:"vehicle_id"`
+}
+
+type GetLastReportResponseObject interface {
+	VisitGetLastReportResponse(w http.ResponseWriter) error
+}
+
+type GetLastReport200JSONResponse VehicleReview
+
+func (response GetLastReport200JSONResponse) VisitGetLastReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLastReportdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetLastReportdefaultApplicationProblemPlusJSONResponse) VisitGetLastReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteVehicleScheduleRequestObject struct {
 	VehicleId Id `json:"vehicle_id"`
 }
@@ -11793,6 +12095,9 @@ type StrictServerInterface interface {
 	// UploadPhoto Upload a photo
 	// (PUT /api/v1/photos/{photo_id})
 	UploadPhoto(ctx context.Context, request UploadPhotoRequestObject) (UploadPhotoResponseObject, error)
+	// SubmitReportReview Submit a signed review of a vehicle's last report
+	// (PUT /api/v1/report-reviews/{report_review_id})
+	SubmitReportReview(ctx context.Context, request SubmitReportReviewRequestObject) (SubmitReportReviewResponseObject, error)
 	// ListSchedules List the schedules of sites and vehicles
 	// (GET /api/v1/schedules)
 	ListSchedules(ctx context.Context, request ListSchedulesRequestObject) (ListSchedulesResponseObject, error)
@@ -11952,6 +12257,9 @@ type StrictServerInterface interface {
 	// ReleaseVehicleHold Release a hold
 	// (POST /api/v1/vehicles/{vehicle_id}/holds/{hold_id}/release)
 	ReleaseVehicleHold(ctx context.Context, request ReleaseVehicleHoldRequestObject) (ReleaseVehicleHoldResponseObject, error)
+	// GetLastReport Show the last report of a vehicle and what became of its defects
+	// (GET /api/v1/vehicles/{vehicle_id}/last-report)
+	GetLastReport(ctx context.Context, request GetLastReportRequestObject) (GetLastReportResponseObject, error)
 	// DeleteVehicleSchedule Remove the schedule of a vehicle
 	// (DELETE /api/v1/vehicles/{vehicle_id}/schedule)
 	DeleteVehicleSchedule(ctx context.Context, request DeleteVehicleScheduleRequestObject) (DeleteVehicleScheduleResponseObject, error)
@@ -12935,6 +13243,39 @@ func (sh *strictHandler) UploadPhoto(w http.ResponseWriter, r *http.Request, pho
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UploadPhotoResponseObject); ok {
 		if err := validResponse.VisitUploadPhotoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SubmitReportReview operation middleware
+func (sh *strictHandler) SubmitReportReview(w http.ResponseWriter, r *http.Request, reportReviewId Id) {
+	var request SubmitReportReviewRequestObject
+
+	request.ReportReviewId = reportReviewId
+
+	var body SubmitReportReviewJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SubmitReportReview(ctx, request.(SubmitReportReviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SubmitReportReview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SubmitReportReviewResponseObject); ok {
+		if err := validResponse.VisitSubmitReportReviewResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -14462,6 +14803,32 @@ func (sh *strictHandler) ReleaseVehicleHold(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReleaseVehicleHoldResponseObject); ok {
 		if err := validResponse.VisitReleaseVehicleHoldResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetLastReport operation middleware
+func (sh *strictHandler) GetLastReport(w http.ResponseWriter, r *http.Request, vehicleId Id) {
+	var request GetLastReportRequestObject
+
+	request.VehicleId = vehicleId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetLastReport(ctx, request.(GetLastReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetLastReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetLastReportResponseObject); ok {
+		if err := validResponse.VisitGetLastReportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

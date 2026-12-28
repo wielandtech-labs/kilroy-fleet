@@ -215,6 +215,17 @@ An inspection's verification level is the weakest verdict among its required zon
 
 `vehicle_status` is always calculated: `do_not_operate` if a `safety` defect is `open`, `in_progress` or `waiting_parts`, or if a manager placed a hold; else `open_defects` if any defect is in one of those statuses; else `ok`.
 
+## Review of the last report
+
+- The last report of a vehicle is the inspection that was completed last, whatever its type. A driver sees it before a pre-trip, with its amendments, its defects as they are now and their repair certifications. They also see other certified defects that no driver has reviewed since, the open defects, and when the phone last got data.
+- If the last report listed defects, the driver signs before the pre-trip starts. If it listed none, no signature is asked for, even if there are other certified defects. A post-trip and a pre-shift inspection need no review.
+- The signed record names the report, its amendments, each defect with the revision that the phone showed, and when the phone last got data. That is the version of the report that the driver saw.
+- A review is a record of its own. It is kept if the report is out of date or not on the server yet, and if the pre-trip is never finished.
+- A signed review closes each defect in it that is `resolved`, if the driver saw the latest certification: the revision that the phone showed is not older than the event of that certification. A defect that was certified later stays `resolved` until the next review. Nothing else closes a defect, and the `closed` event names its review in `review_id`.
+- The closing has no user as its actor, because the system does it. The audit entry `report.reviewed` names the driver.
+- An inspection that was signed on a phone is the last report there until the fleet data has it. Its new defects then have no revision in the review.
+- A review never fills in an answer. The driver answers every component.
+
 ## Vehicle status and holds
 
 - The rule is in the database function `vehicle_status`. No table keeps the result, so it changes in the transaction of the event that caused it. Use the function wherever the server needs the status.
@@ -222,7 +233,7 @@ An inspection's verification level is the weakest verdict among its required zon
 - Holds and defects are separate. Certifying a defect never releases a hold, and releasing a hold never changes a defect.
 - A retired vehicle cannot get a hold. It keeps the one it has, which can still be released.
 - The status never stops an inspection, and nobody is locked out of a vehicle.
-- In the feed for phones, a vehicle holds its status, its hold and its pending defects. A change to any of them is a change to the vehicle.
+- In the feed for phones, a vehicle holds its status, its hold, its pending defects, its last report and its certified defects that nobody has reviewed. A change to any of them is a change to the vehicle.
 - The app adds the defects reported on that phone. They can only make the status worse. A report leaves the phone's own list with the first sync that starts after the server has accepted it. Whoever writes answers in the app must save, take back and mark these reports with `FleetDatabase`.
 - For `do_not_operate`, the app covers the screen with the reasons and the age of its data until the driver confirms having read them. A new reason brings this back.
 

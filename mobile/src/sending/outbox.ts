@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { InspectionRecord, InspectionType } from '../../api/client.gen'
+import type { InspectionRecord, InspectionType, ReportReviewRecord } from '../../api/client.gen'
 import type { FleetDatabase } from '../fleet/database'
 import type { SavedPhoto } from '../photos/photos'
 
@@ -17,20 +17,22 @@ export interface OutboxPhoto extends SavedPhoto {
   refusal: Refusal | null
 }
 
-/** One signed inspection. */
-export interface OutboxItem {
+interface Submission {
   id: string
   walkaroundId: string
   type: InspectionType
   unitNumber: string
   signedAt: string
-  record: InspectionRecord
   /** When the server had the record. Photos can still be missing then. */
   sentAt: string | null
   refusal: Refusal | null
   /** Those whose files are still on the phone. */
   photos: OutboxPhoto[]
 }
+
+/** One signed inspection, or one signed review of a vehicle's last report. */
+export type OutboxItem = Submission &
+  ({ kind: 'inspection'; record: InspectionRecord } | { kind: 'review'; record: ReportReviewRecord })
 
 export type ItemState = 'waiting' | 'sent' | 'attention'
 
@@ -43,10 +45,10 @@ export function itemState({ sentAt, refusal, photos }: OutboxItem): ItemState {
 
 type Json<T> = { [K in keyof T]: T[K] extends string | null ? T[K] : string | null }
 
-/** The signed inspections of one driver, or of everyone who used this phone. The latest comes first. */
+/** The signed inspections and reviews of one driver, or of everyone who used this phone. The latest comes first. */
 export async function loadOutbox({ db }: FleetDatabase, user: string | null): Promise<OutboxItem[]> {
-  const rows = await db.getAllAsync<Json<Omit<OutboxItem, 'photos' | 'record'>> & { record: string }>(
-    `SELECT id, walkaround_id AS walkaroundId, inspection_type AS type, unit_number AS unitNumber,
+  const rows = await db.getAllAsync<Json<Omit<Submission, 'photos'>> & { kind: string; record: string }>(
+    `SELECT id, kind, walkaround_id AS walkaroundId, inspection_type AS type, unit_number AS unitNumber,
       signed_at AS signedAt, record, sent_at AS sentAt, refusal
     FROM submissions WHERE ? IS NULL OR user_id = ? ORDER BY signed_at DESC, rowid`,
     user,
@@ -58,7 +60,8 @@ export async function loadOutbox({ db }: FleetDatabase, user: string | null): Pr
   const refusal = (json: string | null) => (json === null ? null : (JSON.parse(json) as Refusal))
   return rows.map((row) => ({
     ...row,
-    record: JSON.parse(row.record) as InspectionRecord,
+    // Each kind is saved with its own kind of record.
+    ...({ kind: row.kind, record: JSON.parse(row.record) } as Pick<OutboxItem, 'kind' | 'record'> as OutboxItem),
     refusal: refusal(row.refusal),
     photos: photos
       .filter(({ submission }) => submission === row.id)
@@ -92,10 +95,11 @@ export async function saveRefusal({ db }: FleetDatabase, id: string, refusal: Re
 }
 
 /** Notes that the server has a record. The next sync can then replace the phone's copy of its defects. */
-export async function saveSent(database: FleetDatabase, { id, record }: OutboxItem): Promise<void> {
+export async function saveSent(database: FleetDatabase, item: OutboxItem): Promise<void> {
   await database.change(async (inside) => {
-    await inside.db.runAsync('UPDATE submissions SET sent_at = ? WHERE id = ?', new Date().toISOString(), id)
-    await inside.markSent(record.answers.flatMap(({ defect }) => (defect === undefined ? [] : [defect.id])))
+    await inside.db.runAsync('UPDATE submissions SET sent_at = ? WHERE id = ?', new Date().toISOString(), item.id)
+    if (item.kind === 'review') return
+    await inside.markSent(item.record.answers.flatMap(({ defect }) => (defect === undefined ? [] : [defect.id])))
   })
 }
 
@@ -116,7 +120,7 @@ export async function finishedPhotos({ db }: FleetDatabase): Promise<string[]> {
   return rows.map(({ id }) => id)
 }
 
-/** How long an inspection stays in the list after it was sent. */
+/** How long something stays in the list after it was sent. */
 const keepSentMs = 7 * 24 * 60 * 60_000
 
 /** Forgets photos whose files are deleted, and what was sent a while ago. Never touches unsent work. */

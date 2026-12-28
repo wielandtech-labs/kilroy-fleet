@@ -166,4 +166,17 @@ export const migrations = [
   );
   CREATE INDEX submission_photos_submission ON submission_photos (submission_id);
   `,
+  `
+  -- Signed reviews of a vehicle's last report wait here too. They are never part of an inspection.
+  ALTER TABLE submissions ADD COLUMN kind TEXT NOT NULL DEFAULT 'inspection' CHECK (kind IN ('inspection', 'review'));
+  -- The defects that a signed inspection reported, as JSON. Until the fleet data from the server is
+  -- sure to have the inspection, it can be the last report of its vehicle.
+  ALTER TABLE submissions ADD COLUMN report TEXT;
+  ALTER TABLE submissions ADD COLUMN in_fleet_data INTEGER NOT NULL DEFAULT 0;
+  -- The defect that the driver says is still there. Like the note, it only counts for a defect.
+  ALTER TABLE answers ADD COLUMN existing_defect_id TEXT;
+  ALTER TABLE reported_defects ADD COLUMN component_id TEXT;
+  -- Vehicles now have their last report.
+  UPDATE sync_state SET cursor = NULL;
+  `,
 ]

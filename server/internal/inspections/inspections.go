@@ -436,6 +436,10 @@ func (s Store) Amend(ctx context.Context, actor access.Actor, driverID *uuid.UUI
 	a := Amendment{ID: amendmentID, AuthorID: actor.UserID, CreatedAt: s.now(), Text: text}
 	return a, pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
+		// A trigger tells phones about it, which needs the lock too.
+		if err := q.LockOrg(ctx, actor.OrgID); err != nil {
+			return err
+		}
 		row, err := q.GetInspection(ctx, db.GetInspectionParams{OrgID: actor.OrgID, ID: id})
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && driverID != nil && row.SignerID != *driverID {
 			return ErrNotFound

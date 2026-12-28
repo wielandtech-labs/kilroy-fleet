@@ -106,11 +106,19 @@ func (g garage) certifier() access.Actor {
 	return a
 }
 
-// force resolves a defect, or gives it a status that no endpoint can give it yet.
+// force gives a defect a status, whatever that takes.
 func (g garage) force(id uuid.UUID, status api.DefectStatus) {
 	g.Helper()
 	if status == api.DefectStatusResolved {
 		g.apply(g.certifier(), id, "certifications", repaired)
+		return
+	}
+	if status == api.DefectStatusClosed {
+		if s := g.read(id).Defect.Status; s != api.DefectStatusResolved && s != api.DefectStatusClosed {
+			g.force(id, api.DefectStatusResolved)
+		}
+		d := g.read(id).Defect
+		g.review(api.Vehicle{Id: d.VehicleId}, newID(), api.ReviewedDefect{Id: id, Revision: &d.Revision})
 		return
 	}
 	_, err := g.s.Pool.Exec(g.Context(), `WITH d AS (

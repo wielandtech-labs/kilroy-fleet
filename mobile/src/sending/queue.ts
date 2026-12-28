@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { submitInspection } from '../../api/client.gen'
+import { submitInspection, submitReportReview } from '../../api/client.gen'
 import type { Fleet } from '../fleet/fleet'
 import { deletePhotoFile, photoFile, sendPhoto } from '../photos/photos'
 import { ApiError } from '../server/send'
@@ -18,7 +18,7 @@ import {
 } from './outbox'
 
 export interface QueueState {
-  /** The inspection that is being sent right now. */
+  /** The inspection or review that is being sent right now. */
   sending: string | null
 }
 
@@ -72,7 +72,7 @@ function needsSending(photo: OutboxPhoto, recordSent: boolean): boolean {
 }
 
 /**
- * Sends signed inspections, one after another: first the photos, then the record. Everything is in
+ * Sends signed inspections and reviews, one after another: first the photos, then the record. Everything is in
  * the phone's database, and the server ignores what it already has, so stopping at any moment is
  * fine. Only the driver who signed can send, so the work of others waits until they sign in.
  */
@@ -222,10 +222,7 @@ export class Queue {
     // A photo that was refused must not keep the report from arriving.
     if (item.sentAt === null) {
       const refusal = await outcome(() =>
-        this.session.authorized(
-          (options) => submitInspection(item.id, { record: item.record, phone_time_at_sync: new Date().toISOString() }, options),
-          { timeout: recordTimeoutMs },
-        ),
+        this.session.authorized((options) => submit(item, options), { timeout: recordTimeoutMs }),
       )
       check()
       await this.fleet.write((database) => (refusal === null ? saveSent(database, item) : saveRefusal(database, item.id, refusal)))
@@ -239,6 +236,13 @@ export class Queue {
     for (const id of photos) deletePhotoFile(id)
     await this.fleet.write((database) => forgetSent(database, photos), { silent: true })
   }
+}
+
+async function submit(item: OutboxItem, options: RequestInit) {
+  const phone_time_at_sync = new Date().toISOString()
+  return item.kind === 'review'
+    ? submitReportReview(item.id, { record: item.record, phone_time_at_sync }, options)
+    : submitInspection(item.id, { record: item.record, phone_time_at_sync }, options)
 }
 
 async function isIntact({ id, sha256 }: OutboxPhoto): Promise<boolean> {

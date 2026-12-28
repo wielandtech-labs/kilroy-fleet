@@ -165,6 +165,8 @@ func inspectionProblem(err error) error {
 		return &problemError{status: http.StatusNotFound, code: "not_found", title: "Not found", detail: err.Error()}
 	case errors.Is(err, inspections.ErrNotSigner):
 		return &problemError{status: http.StatusForbidden, code: "not_signer", title: "Signed by someone else", detail: err.Error()}
+	case errors.Is(err, inspections.ErrReviewDiffers):
+		return conflict("review_differs", "Review already submitted")
 	case errors.Is(err, inspections.ErrDiffers):
 		return conflict("inspection_differs", "Inspection already submitted")
 	case errors.Is(err, inspections.ErrWalkaroundTaken):

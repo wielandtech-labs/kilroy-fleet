@@ -18,7 +18,7 @@ import {
   type Walkaround,
 } from '../walkaround/walkaround'
 
-/** Shows the chosen vehicle, and starts its inspection or adds it to a walkaround. */
+/** Shows the chosen vehicle, and starts its inspection or adds it to a walkaround. A pre-trip starts with the last report. */
 export default function Begin() {
   const { vehicle: vehicleId, scan: scanId, walkaround: walkaroundId } = useLocalSearchParams<{
     vehicle: string
@@ -33,6 +33,8 @@ export default function Begin() {
   const walkaround = useWalkaround(walkaroundId ?? '')
   const { busy, problem, run } = useTask()
 
+  const reviewFirst = () =>
+    router.push({ pathname: '/last-report', params: { vehicle: vehicleId, scan: scanId, walkaround: walkaroundId } })
   const start = (type: InspectionType) =>
     run(async () => {
       let id = ''
@@ -63,9 +65,14 @@ export default function Begin() {
       <DataAge />
       {problem !== null && <Problem>{problem}</Problem>}
       {walkaround.data === null ? (
-        <Types candidate={candidate} busy={busy} onStart={(type) => void start(type)} />
+        <Types candidate={candidate} busy={busy} onStart={(type) => (type === 'pre_trip' ? reviewFirst() : void start(type))} />
       ) : (
-        <Trailer candidate={candidate} walkaround={walkaround.data} busy={busy} onAdd={(id) => void add(id)} />
+        <Trailer
+          candidate={candidate}
+          walkaround={walkaround.data}
+          busy={busy}
+          onAdd={({ id, type }) => (type === 'pre_trip' ? reviewFirst() : void add(id))}
+        />
       )}
       <DoNotOperateNotice key={vehicle.id} vehicle={vehicle} />
     </Screen>
@@ -92,7 +99,7 @@ interface TrailerProps {
   candidate: Candidate
   walkaround: Walkaround
   busy: boolean
-  onAdd: (walkaroundId: string) => void
+  onAdd: (walkaround: Walkaround) => void
 }
 
 function Trailer({ candidate: { vehicle, typeName, inspections }, walkaround, busy, onAdd }: TrailerProps) {
@@ -102,5 +109,5 @@ function Trailer({ candidate: { vehicle, typeName, inspections }, walkaround, bu
   if (!inspections.some(({ type, ready }) => type === walkaround.type && ready)) {
     return <Problem>{text('begin.trailer_type', { type: text(`type.${walkaround.type}`) })}</Problem>
   }
-  return <Button label={text('begin.add')} busy={busy} onPress={() => onAdd(walkaround.id)} />
+  return <Button label={text('begin.add')} busy={busy} onPress={() => onAdd(walkaround)} />
 }

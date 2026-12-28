@@ -63,8 +63,8 @@
     "unfinished": "Not finished",
     "continue": "Continue {{type}}: {{units}}",
     "outbox": "Signed inspections",
-    "attention_one": "The server refused 1 signed inspection or its photos. It is still on this phone.",
-    "attention_other": "The server refused {{count}} signed inspections or their photos. They are still on this phone."
+    "attention_one": "The server refused 1 signed inspection or review, or its photos. It is still on this phone.",
+    "attention_other": "The server refused {{count}} signed inspections or reviews, or their photos. They are still on this phone."
   },
   "sync": {
     "check": "Checks the connection and updates the fleet data",
@@ -192,6 +192,28 @@
     "already_there": "This vehicle is already part of the walkaround.",
     "too_many": "A walkaround can have 3 trailers at most."
   },
+  "last_report": {
+    "title": "Last report",
+    "none": "The fleet data on this phone has no earlier report of this vehicle.",
+    "unknown": "The last report is not known until the next update.",
+    "completed": "{{type}}, {{time}}",
+    "no_defects": "It listed no defects.",
+    "not_certified": "This phone knows of no repair certification.",
+    "repaired": "Certified as repaired: {{time}}",
+    "repair_unnecessary": "Certified as not needing a repair: {{time}}",
+    "reason": "Reason: {{reason}}",
+    "signed_text": "Signed text: {{statement}}",
+    "amendment": "Added later, {{time}}:",
+    "others": "Also certified since",
+    "other_open": "Other open defects",
+    "statement": "I reviewed the last report of {{unit}}, the defects listed in it, and the repair certifications shown with them.",
+    "every_answer": "You still check every part yourself. Nothing is filled in from the last report.",
+    "sign": "Sign and start",
+    "start": "Start the inspection",
+    "sign_and_add": "Sign and add the trailer",
+    "add": "Add the trailer",
+    "not_started": "Nothing was saved. Check the last report again, because it may have just been updated. Then try again."
+  },
   "walkaround": {
     "gone": "This inspection is not on this phone any more.",
     "done": "Done",
@@ -241,6 +263,13 @@
     "photo_number": "Photo {{number}} of {{component}}",
     "scan_photo_number": "Photo {{number}} of the tag's place",
     "remove_photo": "Remove photo {{number}}",
+    "reported": "Already reported, {{time}}: {{note}}",
+    "reported_here": "Already reported on this phone: {{note}}",
+    "still_there": "Still there",
+    "still_there_for": "{{component}}: Still there: {{note}}",
+    "still_there_note": "Still there.",
+    "another_problem": "This is another problem with {{component}}",
+    "not_open": "The defect that you chose is not open any more, so this is reported as a new one.",
     "not_saved": "This could not be saved on the phone. Free some space, then try again."
   },
   "photo": {
@@ -256,6 +285,7 @@
     "title": "Review and sign",
     "intro": "Check what you are about to sign. You can still go back and change it.",
     "no_defects": "You reported no defects.",
+    "still_there": "Reported before: {{note}}",
     "photos_one": "1 photo",
     "photos_other": "{{count}} photos",
     "unverified": "{{zone}} is unverified. {{reason}}.",
@@ -273,6 +303,7 @@
     "all_sent": "Signed and sent. The server has everything.",
     "none": "There are no signed inspections on this phone.",
     "item": "{{unit}}, {{type}}",
+    "review": "{{unit}}, review of the last report",
     "signed": "Signed: {{time}}",
     "waiting": "Waiting to be sent",
     "waiting_photos": "Sent, but photos are still waiting to be sent",
@@ -299,6 +330,12 @@
     "photos_other": "{{count}} photos could not be sent.",
     "only_photos_one": "The server has the inspection, but 1 photo could not be sent.",
     "only_photos_other": "The server has the inspection, but {{count}} photos could not be sent."
+  },
+  "refused_review": {
+    "review_differs": "The server refused this review, because it already has another version of it.",
+    "not_found": "The server refused this review, because it does not know the vehicle.",
+    "forbidden": "The server refused this review, because your account may not submit reviews. Ask an admin.",
+    "other": "The server refused this review. Reason code: {{code}}"
   },
   "leave": {
     "title": "Not everything is sent",

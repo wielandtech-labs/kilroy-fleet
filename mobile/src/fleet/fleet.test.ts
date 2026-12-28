@@ -181,7 +181,7 @@ test('another driver does not wait for a sync of the one before', async () => {
 
 test('screens are told when the phone changes a report, and a sync drops only those it can contain', async () => {
   const { server, fleet } = await signedIn()
-  const report = { vehicle_id: 'vehicle-1', zone_name: 'Front', component_name: 'Lights', severity: 'safety' as const, note: 'Out' }
+  const report = { vehicle_id: 'vehicle-1', component_id: 'component-1', zone_name: 'Front', component_name: 'Lights', severity: 'safety' as const, note: 'Out' }
   const { revision } = fleet.getState()
   await fleet.write((database) => database.saveReport({ ...report, id: 'early' }))
   await fleet.write((database) => database.saveReport({ ...report, id: 'late' }))

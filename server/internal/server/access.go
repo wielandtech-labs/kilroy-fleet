@@ -91,6 +91,8 @@ var rules = map[string]access.Rule{
 	"POST /api/v1/vehicles/{vehicle_id}/holds":                   managers,
 	"POST /api/v1/vehicles/{vehicle_id}/holds/{hold_id}/release": managers,
 	"GET /api/v1/sync/reference":                                 access.SignedIn,
+	"GET /api/v1/vehicles/{vehicle_id}/last-report":              access.SignedIn,
+	"PUT /api/v1/report-reviews/{report_review_id}":              access.Role(api.RoleDriver),
 
 	// The list of public IDs is enough to print copies of every QR code, so only those who
 	// manage tags see it.
