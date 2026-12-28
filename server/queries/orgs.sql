@@ -17,6 +17,10 @@ SELECT id FROM orgs ORDER BY id;
 -- Empty until there is an org.
 SELECT coalesce((SELECT name FROM orgs ORDER BY created_at, id LIMIT 1), '')::text AS name;
 
+-- name: TryLockOrg :execrows
+-- Takes the lock of LockOrg if it is free, and otherwise finds no row.
+SELECT id FROM orgs WHERE id = $1 FOR NO KEY UPDATE SKIP LOCKED;
+
 -- name: LockOrg :exec
 -- Makes changes to one org's users or fleet happen one at a time.
 SELECT id FROM orgs WHERE id = $1 FOR NO KEY UPDATE;

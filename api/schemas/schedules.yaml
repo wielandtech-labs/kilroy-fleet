@@ -155,3 +155,131 @@ NewUnusedDay:
       type: string
       minLength: 1
       maxLength: 200
+
+ExpectedInspection:
+  description: An inspection that a schedule asks for.
+  type: object
+  required:
+    - id
+    - vehicle_id
+    - site_id
+    - inspection_type
+    - day
+    - time_zone
+    - deadline_at
+    - grace_ends_at
+    - status
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    vehicle_id:
+      $ref: common.yaml#/Id
+    site_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: The vehicle's site when the day began.
+    inspection_type:
+      $ref: enums.yaml#/InspectionType
+    day:
+      $ref: "#/Day"
+    time_zone:
+      type: string
+      description: The site's time zone when the day began. It decides which day an inspection belongs to.
+      example: America/Chicago
+    deadline_at:
+      type: string
+      format: date-time
+    grace_ends_at:
+      type: string
+      format: date-time
+      description: When the status becomes `missed` if no inspection has arrived.
+    status:
+      $ref: enums.yaml#/ExpectedStatus
+    inspection:
+      $ref: "#/MatchedInspection"
+
+MatchedInspection:
+  description: >-
+    The inspection that counts for an expected one. If there are several of that day, it is the
+    one completed first. Not set if there is none.
+  type: object
+  required: [id, completed_at, received_at, sync_delay_seconds]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    completed_at:
+      type: string
+      format: date-time
+    received_at:
+      type: string
+      format: date-time
+    sync_delay_seconds:
+      type: integer
+      format: int64
+      description: How long after its completion the server received it, in whole seconds.
+
+ExpectedInspectionList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/ExpectedInspection"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+ExpectedInspectionDetail:
+  type: object
+  required: [expected_inspection, changes]
+  properties:
+    expected_inspection:
+      $ref: "#/ExpectedInspection"
+    changes:
+      type: array
+      description: Every change of the status, the oldest first. The status was `due` before the first one.
+      items:
+        $ref: "#/ExpectedInspectionChange"
+
+ExpectedChangeCause:
+  type: string
+  enum: [inspection, grace_ended, excused, excuse_undone]
+
+ExpectedInspectionChange:
+  type: object
+  required: [number, from, to, cause, at]
+  properties:
+    number:
+      type: integer
+      description: Counts from 1 for each expected inspection. It gives the order, even if the server's clock was set back.
+    from:
+      $ref: enums.yaml#/ExpectedStatus
+    to:
+      $ref: enums.yaml#/ExpectedStatus
+    cause:
+      $ref: "#/ExpectedChangeCause"
+    inspection_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: The inspection that arrived, for `inspection`.
+    actor_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: Who did it, for `excused` and `excuse_undone`.
+    reason:
+      type: string
+      description: Why it was excused, for `excused`.
+    at:
+      type: string
+      format: date-time
+      description: When the server saved the change.
+
+NewExcuse:
+  type: object
+  required: [reason]
+  properties:
+    reason:
+      type: string
+      minLength: 1
+      maxLength: 200
+      example: The truck was in the shop

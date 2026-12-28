@@ -152,6 +152,30 @@ func (e DeviceKind) Valid() bool {
 	}
 }
 
+// Defines values for ExpectedChangeCause.
+const (
+	ExpectedChangeCauseExcuseUndone ExpectedChangeCause = "excuse_undone"
+	ExpectedChangeCauseExcused      ExpectedChangeCause = "excused"
+	ExpectedChangeCauseGraceEnded   ExpectedChangeCause = "grace_ended"
+	ExpectedChangeCauseInspection   ExpectedChangeCause = "inspection"
+)
+
+// Valid indicates whether the value is a known member of the ExpectedChangeCause enum.
+func (e ExpectedChangeCause) Valid() bool {
+	switch e {
+	case ExpectedChangeCauseExcuseUndone:
+		return true
+	case ExpectedChangeCauseExcused:
+		return true
+	case ExpectedChangeCauseGraceEnded:
+		return true
+	case ExpectedChangeCauseInspection:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExpectedStatus.
 const (
 	ExpectedStatusDone    ExpectedStatus = "done"
@@ -939,6 +963,82 @@ type DeviceList struct {
 	NextCursor *NextCursor `json:"next_cursor"`
 }
 
+// ExpectedChangeCause defines model for ExpectedChangeCause.
+type ExpectedChangeCause string
+
+// ExpectedInspection An inspection that a schedule asks for.
+type ExpectedInspection struct {
+	// Day A calendar day in the site's time zone.
+	//
+	// Example: 2027-01-01
+	Day        Day       `json:"day"`
+	DeadlineAt time.Time `json:"deadline_at"`
+
+	// GraceEndsAt When the status becomes `missed` if no inspection has arrived.
+	GraceEndsAt time.Time `json:"grace_ends_at"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// Inspection The inspection that counts for an expected one. If there are several of that day, it is the one completed first. Not set if there is none.
+	Inspection     *MatchedInspection `json:"inspection,omitempty"`
+	InspectionType InspectionType     `json:"inspection_type"`
+
+	// SiteId The vehicle's site when the day began.
+	SiteId Id             `json:"site_id"`
+	Status ExpectedStatus `json:"status"`
+
+	// TimeZone The site's time zone when the day began. It decides which day an inspection belongs to.
+	//
+	// Example: America/Chicago
+	TimeZone string `json:"time_zone"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id `json:"vehicle_id"`
+}
+
+// ExpectedInspectionChange defines model for ExpectedInspectionChange.
+type ExpectedInspectionChange struct {
+	// ActorId Who did it, for `excused` and `excuse_undone`.
+	ActorId *Id `json:"actor_id,omitempty"`
+
+	// At When the server saved the change.
+	At    time.Time           `json:"at"`
+	Cause ExpectedChangeCause `json:"cause"`
+	From  ExpectedStatus      `json:"from"`
+
+	// InspectionId The inspection that arrived, for `inspection`.
+	InspectionId *Id `json:"inspection_id,omitempty"`
+
+	// Number Counts from 1 for each expected inspection. It gives the order, even if the server's clock was set back.
+	Number int `json:"number"`
+
+	// Reason Why it was excused, for `excused`.
+	Reason *string        `json:"reason,omitempty"`
+	To     ExpectedStatus `json:"to"`
+}
+
+// ExpectedInspectionDetail defines model for ExpectedInspectionDetail.
+type ExpectedInspectionDetail struct {
+	// Changes Every change of the status, the oldest first. The status was `due` before the first one.
+	Changes []ExpectedInspectionChange `json:"changes"`
+
+	// ExpectedInspection An inspection that a schedule asks for.
+	ExpectedInspection ExpectedInspection `json:"expected_inspection"`
+}
+
+// ExpectedInspectionList defines model for ExpectedInspectionList.
+type ExpectedInspectionList struct {
+	Items []ExpectedInspection `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
 // ExpectedStatus defines model for ExpectedStatus.
 type ExpectedStatus string
 
@@ -1115,6 +1215,20 @@ type InspectionUnfinishedProblem struct {
 // LabelSize The label sheet to print on, both US Letter. `square_2in` has 12 labels of 2 by 2 inches, as Avery 22806. `wide_2x4in` has 10 labels of 2 by 4 inches, as Avery 5163.
 type LabelSize string
 
+// MatchedInspection The inspection that counts for an expected one. If there are several of that day, it is the one completed first. Not set if there is none.
+type MatchedInspection struct {
+	CompletedAt time.Time `json:"completed_at"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id         Id        `json:"id"`
+	ReceivedAt time.Time `json:"received_at"`
+
+	// SyncDelaySeconds How long after its completion the server received it, in whole seconds.
+	SyncDelaySeconds int64 `json:"sync_delay_seconds"`
+}
+
 // Meta defines model for Meta.
 type Meta struct {
 	// MinimumAppVersion The oldest driver app version that this server accepts.
@@ -1236,6 +1350,12 @@ type NewDefectWork struct {
 	//
 	// Example: 3
 	Revision DefectRevision `json:"revision"`
+}
+
+// NewExcuse defines model for NewExcuse.
+type NewExcuse struct {
+	// Reason Example: The truck was in the shop
+	Reason string `json:"reason"`
 }
 
 // NewPassword defines model for NewPassword.
@@ -2343,6 +2463,27 @@ type ListDevicesParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListExpectedInspectionsParams defines parameters for ListExpectedInspections.
+type ListExpectedInspectionsParams struct {
+	// Day Leave out other days.
+	Day *Day `form:"day,omitempty" json:"day,omitempty"`
+
+	// SiteId Leave out other sites.
+	SiteId *Id `form:"site_id,omitempty" json:"site_id,omitempty"`
+
+	// VehicleId Leave out other vehicles.
+	VehicleId *Id `form:"vehicle_id,omitempty" json:"vehicle_id,omitempty"`
+
+	// Status Leave out those with another status.
+	Status *ExpectedStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListInspectionsParams defines parameters for ListInspections.
 type ListInspectionsParams struct {
 	// VehicleId Leave out other vehicles.
@@ -2553,6 +2694,9 @@ type ChangeDefectStatusJSONRequestBody = DefectStatusChange
 // RecordDefectWorkJSONRequestBody defines body for RecordDefectWork for application/json ContentType.
 type RecordDefectWorkJSONRequestBody = NewDefectWork
 
+// ExcuseExpectedInspectionJSONRequestBody defines body for ExcuseExpectedInspection for application/json ContentType.
+type ExcuseExpectedInspectionJSONRequestBody = NewExcuse
+
 // SubmitInspectionJSONRequestBody defines body for SubmitInspection for application/json ContentType.
 type SubmitInspectionJSONRequestBody = InspectionSubmission
 
@@ -2684,6 +2828,18 @@ type ServerInterface interface {
 	// RevokeDevice Sign a device out
 	// (DELETE /api/v1/devices/{device_id})
 	RevokeDevice(w http.ResponseWriter, r *http.Request, deviceId Id)
+	// ListExpectedInspections List expected inspections
+	// (GET /api/v1/expected-inspections)
+	ListExpectedInspections(w http.ResponseWriter, r *http.Request, params ListExpectedInspectionsParams)
+	// GetExpectedInspection Read an expected inspection and the history of its status
+	// (GET /api/v1/expected-inspections/{expected_inspection_id})
+	GetExpectedInspection(w http.ResponseWriter, r *http.Request, expectedInspectionId Id)
+	// UndoExpectedInspectionExcuse Undo the excuse of an expected inspection
+	// (DELETE /api/v1/expected-inspections/{expected_inspection_id}/excuse)
+	UndoExpectedInspectionExcuse(w http.ResponseWriter, r *http.Request, expectedInspectionId Id)
+	// ExcuseExpectedInspection Excuse an expected inspection
+	// (POST /api/v1/expected-inspections/{expected_inspection_id}/excuse)
+	ExcuseExpectedInspection(w http.ResponseWriter, r *http.Request, expectedInspectionId Id)
 	// ListInspections List submitted inspections
 	// (GET /api/v1/inspections)
 	ListInspections(w http.ResponseWriter, r *http.Request, params ListInspectionsParams)
@@ -2944,6 +3100,30 @@ func (_ Unimplemented) ListDevices(w http.ResponseWriter, r *http.Request, param
 // RevokeDevice Sign a device out
 // (DELETE /api/v1/devices/{device_id})
 func (_ Unimplemented) RevokeDevice(w http.ResponseWriter, r *http.Request, deviceId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListExpectedInspections List expected inspections
+// (GET /api/v1/expected-inspections)
+func (_ Unimplemented) ListExpectedInspections(w http.ResponseWriter, r *http.Request, params ListExpectedInspectionsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetExpectedInspection Read an expected inspection and the history of its status
+// (GET /api/v1/expected-inspections/{expected_inspection_id})
+func (_ Unimplemented) GetExpectedInspection(w http.ResponseWriter, r *http.Request, expectedInspectionId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UndoExpectedInspectionExcuse Undo the excuse of an expected inspection
+// (DELETE /api/v1/expected-inspections/{expected_inspection_id}/excuse)
+func (_ Unimplemented) UndoExpectedInspectionExcuse(w http.ResponseWriter, r *http.Request, expectedInspectionId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ExcuseExpectedInspection Excuse an expected inspection
+// (POST /api/v1/expected-inspections/{expected_inspection_id}/excuse)
+func (_ Unimplemented) ExcuseExpectedInspection(w http.ResponseWriter, r *http.Request, expectedInspectionId Id) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3791,6 +3971,182 @@ func (siw *ServerInterfaceWrapper) RevokeDevice(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeDevice(w, r, deviceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListExpectedInspections operation middleware
+func (siw *ServerInterfaceWrapper) ListExpectedInspections(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListExpectedInspectionsParams
+
+	// ------------- Optional query parameter "day" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "day", r.URL.Query(), &params.Day, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "day"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "day", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "site_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "site_id", r.URL.Query(), &params.SiteId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "site_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "site_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "vehicle_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "vehicle_id", r.URL.Query(), &params.VehicleId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "vehicle_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListExpectedInspections(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetExpectedInspection operation middleware
+func (siw *ServerInterfaceWrapper) GetExpectedInspection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "expected_inspection_id" -------------
+	var expectedInspectionId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "expected_inspection_id", chi.URLParam(r, "expected_inspection_id"), &expectedInspectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "expected_inspection_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetExpectedInspection(w, r, expectedInspectionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UndoExpectedInspectionExcuse operation middleware
+func (siw *ServerInterfaceWrapper) UndoExpectedInspectionExcuse(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "expected_inspection_id" -------------
+	var expectedInspectionId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "expected_inspection_id", chi.URLParam(r, "expected_inspection_id"), &expectedInspectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "expected_inspection_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UndoExpectedInspectionExcuse(w, r, expectedInspectionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExcuseExpectedInspection operation middleware
+func (siw *ServerInterfaceWrapper) ExcuseExpectedInspection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "expected_inspection_id" -------------
+	var expectedInspectionId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "expected_inspection_id", chi.URLParam(r, "expected_inspection_id"), &expectedInspectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "expected_inspection_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExcuseExpectedInspection(w, r, expectedInspectionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5715,6 +6071,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/api/v1/devices/{device_id}", wrapper.RevokeDevice)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/expected-inspections", wrapper.ListExpectedInspections)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/expected-inspections/{expected_inspection_id}", wrapper.GetExpectedInspection)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/expected-inspections/{expected_inspection_id}/excuse", wrapper.UndoExpectedInspectionExcuse)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/expected-inspections/{expected_inspection_id}/excuse", wrapper.ExcuseExpectedInspection)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/inspections", wrapper.ListInspections)
 	})
 	r.Group(func(r chi.Router) {
@@ -6462,6 +6830,157 @@ type RevokeDevicedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RevokeDevicedefaultApplicationProblemPlusJSONResponse) VisitRevokeDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExpectedInspectionsRequestObject struct {
+	Params ListExpectedInspectionsParams
+}
+
+type ListExpectedInspectionsResponseObject interface {
+	VisitListExpectedInspectionsResponse(w http.ResponseWriter) error
+}
+
+type ListExpectedInspections200JSONResponse ExpectedInspectionList
+
+func (response ListExpectedInspections200JSONResponse) VisitListExpectedInspectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExpectedInspectionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListExpectedInspectionsdefaultApplicationProblemPlusJSONResponse) VisitListExpectedInspectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetExpectedInspectionRequestObject struct {
+	ExpectedInspectionId Id `json:"expected_inspection_id"`
+}
+
+type GetExpectedInspectionResponseObject interface {
+	VisitGetExpectedInspectionResponse(w http.ResponseWriter) error
+}
+
+type GetExpectedInspection200JSONResponse ExpectedInspectionDetail
+
+func (response GetExpectedInspection200JSONResponse) VisitGetExpectedInspectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetExpectedInspectiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetExpectedInspectiondefaultApplicationProblemPlusJSONResponse) VisitGetExpectedInspectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoExpectedInspectionExcuseRequestObject struct {
+	ExpectedInspectionId Id `json:"expected_inspection_id"`
+}
+
+type UndoExpectedInspectionExcuseResponseObject interface {
+	VisitUndoExpectedInspectionExcuseResponse(w http.ResponseWriter) error
+}
+
+type UndoExpectedInspectionExcuse204Response struct {
+}
+
+func (response UndoExpectedInspectionExcuse204Response) VisitUndoExpectedInspectionExcuseResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UndoExpectedInspectionExcusedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UndoExpectedInspectionExcusedefaultApplicationProblemPlusJSONResponse) VisitUndoExpectedInspectionExcuseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExcuseExpectedInspectionRequestObject struct {
+	ExpectedInspectionId Id `json:"expected_inspection_id"`
+	Body                 *ExcuseExpectedInspectionJSONRequestBody
+}
+
+type ExcuseExpectedInspectionResponseObject interface {
+	VisitExcuseExpectedInspectionResponse(w http.ResponseWriter) error
+}
+
+type ExcuseExpectedInspection200JSONResponse ExpectedInspectionDetail
+
+func (response ExcuseExpectedInspection200JSONResponse) VisitExcuseExpectedInspectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExcuseExpectedInspectiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ExcuseExpectedInspectiondefaultApplicationProblemPlusJSONResponse) VisitExcuseExpectedInspectionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -8758,6 +9277,18 @@ type StrictServerInterface interface {
 	// RevokeDevice Sign a device out
 	// (DELETE /api/v1/devices/{device_id})
 	RevokeDevice(ctx context.Context, request RevokeDeviceRequestObject) (RevokeDeviceResponseObject, error)
+	// ListExpectedInspections List expected inspections
+	// (GET /api/v1/expected-inspections)
+	ListExpectedInspections(ctx context.Context, request ListExpectedInspectionsRequestObject) (ListExpectedInspectionsResponseObject, error)
+	// GetExpectedInspection Read an expected inspection and the history of its status
+	// (GET /api/v1/expected-inspections/{expected_inspection_id})
+	GetExpectedInspection(ctx context.Context, request GetExpectedInspectionRequestObject) (GetExpectedInspectionResponseObject, error)
+	// UndoExpectedInspectionExcuse Undo the excuse of an expected inspection
+	// (DELETE /api/v1/expected-inspections/{expected_inspection_id}/excuse)
+	UndoExpectedInspectionExcuse(ctx context.Context, request UndoExpectedInspectionExcuseRequestObject) (UndoExpectedInspectionExcuseResponseObject, error)
+	// ExcuseExpectedInspection Excuse an expected inspection
+	// (POST /api/v1/expected-inspections/{expected_inspection_id}/excuse)
+	ExcuseExpectedInspection(ctx context.Context, request ExcuseExpectedInspectionRequestObject) (ExcuseExpectedInspectionResponseObject, error)
 	// ListInspections List submitted inspections
 	// (GET /api/v1/inspections)
 	ListInspections(ctx context.Context, request ListInspectionsRequestObject) (ListInspectionsResponseObject, error)
@@ -9409,6 +9940,117 @@ func (sh *strictHandler) RevokeDevice(w http.ResponseWriter, r *http.Request, de
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeDeviceResponseObject); ok {
 		if err := validResponse.VisitRevokeDeviceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListExpectedInspections operation middleware
+func (sh *strictHandler) ListExpectedInspections(w http.ResponseWriter, r *http.Request, params ListExpectedInspectionsParams) {
+	var request ListExpectedInspectionsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListExpectedInspections(ctx, request.(ListExpectedInspectionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListExpectedInspections")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListExpectedInspectionsResponseObject); ok {
+		if err := validResponse.VisitListExpectedInspectionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetExpectedInspection operation middleware
+func (sh *strictHandler) GetExpectedInspection(w http.ResponseWriter, r *http.Request, expectedInspectionId Id) {
+	var request GetExpectedInspectionRequestObject
+
+	request.ExpectedInspectionId = expectedInspectionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetExpectedInspection(ctx, request.(GetExpectedInspectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetExpectedInspection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetExpectedInspectionResponseObject); ok {
+		if err := validResponse.VisitGetExpectedInspectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UndoExpectedInspectionExcuse operation middleware
+func (sh *strictHandler) UndoExpectedInspectionExcuse(w http.ResponseWriter, r *http.Request, expectedInspectionId Id) {
+	var request UndoExpectedInspectionExcuseRequestObject
+
+	request.ExpectedInspectionId = expectedInspectionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UndoExpectedInspectionExcuse(ctx, request.(UndoExpectedInspectionExcuseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UndoExpectedInspectionExcuse")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UndoExpectedInspectionExcuseResponseObject); ok {
+		if err := validResponse.VisitUndoExpectedInspectionExcuseResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExcuseExpectedInspection operation middleware
+func (sh *strictHandler) ExcuseExpectedInspection(w http.ResponseWriter, r *http.Request, expectedInspectionId Id) {
+	var request ExcuseExpectedInspectionRequestObject
+
+	request.ExpectedInspectionId = expectedInspectionId
+
+	var body ExcuseExpectedInspectionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExcuseExpectedInspection(ctx, request.(ExcuseExpectedInspectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExcuseExpectedInspection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExcuseExpectedInspectionResponseObject); ok {
+		if err := validResponse.VisitExcuseExpectedInspectionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

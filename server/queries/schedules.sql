@@ -85,3 +85,63 @@ VALUES (@id, @org_id, @vehicle_id, @inspection_type, @day, @site_id, @time_zone,
 
 -- name: DeleteExpectedInspections :exec
 DELETE FROM expected_inspections WHERE org_id = @org_id AND id = ANY(@ids::uuid[]) AND status = 'due';
+
+-- name: ListExpectedInspections :many
+SELECT e.id, e.vehicle_id, e.site_id, e.inspection_type, e.day, e.time_zone, e.deadline_at, e.grace_ends_at, e.status,
+  e.inspection_id, i.completed_at, i.received_at
+FROM expected_inspections e LEFT JOIN inspections i ON i.org_id = e.org_id AND i.id = e.inspection_id
+WHERE e.org_id = @org_id AND e.id > @after_id
+  AND (sqlc.narg('day')::date IS NULL OR e.day = sqlc.narg('day'))
+  AND (sqlc.narg('site_id')::uuid IS NULL OR e.site_id = sqlc.narg('site_id'))
+  AND (sqlc.narg('vehicle_id')::uuid IS NULL OR e.vehicle_id = sqlc.narg('vehicle_id'))
+  AND (sqlc.narg('status')::text IS NULL OR e.status = sqlc.narg('status'))
+ORDER BY e.id
+LIMIT @max_rows;
+
+-- name: GetExpectedInspection :one
+SELECT e.id, e.vehicle_id, e.site_id, e.inspection_type, e.day, e.time_zone, e.deadline_at, e.grace_ends_at, e.status,
+  e.inspection_id, i.completed_at, i.received_at
+FROM expected_inspections e LEFT JOIN inspections i ON i.org_id = e.org_id AND i.id = e.inspection_id
+WHERE e.org_id = @org_id AND e.id = @id;
+
+-- name: ListExpectedInspectionChanges :many
+SELECT number, from_status, to_status, cause, inspection_id, actor_id, reason, changed_at
+FROM expected_inspection_changes
+WHERE org_id = @org_id AND expected_inspection_id = @expected_inspection_id
+ORDER BY number;
+
+-- name: ListExpectedToMatch :many
+-- The rows of one vehicle and inspection type on a range of days, with the time at which the
+-- inspection that they have was completed. The earliest day comes first.
+SELECT e.id, e.day, e.time_zone, e.deadline_at, e.status, i.completed_at
+FROM expected_inspections e LEFT JOIN inspections i ON i.org_id = e.org_id AND i.id = e.inspection_id
+WHERE e.org_id = @org_id AND e.vehicle_id = @vehicle_id AND e.inspection_type = @inspection_type
+  AND e.day BETWEEN @from_day AND @to_day
+ORDER BY e.day;
+
+-- name: MatchExpectedInspection :exec
+UPDATE expected_inspections SET status = @status, inspection_id = @inspection_id::uuid WHERE org_id = @org_id AND id = @id;
+
+-- name: SetExpectedStatus :exec
+UPDATE expected_inspections SET status = @status WHERE org_id = @org_id AND id = @id;
+
+-- name: InsertExpectedInspectionChange :exec
+INSERT INTO expected_inspection_changes (org_id, expected_inspection_id, number, from_status, to_status, cause, inspection_id, actor_id, reason, changed_at)
+SELECT @org_id, @expected_inspection_id, coalesce(max(c.number), 0) + 1, @from_status, @to_status, @cause,
+  sqlc.narg('inspection_id'), sqlc.narg('actor_id'), sqlc.narg('reason'), @changed_at
+FROM expected_inspection_changes c
+WHERE c.org_id = @org_id AND c.expected_inspection_id = @expected_inspection_id;
+
+-- name: MarkMissedInspections :execrows
+-- Rows that are due have no inspection.
+WITH missed AS (
+  UPDATE expected_inspections e SET status = 'missed'
+  WHERE e.org_id = @org_id AND e.status = 'due' AND e.grace_ends_at <= @now
+  RETURNING e.org_id, e.id
+)
+INSERT INTO expected_inspection_changes (org_id, expected_inspection_id, number, from_status, to_status, cause, changed_at)
+SELECT m.org_id, m.id, 1 + (
+  SELECT coalesce(max(c.number), 0) FROM expected_inspection_changes c
+  WHERE c.org_id = m.org_id AND c.expected_inspection_id = m.id
+), 'due', 'missed', 'grace_ended', @now
+FROM missed m;

@@ -239,3 +239,52 @@ func TestDefectsOfOlderInspections(t *testing.T) {
 		t.Errorf("saving a report that nothing tracks: %v", err)
 	}
 }
+
+// Inspections that arrived before the server matched them must not leave their rows to be missed.
+func TestExpectedRowsOfOlderInspections(t *testing.T) {
+	t.Parallel()
+	pool := testdb.NewEmpty(t)
+	conn := stdlib.OpenDBFromPool(pool)
+	defer conn.Close() //nolint:errcheck // the database is dropped anyway
+	provider, err := goose.NewProvider(goose.DialectPostgres, conn, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(t.Context(), 11); err != nil {
+		t.Fatal(err)
+	}
+	// IDs end in: 1 org, 2 driver, 3 site, 4 type, 5 vehicle, 9 version, a walkarounds, b
+	// inspections, e expected inspections. The day begins at 06:00 UTC.
+	_, err = pool.Exec(t.Context(), strings.ReplaceAll(`
+		INSERT INTO orgs (id, name, created_at) VALUES ('#01', 'Example Freight', '2026-12-01Z');
+		INSERT INTO users (id, org_id, name, email, created_at) VALUES ('#02', '#01', 'Sam', 'sam@example.com', '2026-12-01Z');
+		INSERT INTO sites (id, org_id, name, time_zone, created_at) VALUES ('#03', '#01', 'North', 'America/Chicago', '2026-12-01Z');
+		INSERT INTO vehicle_types (id, org_id, name, inspection_types, rule_set, created_at) VALUES ('#04', '#01', 'Tractor', '{pre_trip,post_trip}', 'none', '2026-12-01Z');
+		INSERT INTO vehicles (id, org_id, unit_number, type_id, site_id, meter_unit, status, serial_number, created_at)
+			VALUES ('#05', '#01', 'T-1', '#04', '#03', 'mi', 'active', '1', '2026-12-01Z');
+		INSERT INTO template_versions (id, org_id, type_id, inspection_type, number, rule_set, published_at, content)
+			VALUES ('#09', '#01', '#04', 'pre_trip', 1, 'none', '2026-12-01Z', '{"zones":[]}');
+		INSERT INTO walkarounds (id, org_id, driver_id, created_at)
+			SELECT ('#a' || n)::uuid, '#01', '#02', '2026-12-02Z' FROM generate_series(1, 4) n;
+		INSERT INTO inspections (id, org_id, walkaround_id, vehicle_id, template_version_id, phone_time_at_sync, received_at, completed_at)
+			SELECT ('#b' || n)::uuid, '#01', ('#a' || n)::uuid, '#05', '#09', '2026-12-09Z', '2026-12-09Z', at::timestamptz
+			FROM (VALUES (1, '2026-12-02 15:00Z'), (2, '2026-12-02 13:00Z'), (3, '2026-12-04 05:30Z'), (4, '2026-12-05 05:59Z')) v (n, at);
+		INSERT INTO expected_inspections (id, org_id, vehicle_id, inspection_type, day, site_id, time_zone, deadline_at, grace_ends_at)
+			SELECT ('#e' || n)::uuid, '#01', '#05', kind, day::date, '#03', 'America/Chicago', day::timestamp AT TIME ZONE 'UTC' + '14h', day::timestamp AT TIME ZONE 'UTC' + '15h'
+			FROM (VALUES (1, 'pre_trip', '2026-12-02'), (2, 'post_trip', '2026-12-02'), (3, 'pre_trip', '2026-12-03'), (5, 'pre_trip', '2026-12-05')) v (n, kind, day);
+	`, "#", "01932c07-9a3e-7b52-8f4d-2c6e1a90b7"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate.Up(t.Context(), pool, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := pool.Query(t.Context(), `SELECT concat_ws(' ', right(e.id::text, 2), e.status, right(e.inspection_id::text, 2),
+			c.number, c.from_status, c.to_status, c.cause, right(c.inspection_id::text, 2))
+		FROM expected_inspections e LEFT JOIN expected_inspection_changes c ON c.expected_inspection_id = e.id ORDER BY e.id`)
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	want := []string{"e1 done b2 1 due done inspection b2", "e2 due", "e3 late b3 1 due late inspection b3", "e5 due"}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("rows = %q, %v, want %q", got, err, want)
+	}
+}

@@ -374,6 +374,27 @@ export interface DeviceList {
   next_cursor: NextCursor | null;
 }
 
+export type ExpectedChangeCause = typeof ExpectedChangeCause[keyof typeof ExpectedChangeCause];
+
+
+export const ExpectedChangeCause = {
+  inspection: 'inspection',
+  grace_ended: 'grace_ended',
+  excused: 'excused',
+  excuse_undone: 'excuse_undone',
+} as const;
+
+/**
+ * The inspection that counts for an expected one. If there are several of that day, it is the one completed first. Not set if there is none.
+ */
+export interface MatchedInspection {
+  completed_at: string;
+  id: Id;
+  received_at: string;
+  /** How long after its completion the server received it, in whole seconds. */
+  sync_delay_seconds: number;
+}
+
 export type ExpectedStatus = typeof ExpectedStatus[keyof typeof ExpectedStatus];
 
 
@@ -384,6 +405,52 @@ export const ExpectedStatus = {
   missed: 'missed',
   excused: 'excused',
 } as const;
+
+/**
+ * An inspection that a schedule asks for.
+ */
+export interface ExpectedInspection {
+  day: Day;
+  deadline_at: string;
+  /** When the status becomes `missed` if no inspection has arrived. */
+  grace_ends_at: string;
+  id: Id;
+  inspection?: MatchedInspection;
+  inspection_type: InspectionType;
+  /** The vehicle's site when the day began. */
+  site_id: Id;
+  status: ExpectedStatus;
+  /** The site's time zone when the day began. It decides which day an inspection belongs to. */
+  time_zone: string;
+  vehicle_id: Id;
+}
+
+export interface ExpectedInspectionChange {
+  /** Who did it, for `excused` and `excuse_undone`. */
+  actor_id?: Id;
+  /** When the server saved the change. */
+  at: string;
+  cause: ExpectedChangeCause;
+  from: ExpectedStatus;
+  /** The inspection that arrived, for `inspection`. */
+  inspection_id?: Id;
+  /** Counts from 1 for each expected inspection. It gives the order, even if the server's clock was set back. */
+  number: number;
+  /** Why it was excused, for `excused`. */
+  reason?: string;
+  to: ExpectedStatus;
+}
+
+export interface ExpectedInspectionDetail {
+  /** Every change of the status, the oldest first. The status was `due` before the first one. */
+  changes: ExpectedInspectionChange[];
+  expected_inspection: ExpectedInspection;
+}
+
+export interface ExpectedInspectionList {
+  items: ExpectedInspection[];
+  next_cursor: NextCursor | null;
+}
 
 export type FmcsaItem = typeof FmcsaItem[keyof typeof FmcsaItem];
 
@@ -666,6 +733,14 @@ export interface NewDefectWork {
   parts?: DefectPart[];
   photo_ids?: PhotoIds;
   revision: DefectRevision;
+}
+
+export interface NewExcuse {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  reason: string;
 }
 
 /**
@@ -1389,6 +1464,25 @@ export type ListDefectsParams = {
 export type ListDevicesParams = {
   /** Whose devices to list. Leave it out for your own. */
   user_id?: Id;
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
+export type ListExpectedInspectionsParams = {
+  /** Leave out other days. */
+  day?: Day;
+  /** Leave out other sites. */
+  site_id?: Id;
+  /** Leave out other vehicles. */
+  vehicle_id?: Id;
+  /** Leave out those with another status. */
+  status?: ExpectedStatus;
   /**
    * The most items to return.
    * @minimum 1
@@ -2393,6 +2487,216 @@ export const revokeDevice = async (deviceId: Id, options?: RequestInit): Promise
 
   const data: revokeDeviceResponse['data'] = body ? JSON.parse(body) : undefined
   return { data, status: res.status, headers: res.headers } as revokeDeviceResponse
+}
+
+
+
+export type listExpectedInspectionsResponse200 = {
+  data: ExpectedInspectionList
+  status: 200
+}
+
+export type listExpectedInspectionsResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listExpectedInspectionsResponseSuccess = (listExpectedInspectionsResponse200) & {
+  headers: Headers;
+};
+export type listExpectedInspectionsResponseError = (listExpectedInspectionsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listExpectedInspectionsResponse = (listExpectedInspectionsResponseSuccess | listExpectedInspectionsResponseError)
+
+export const getListExpectedInspectionsUrl = (params?: ListExpectedInspectionsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${getServerUrl()}/api/v1/expected-inspections?${stringifiedParams}` : `${getServerUrl()}/api/v1/expected-inspections`
+}
+
+/**
+ * Managers and admins. Goes up to 7 days ahead. The records created first come first.
+ * @summary List expected inspections
+ */
+export const listExpectedInspections = async (params?: ListExpectedInspectionsParams, options?: RequestInit): Promise<listExpectedInspectionsResponse> => {
+
+  const res = await fetch(getListExpectedInspectionsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listExpectedInspectionsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listExpectedInspectionsResponse
+}
+
+
+
+export type getExpectedInspectionResponse200 = {
+  data: ExpectedInspectionDetail
+  status: 200
+}
+
+export type getExpectedInspectionResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getExpectedInspectionResponseSuccess = (getExpectedInspectionResponse200) & {
+  headers: Headers;
+};
+export type getExpectedInspectionResponseError = (getExpectedInspectionResponseDefault) & {
+  headers: Headers;
+};
+
+export type getExpectedInspectionResponse = (getExpectedInspectionResponseSuccess | getExpectedInspectionResponseError)
+
+export const getGetExpectedInspectionUrl = (expectedInspectionId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/expected-inspections/${expectedInspectionId}`
+}
+
+/**
+ * Managers and admins.
+ * @summary Read an expected inspection and the history of its status
+ */
+export const getExpectedInspection = async (expectedInspectionId: Id, options?: RequestInit): Promise<getExpectedInspectionResponse> => {
+
+  const res = await fetch(getGetExpectedInspectionUrl(expectedInspectionId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getExpectedInspectionResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getExpectedInspectionResponse
+}
+
+
+
+export type undoExpectedInspectionExcuseResponse204 = {
+  data: void
+  status: 204
+}
+
+export type undoExpectedInspectionExcuseResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type undoExpectedInspectionExcuseResponseSuccess = (undoExpectedInspectionExcuseResponse204) & {
+  headers: Headers;
+};
+export type undoExpectedInspectionExcuseResponseError = (undoExpectedInspectionExcuseResponseDefault) & {
+  headers: Headers;
+};
+
+export type undoExpectedInspectionExcuseResponse = (undoExpectedInspectionExcuseResponseSuccess | undoExpectedInspectionExcuseResponseError)
+
+export const getUndoExpectedInspectionExcuseUrl = (expectedInspectionId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/expected-inspections/${expectedInspectionId}/excuse`
+}
+
+/**
+ * Managers and admins. The expected inspection gets the status that it would have without the excuse. If its day is still ahead, it follows the schedule again, and is gone if the schedule no longer asks for it. An excuse that was given before the day started can only be undone before then, and later fails with `day_started`. Fails with `not_excused` if it is not excused.
+ * @summary Undo the excuse of an expected inspection
+ */
+export const undoExpectedInspectionExcuse = async (expectedInspectionId: Id, options?: RequestInit): Promise<undoExpectedInspectionExcuseResponse> => {
+
+  const res = await fetch(getUndoExpectedInspectionExcuseUrl(expectedInspectionId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: undoExpectedInspectionExcuseResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as undoExpectedInspectionExcuseResponse
+}
+
+
+
+export type excuseExpectedInspectionResponse200 = {
+  data: ExpectedInspectionDetail
+  status: 200
+}
+
+export type excuseExpectedInspectionResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type excuseExpectedInspectionResponseSuccess = (excuseExpectedInspectionResponse200) & {
+  headers: Headers;
+};
+export type excuseExpectedInspectionResponseError = (excuseExpectedInspectionResponseDefault) & {
+  headers: Headers;
+};
+
+export type excuseExpectedInspectionResponse = (excuseExpectedInspectionResponseSuccess | excuseExpectedInspectionResponseError)
+
+export const getExcuseExpectedInspectionUrl = (expectedInspectionId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/expected-inspections/${expectedInspectionId}/excuse`
+}
+
+/**
+ * Managers and admins. It stays excused even if an inspection arrives later. Fails with `inspection_done` if the inspection was done on time, and with `already_excused` if it is excused.
+ * @summary Excuse an expected inspection
+ */
+export const excuseExpectedInspection = async (expectedInspectionId: Id,
+    newExcuse: NewExcuse, options?: RequestInit): Promise<excuseExpectedInspectionResponse> => {
+
+  const res = await fetch(getExcuseExpectedInspectionUrl(expectedInspectionId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newExcuse, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: excuseExpectedInspectionResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as excuseExpectedInspectionResponse
 }
 
 
