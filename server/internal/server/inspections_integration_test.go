@@ -124,9 +124,10 @@ func TestSubmitInspection(t *testing.T) {
 	want := api.Inspection{
 		Record: sub.Record, RecordSha256: got.RecordSha256, InspectionType: "pre_trip",
 		PhoneTimeAtSync: now.Add(-behind), ReceivedAt: now, CompletedAt: signed.Truncate(time.Microsecond).Add(behind),
+		VerificationLevel: new(api.ScanVerdictUnverified),
 		Verdicts: []api.ScanVerdictDetail{
-			{ScanId: sub.Record.Scans[0].Id, Verdict: "basic", Reasons: []string{}},
-			{ScanId: failed.Id, Verdict: "unverified", Reasons: []string{"tag_missing"}},
+			{ScanId: sub.Record.Scans[0].Id, Verdict: "basic", Reasons: []string{}, Flags: []string{"clock_skew"}},
+			{ScanId: failed.Id, Verdict: "unverified", Reasons: []string{"tag_missing"}, Flags: []string{"clock_skew"}},
 		},
 		UnscannedZoneIds: []uuid.UUID{}, Amendments: []api.Amendment{},
 	}
@@ -240,7 +241,7 @@ func TestScansNeverStopAnInspection(t *testing.T) {
 		sub := l.finished()
 		sub.Record.Scans[0].Raw = tt.raw
 		got := l.submit(sub)
-		want := api.ScanVerdictDetail{ScanId: sub.Record.Scans[0].Id, Verdict: api.ScanVerdict(tt.verdict), Reasons: []string{}}
+		want := api.ScanVerdictDetail{ScanId: sub.Record.Scans[0].Id, Verdict: api.ScanVerdict(tt.verdict), Reasons: []string{}, Flags: []string{}}
 		if tt.reason != "" {
 			want.Reasons = []string{tt.reason}
 		}
@@ -395,7 +396,6 @@ func TestRefusedInspections(t *testing.T) {
 		"signer":             {func(r *api.InspectionRecord) { r.Signature.SignerId = jo.UserID }, http.StatusForbidden, "not_signer"},
 		"vehicle":            {func(r *api.InspectionRecord) { r.VehicleId = newID() }, http.StatusNotFound, "not_found"},
 		"template":           {func(r *api.InspectionRecord) { r.TemplateVersionId = newID() }, http.StatusNotFound, "not_found"},
-		"secure method":      {func(r *api.InspectionRecord) { r.Scans[0].Method = "nfc_secure" }, http.StatusBadRequest, "bad_request"},
 		"unknown zone":       {func(r *api.InspectionRecord) { r.Scans[0].ZoneId = newID() }, http.StatusBadRequest, "bad_request"},
 	} {
 		sub := l.finished()

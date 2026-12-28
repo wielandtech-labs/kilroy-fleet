@@ -10,6 +10,9 @@ SELECT EXISTS (SELECT FROM orgs);
 -- name: InsertOrg :exec
 INSERT INTO orgs (id, name, created_at) VALUES ($1, $2, $3);
 
+-- name: ListOrgIDs :many
+SELECT id FROM orgs ORDER BY id;
+
 -- name: FirstOrgName :one
 -- Empty until there is an org.
 SELECT coalesce((SELECT name FROM orgs ORDER BY created_at, id LIMIT 1), '')::text AS name;

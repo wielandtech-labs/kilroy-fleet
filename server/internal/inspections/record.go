@@ -94,15 +94,13 @@ func normalizeScan(s *api.ZoneScan) error {
 		if s.Raw != nil {
 			return users.InvalidError("the method none cannot have a raw text")
 		}
-	case api.ScanMethodQr, api.ScanMethodNfcPlain:
+	case api.ScanMethodQr, api.ScanMethodNfcPlain, api.ScanMethodNfcSecure:
 		if s.Raw == nil || s.Reason != nil {
 			return users.InvalidError("this method needs the raw text, and cannot have a reason")
 		}
 		if utf8.RuneCountInString(*s.Raw) > maxRaw {
 			return users.InvalidError(fmt.Sprintf("the raw text can have up to %d characters", maxRaw))
 		}
-	case api.ScanMethodNfcSecure:
-		return users.InvalidError("this server does not accept the method nfc_secure yet")
 	default:
 		return users.InvalidError("there is no scan method with this name")
 	}
@@ -244,12 +242,22 @@ func checkAgainst(r api.InspectionRecord, c templates.Content) error {
 	return nil
 }
 
+func requiredZones(c templates.Content) []uuid.UUID {
+	var ids []uuid.UUID
+	for _, z := range c.Zones {
+		if z.RequiresScan {
+			ids = append(ids, z.ID)
+		}
+	}
+	return ids
+}
+
 // unscanned returns the zones that need a scan and have none, not even a failed one.
 func unscanned(r api.InspectionRecord, c templates.Content) []uuid.UUID {
 	ids := []uuid.UUID{}
-	for _, z := range c.Zones {
-		if z.RequiresScan && !slices.ContainsFunc(r.Scans, func(s api.ZoneScan) bool { return s.ZoneId == z.ID }) {
-			ids = append(ids, z.ID)
+	for _, id := range requiredZones(c) {
+		if !slices.ContainsFunc(r.Scans, func(s api.ZoneScan) bool { return s.ZoneId == id }) {
+			ids = append(ids, id)
 		}
 	}
 	return ids
