@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -60,6 +60,22 @@ test('a list goes forward and back by page, and a filter starts again', async ()
   await userEvent.type(screen.getByLabelText('Unit'), 'T-')
   await vi.waitFor(() => expect(shown()).toEqual(['T-1', 'T-2']))
   expect(loadUnits).not.toHaveBeenCalledWith('T', undefined) // it waited for a pause
+})
+
+test('a filter keeps another one that was set just before it', async () => {
+  function TwoFilters() {
+    const [filters, setFilters] = useFilters(['site', 'status'])
+    const select = (name: string) => ({ name, label: name, type: 'select' as const, options: [{ value: 'one', label: 'One' }] })
+    return <Filters filters={[select('site'), select('status')]} values={filters} onChange={setFilters} />
+  }
+  render(<MemoryRouter><TwoFilters /></MemoryRouter>)
+  const site = screen.getByLabelText<HTMLSelectElement>('site')
+  const status = screen.getByLabelText<HTMLSelectElement>('status')
+  act(() => { // the screen is not drawn again between the two
+    fireEvent.change(site, { target: { value: 'one' } })
+    fireEvent.change(status, { target: { value: 'one' } })
+  })
+  expect([site.value, status.value]).toEqual(['one', 'one'])
 })
 
 test('filters come from the address and can be cleared', async () => {

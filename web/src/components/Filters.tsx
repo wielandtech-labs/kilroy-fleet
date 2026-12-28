@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { t } from '../text/index.ts'
 import type { Option } from './Form.tsx'
@@ -19,15 +19,18 @@ export type Filter =
 export function useFilters<Name extends string>(names: readonly Name[]) {
   const [params, setParams] = useSearchParams()
   const values = Object.fromEntries(names.map((name) => [name, params.get(name) ?? ''])) as Record<Name, string>
+  // The address changes before the screen is drawn again, and `params` is only what was drawn. So a
+  // second change builds on the first one here, or it would undo it.
+  const latest = useRef(params)
+  useLayoutEffect(() => { latest.current = params }, [params])
   const set = useCallback((changes: Record<string, string>) => {
-    setParams((before) => {
-      const after = new URLSearchParams(before)
-      for (const [name, value] of Object.entries(changes)) {
-        if (value) after.set(name, value)
-        else after.delete(name)
-      }
-      return after
-    }, { replace: true })
+    const after = new URLSearchParams(latest.current)
+    for (const [name, value] of Object.entries(changes)) {
+      if (value) after.set(name, value)
+      else after.delete(name)
+    }
+    latest.current = after
+    setParams(after, { replace: true })
   }, [setParams])
   return [values, set] as const
 }
