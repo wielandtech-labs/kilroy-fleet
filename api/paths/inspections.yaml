@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+collection:
+  get:
+    operationId: listInspections
+    summary: List submitted inspections
+    description: >-
+      Managers and admins see all of the organization's inspections, and drivers those that
+      they signed. The one completed last comes first.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - name: vehicle_id
+        in: query
+        description: Leave out other vehicles.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - name: driver_id
+        in: query
+        description: Leave out inspections that other people signed.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - name: walkaround_id
+        in: query
+        description: Leave out other walkarounds.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - name: inspection_type
+        in: query
+        description: Leave out other inspection types.
+        schema:
+          $ref: ../schemas/enums.yaml#/InspectionType
+      - name: from
+        in: query
+        description: Leave out inspections completed before this time.
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        description: Leave out inspections completed at or after this time.
+        schema:
+          type: string
+          format: date-time
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of inspections.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/inspections.yaml#/InspectionList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+item:
+  parameters:
+    - name: inspection_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  get:
+    operationId: getInspection
+    summary: Get a submitted inspection
+    description: Managers, admins, and the driver who signed it.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The inspection.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/inspections.yaml#/Inspection
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  put:
+    operationId: submitInspection
+    summary: Submit a finished inspection
+    description: >-
+      Drivers and admins. The phone creates every ID in the record. It is safe to send the same
+      record again: each time returns the same inspection. A submitted inspection never
+      changes. Problems with scans never cause an error; they only affect the verdicts.
+
+
+      Fails with `inspection_unfinished` if answers are missing, with `inspection_differs` if
+      this ID was submitted with another record, with `vehicle_already_inspected` if another
+      inspection in the same walkaround has the vehicle, with `walkaround_taken` if the
+      walkaround belongs to another driver, with `id_in_use` if another record has one of the
+      other IDs, with `not_signer` if the signer is not the user who sends it, and with
+      `not_found` if the organization has no such vehicle or template version. A retired
+      vehicle and an older template version are accepted, and so is a template of a type that the
+      vehicle had earlier.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/inspections.yaml#/InspectionSubmission
+    responses:
+      "200":
+        description: The inspection, which is now saved.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/inspections.yaml#/Inspection
+      "422":
+        description: Answers are missing, so nothing was saved.
+        content:
+          application/problem+json:
+            schema:
+              $ref: ../schemas/inspections.yaml#/InspectionUnfinishedProblem
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+amendments:
+  parameters:
+    - name: inspection_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  post:
+    operationId: amendInspection
+    summary: Add a correction to a submitted inspection
+    description: >-
+      Managers, admins, and the driver who signed it. The inspection itself stays as it is, and
+      the amendment cannot be changed or removed.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/inspections.yaml#/NewAmendment
+    responses:
+      "201":
+        description: The new amendment.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/inspections.yaml#/Amendment
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
