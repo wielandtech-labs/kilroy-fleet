@@ -80,17 +80,18 @@ type Store struct {
 // change runs a change to the actor's schedules, then updates the expected inspections of the
 // vehicle that do returns, or of the whole org if that is nil. It holds the same lock as
 // changes to the fleet.
-func (s Store) change(ctx context.Context, actor access.Actor, do func(pgx.Tx, *db.Queries) (*uuid.UUID, error)) error {
+func (s Store) change(ctx context.Context, actor access.Actor, do func(pgx.Tx, *db.Queries, time.Time) (*uuid.UUID, error)) error {
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		if err := q.LockOrg(ctx, actor.OrgID); err != nil {
 			return err
 		}
-		vehicleID, err := do(tx, q)
+		now := s.Clock.Now() // the same for both, so that no day starts in between
+		vehicleID, err := do(tx, q, now)
 		if err != nil {
 			return err
 		}
-		return Refresh(ctx, tx, actor.OrgID, vehicleID, s.Clock.Now())
+		return Refresh(ctx, tx, actor.OrgID, vehicleID, now)
 	})
 }
 
@@ -134,7 +135,7 @@ func (s Store) Set(ctx context.Context, actor access.Actor, of Owner, content ap
 		return Schedule{}, err
 	}
 	after.Owner = of
-	return after, s.change(ctx, actor, func(tx pgx.Tx, q *db.Queries) (*uuid.UUID, error) {
+	return after, s.change(ctx, actor, func(tx pgx.Tx, q *db.Queries, _ time.Time) (*uuid.UUID, error) {
 		before, err := current(ctx, q, actor.OrgID, of)
 		if err != nil {
 			return nil, err
@@ -173,7 +174,7 @@ func (s Store) Set(ctx context.Context, actor access.Actor, of Owner, content ap
 
 // Delete removes the schedule of a site or vehicle in the actor's org.
 func (s Store) Delete(ctx context.Context, actor access.Actor, of Owner) error {
-	return s.change(ctx, actor, func(tx pgx.Tx, q *db.Queries) (*uuid.UUID, error) {
+	return s.change(ctx, actor, func(tx pgx.Tx, q *db.Queries, _ time.Time) (*uuid.UUID, error) {
 		before, err := current(ctx, q, actor.OrgID, of)
 		if err != nil {
 			return nil, err
@@ -235,7 +236,7 @@ func clean(content api.ScheduleContent) (Schedule, error) {
 			return Schedule{}, users.InvalidError("a schedule can have each inspection type only once")
 		case !clockTime.MatchString(i.Deadline):
 			return Schedule{}, users.InvalidError("a deadline must be a time from 00:00 to 23:59, such as 08:00")
-		case i.GraceMinutes < 0 || i.GraceMinutes > maxGrace:
+		case i.GraceMinutes == nil || *i.GraceMinutes < 0 || *i.GraceMinutes > maxGrace:
 			return Schedule{}, users.InvalidError("the grace period must be from 0 to 1440 minutes")
 		}
 		seen[i.InspectionType] = true

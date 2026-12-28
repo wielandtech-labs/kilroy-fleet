@@ -1506,7 +1506,7 @@ type ScheduledInspection struct {
 	Deadline string `json:"deadline"`
 
 	// GraceMinutes How long after the deadline the server waits before it counts the inspection as missed.
-	GraceMinutes   int            `json:"grace_minutes"`
+	GraceMinutes   *int           `json:"grace_minutes"`
 	InspectionType InspectionType `json:"inspection_type"`
 }
 

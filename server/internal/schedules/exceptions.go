@@ -31,11 +31,14 @@ func (s Store) AddHoliday(ctx context.Context, actor access.Actor, h Holiday) (H
 	if h.Name, err = users.CleanName("name", h.Name); err != nil {
 		return Holiday{}, err
 	}
+	if h.Day.IsZero() {
+		return Holiday{}, users.InvalidError("choose a day")
+	}
 	if h.ID, err = uuid.NewV7(); err != nil {
 		return Holiday{}, err
 	}
-	return h, s.change(ctx, actor, func(tx pgx.Tx, q *db.Queries) (*uuid.UUID, error) {
-		if err := s.siteDayAhead(ctx, q, actor.OrgID, h.SiteID, h.Day); err != nil {
+	return h, s.change(ctx, actor, func(tx pgx.Tx, q *db.Queries, now time.Time) (*uuid.UUID, error) {
+		if err := dayAhead(ctx, q, actor.OrgID, h.SiteID, nil, h.Day, now); err != nil {
 			return nil, err
 		}
 		err := q.InsertSiteHoliday(ctx, db.InsertSiteHolidayParams{ID: h.ID, OrgID: actor.OrgID, SiteID: h.SiteID, Day: h.Day, Name: h.Name})
@@ -48,12 +51,12 @@ func (s Store) AddHoliday(ctx context.Context, actor access.Actor, h Holiday) (H
 
 // DeleteHoliday removes a holiday from a site in the actor's org.
 func (s Store) DeleteHoliday(ctx context.Context, actor access.Actor, id uuid.UUID) error {
-	return s.change(ctx, actor, func(tx pgx.Tx, q *db.Queries) (*uuid.UUID, error) {
+	return s.change(ctx, actor, func(tx pgx.Tx, q *db.Queries, now time.Time) (*uuid.UUID, error) {
 		row, err := q.GetSiteHoliday(ctx, db.GetSiteHolidayParams{OrgID: actor.OrgID, ID: id})
 		if err != nil {
 			return nil, notFound(err)
 		}
-		if err := s.siteDayAhead(ctx, q, actor.OrgID, row.SiteID, row.Day); err != nil {
+		if err := dayAhead(ctx, q, actor.OrgID, row.SiteID, nil, row.Day, now); err != nil {
 			return nil, err
 		}
 		if err := q.DeleteSiteHoliday(ctx, db.DeleteSiteHolidayParams{OrgID: actor.OrgID, ID: id}); err != nil {
@@ -80,11 +83,14 @@ func (s Store) AddUnusedDay(ctx context.Context, actor access.Actor, u UnusedDay
 	if u.Reason, err = users.CleanName("reason", u.Reason); err != nil {
 		return UnusedDay{}, err
 	}
+	if u.Day.IsZero() {
+		return UnusedDay{}, users.InvalidError("choose a day")
+	}
 	if u.ID, err = uuid.NewV7(); err != nil {
 		return UnusedDay{}, err
 	}
-	return u, s.change(ctx, actor, func(tx pgx.Tx, q *db.Queries) (*uuid.UUID, error) {
-		if err := s.vehicleDayAhead(ctx, q, actor.OrgID, u.VehicleID, u.Day); err != nil {
+	return u, s.change(ctx, actor, func(tx pgx.Tx, q *db.Queries, now time.Time) (*uuid.UUID, error) {
+		if err := vehicleDayAhead(ctx, q, actor.OrgID, u.VehicleID, u.Day, now); err != nil {
 			return nil, err
 		}
 		err := q.InsertUnusedDay(ctx, db.InsertUnusedDayParams{ID: u.ID, OrgID: actor.OrgID, VehicleID: u.VehicleID, Day: u.Day, Reason: u.Reason})
@@ -97,12 +103,12 @@ func (s Store) AddUnusedDay(ctx context.Context, actor access.Actor, u UnusedDay
 
 // DeleteUnusedDay takes back that a vehicle in the actor's org is not used on a day.
 func (s Store) DeleteUnusedDay(ctx context.Context, actor access.Actor, id uuid.UUID) error {
-	return s.change(ctx, actor, func(tx pgx.Tx, q *db.Queries) (*uuid.UUID, error) {
+	return s.change(ctx, actor, func(tx pgx.Tx, q *db.Queries, now time.Time) (*uuid.UUID, error) {
 		row, err := q.GetUnusedDay(ctx, db.GetUnusedDayParams{OrgID: actor.OrgID, ID: id})
 		if err != nil {
 			return nil, notFound(err)
 		}
-		if err := s.vehicleDayAhead(ctx, q, actor.OrgID, row.VehicleID, row.Day); err != nil {
+		if err := vehicleDayAhead(ctx, q, actor.OrgID, row.VehicleID, row.Day, now); err != nil {
 			return nil, err
 		}
 		if err := q.DeleteUnusedDay(ctx, db.DeleteUnusedDayParams{OrgID: actor.OrgID, ID: id}); err != nil {
@@ -112,28 +118,36 @@ func (s Store) DeleteUnusedDay(ctx context.Context, actor access.Actor, id uuid.
 	})
 }
 
-// siteDayAhead checks that a day has not started yet at a site.
-func (s Store) siteDayAhead(ctx context.Context, q *db.Queries, orgID, siteID uuid.UUID, day time.Time) error {
+// dayAhead checks that a day has not started yet, for a whole site or one vehicle there. Rows
+// from before a change of time zone have their own, and Refresh leaves those alone once their
+// day has started. An entry for such a day would contradict them.
+func dayAhead(ctx context.Context, q *db.Queries, orgID, siteID uuid.UUID, vehicleID *uuid.UUID, day, now time.Time) error {
 	site, err := q.GetSite(ctx, db.GetSiteParams{OrgID: orgID, ID: siteID})
 	if err != nil {
 		return notFound(err)
 	}
-	zone, err := time.LoadLocation(site.TimeZone)
+	names, err := q.ListExpectedTimeZones(ctx, db.ListExpectedTimeZonesParams{OrgID: orgID, Day: day, SiteID: siteID, VehicleID: vehicleID})
 	if err != nil {
 		return err
 	}
-	if !day.After(dayAt(s.Clock.Now(), zone)) {
-		return ErrDayStarted
+	for _, name := range append(names, site.TimeZone) {
+		zone, err := time.LoadLocation(name)
+		if err != nil {
+			return err
+		}
+		if !day.After(dayAt(now, zone)) {
+			return ErrDayStarted
+		}
 	}
 	return nil
 }
 
-func (s Store) vehicleDayAhead(ctx context.Context, q *db.Queries, orgID, vehicleID uuid.UUID, day time.Time) error {
+func vehicleDayAhead(ctx context.Context, q *db.Queries, orgID, vehicleID uuid.UUID, day, now time.Time) error {
 	vehicle, err := q.GetVehicle(ctx, db.GetVehicleParams{OrgID: orgID, ID: vehicleID})
 	if err != nil {
 		return notFound(err)
 	}
-	return s.siteDayAhead(ctx, q, orgID, vehicle.SiteID, day)
+	return dayAhead(ctx, q, orgID, vehicle.SiteID, &vehicleID, day, now)
 }
 
 // audited returns what the audit log keeps of a holiday.

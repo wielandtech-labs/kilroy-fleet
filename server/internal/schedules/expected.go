@@ -233,7 +233,7 @@ func planned(ctx context.Context, q *db.Queries, orgID uuid.UUID, vehicleID *uui
 				}
 				wanted[key{v.ID, string(i.InspectionType), date}] = plan{
 					siteID: v.SiteID, timeZone: v.TimeZone,
-					deadlineAt: deadline, graceEnds: deadline.Add(time.Duration(i.GraceMinutes) * time.Minute),
+					deadlineAt: deadline, graceEnds: deadline.Add(time.Duration(*i.GraceMinutes) * time.Minute),
 				}
 			}
 		}

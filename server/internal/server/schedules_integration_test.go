@@ -288,7 +288,7 @@ func TestTimeZoneChangeKeepsStartedDays(t *testing.T) {
 	y := newYard(t, s, newFleet(t, s))
 	// Noon on Saturday in Chicago, and already Sunday in Auckland.
 	y.clockAt("2026-12-26T18:00:00Z")
-	y.add("T-1", "")
+	v := y.add("T-1", "")
 	y.setSchedule(siteSchedulePath(y.site.Id), everyDay, preTrip8)
 	zone := func(name string) {
 		y.do(http.MethodPatch, sitesPath+"/"+y.site.Id.String(), fmt.Sprintf(`{"time_zone":%q}`, name), http.StatusOK)
@@ -309,6 +309,11 @@ func TestTimeZoneChangeKeepsStartedDays(t *testing.T) {
 		got[2] != "T-1 2026-12-29 pre_trip 12-29 14:00 +60 America/Chicago due" {
 		t.Errorf("after moving back:\n%s", strings.Join(got, "\n"))
 	}
+	// Monday is ahead in Chicago, but its row has started and stays, so no entry may deny it.
+	holiday := fmt.Sprintf(`{"site_id":%q,"day":"2026-12-28","name":"Closed"}`, y.site.Id)
+	unused := fmt.Sprintf(`{"vehicle_id":%q,"day":"2026-12-28","reason":"Shop"}`, v.Id)
+	wantProblem(t, send(t, s, y.admin, http.MethodPost, holidaysPath, holiday), http.StatusConflict, "day_started")
+	wantProblem(t, send(t, s, y.admin, http.MethodPost, unusedDaysPath, unused), http.StatusConflict, "day_started")
 }
 
 func TestRetiredVehiclesGetNoRows(t *testing.T) {
@@ -392,7 +397,7 @@ func TestHolidaysAndUnusedDays(t *testing.T) {
 		wantProblem(t, send(t, s, y.admin, http.MethodPost, holidaysPath, holiday(day)), http.StatusConflict, "day_started")
 		wantProblem(t, send(t, s, y.admin, http.MethodPost, unusedDaysPath, unused(day)), http.StatusConflict, "day_started")
 	}
-	for _, body := range []string{`{}`, strings.Replace(holiday("2027-02-01"), " New Year ", " ", 1), holiday("2027-02-30"), holiday("soon")} {
+	for _, body := range []string{`{}`, fmt.Sprintf(`{"site_id":%q,"name":"New Year"}`, y.site.Id), strings.Replace(holiday("2027-02-01"), " New Year ", " ", 1), holiday("2027-02-30"), holiday("soon")} {
 		if rec := send(t, s, y.admin, http.MethodPost, holidaysPath, body); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s = %d, want 400", body, rec.Code)
 		}
@@ -421,8 +426,8 @@ func TestSchedules(t *testing.T) {
 	want := api.Schedule{
 		Id: site.Id, SiteId: &y.site.Id, Weekdays: []api.Weekday{api.WeekdayMonday, api.WeekdayFriday},
 		Inspections: []api.ScheduledInspection{
-			{InspectionType: api.InspectionTypePreTrip, Deadline: "08:00"},
-			{InspectionType: api.InspectionTypePostTrip, Deadline: "18:00", GraceMinutes: 1440},
+			{InspectionType: api.InspectionTypePreTrip, Deadline: "08:00", GraceMinutes: new(0)},
+			{InspectionType: api.InspectionTypePostTrip, Deadline: "18:00", GraceMinutes: new(1440)},
 		},
 	}
 	if !reflect.DeepEqual(site, want) {
@@ -461,6 +466,7 @@ func TestSchedules(t *testing.T) {
 		scheduleBody(`["monday"]`, `[`+inspection("pre_trip", "24:00", 0)+`]`),
 		scheduleBody(`["monday"]`, `[`+inspection("pre_trip", "08:00", -1)+`]`),
 		scheduleBody(`["monday"]`, `[`+inspection("pre_trip", "08:00", 1441)+`]`),
+		scheduleBody(`["monday"]`, `[{"inspection_type":"pre_trip","deadline":"08:00"}]`),
 	} {
 		wantProblem(t, send(t, s, y.admin, http.MethodPut, siteSchedulePath(y.site.Id), body), http.StatusBadRequest, "bad_request")
 	}

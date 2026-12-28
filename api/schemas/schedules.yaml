@@ -22,6 +22,7 @@ ScheduledInspection:
       example: "08:00"
     grace_minutes:
       type: integer
+      x-go-type: "*int" # so that the server can tell a missing value from 0
       minimum: 0
       maximum: 1440
       description: How long after the deadline the server waits before it counts the inspection as missed.

@@ -72,6 +72,13 @@ FROM expected_inspections
 WHERE org_id = @org_id AND day >= @from_day
   AND (sqlc.narg('vehicle_id')::uuid IS NULL OR vehicle_id = sqlc.narg('vehicle_id'));
 
+-- name: ListExpectedTimeZones :many
+-- The time zones of the rows on a day, for one vehicle or for all that are at a site now.
+SELECT DISTINCT e.time_zone
+FROM expected_inspections e JOIN vehicles v ON v.org_id = e.org_id AND v.id = e.vehicle_id
+WHERE e.org_id = @org_id AND e.day = @day AND v.site_id = @site_id
+  AND (sqlc.narg('vehicle_id')::uuid IS NULL OR v.id = sqlc.narg('vehicle_id'));
+
 -- name: InsertExpectedInspection :batchexec
 INSERT INTO expected_inspections (id, org_id, vehicle_id, inspection_type, day, site_id, time_zone, deadline_at, grace_ends_at)
 VALUES (@id, @org_id, @vehicle_id, @inspection_type, @day, @site_id, @time_zone, @deadline_at, @grace_ends_at);

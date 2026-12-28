@@ -251,6 +251,46 @@ func (q *Queries) ListExpectedInspectionsFrom(ctx context.Context, arg ListExpec
 	return items, nil
 }
 
+const listExpectedTimeZones = `-- name: ListExpectedTimeZones :many
+SELECT DISTINCT e.time_zone
+FROM expected_inspections e JOIN vehicles v ON v.org_id = e.org_id AND v.id = e.vehicle_id
+WHERE e.org_id = $1 AND e.day = $2 AND v.site_id = $3
+  AND ($4::uuid IS NULL OR v.id = $4)
+`
+
+type ListExpectedTimeZonesParams struct {
+	OrgID     uuid.UUID
+	Day       time.Time
+	SiteID    uuid.UUID
+	VehicleID *uuid.UUID
+}
+
+// The time zones of the rows on a day, for one vehicle or for all that are at a site now.
+func (q *Queries) ListExpectedTimeZones(ctx context.Context, arg ListExpectedTimeZonesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listExpectedTimeZones,
+		arg.OrgID,
+		arg.Day,
+		arg.SiteID,
+		arg.VehicleID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var time_zone string
+		if err := rows.Scan(&time_zone); err != nil {
+			return nil, err
+		}
+		items = append(items, time_zone)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listHolidaysFrom = `-- name: ListHolidaysFrom :many
 SELECT site_id, day FROM site_holidays WHERE org_id = $1 AND day >= $2
 `
