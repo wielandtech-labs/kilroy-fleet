@@ -3,6 +3,7 @@ import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { colors } from '../components/theme'
 import { Loading } from '../components/ui'
+import { FleetProvider } from '../fleet/context'
 import { SessionProvider, useSession } from '../session/context'
 import type { State } from '../session/session'
 import { text } from '../text'
@@ -10,8 +11,10 @@ import { text } from '../text'
 export default function Layout() {
   return (
     <SessionProvider>
-      <StatusBar style="dark" />
-      <Screens />
+      <FleetProvider>
+        <StatusBar style="dark" />
+        <Screens />
+      </FleetProvider>
     </SessionProvider>
   )
 }

@@ -1087,6 +1087,129 @@ export interface StarterImportResult {
   vehicle_type: VehicleType;
 }
 
+export interface SyncTag {
+  id: Id;
+  /**
+     * SHA-256 of the tag's public ID, in lower-case hex. It is enough to recognize a tag that was scanned, but not to print a copy of its QR code.
+     * @pattern ^[0-9a-f]{64}$
+     */
+  public_id_sha256: string;
+  vehicle_id: Id;
+  zone_id: Id;
+}
+
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+export type TemplateName = string;
+
+export interface TemplateComponent {
+  allowed_answers: AllowedAnswers;
+  default_severity: DefectSeverity;
+  defect_needs_photo: boolean;
+  fmcsa_items?: FmcsaItems;
+  id: Id;
+  /** Empty if there are none. */
+  instructions: string;
+  name: TemplateName;
+}
+
+export interface TemplateZone {
+  /** In the order they are shown. */
+  components: TemplateComponent[];
+  id: Id;
+  name: TemplateName;
+  requires_scan: boolean;
+}
+
+/**
+ * It never changes.
+ */
+export interface TemplateVersion {
+  id: Id;
+  inspection_type: InspectionType;
+  not_applicable_items?: NotApplicableItems;
+  /**
+     * Counts the versions for one vehicle type and inspection type, from 1.
+     * @minimum 1
+     */
+  number: number;
+  published_at: string;
+  rule_set: RuleSet;
+  vehicle_type_id: Id;
+  /** In the order they are shown. */
+  zones: TemplateZone[];
+}
+
+/**
+ * Whether the fleet still has the vehicle. This says nothing about its condition.
+ */
+export type VehicleLifecycle = typeof VehicleLifecycle[keyof typeof VehicleLifecycle];
+
+
+export const VehicleLifecycle = {
+  active: 'active',
+  retired: 'retired',
+} as const;
+
+/**
+ * `vin_check_digit` means that the VIN does not match its own check digit. It is often a typing mistake, but not every country uses check digits.
+ */
+export type VehicleWarning = typeof VehicleWarning[keyof typeof VehicleWarning];
+
+
+export const VehicleWarning = {
+  vin_check_digit: 'vin_check_digit',
+} as const;
+
+/**
+ * It has a VIN, a serial number or both.
+ */
+export interface Vehicle {
+  id: Id;
+  meter_unit: MeterUnit;
+  /**
+     * @maxLength 200
+     * @nullable
+     */
+  plate: string | null;
+  /**
+     * @maxLength 200
+     * @nullable
+     */
+  serial_number: string | null;
+  site_id: Id;
+  status: VehicleLifecycle;
+  type_id: Id;
+  unit_number: UnitNumber;
+  /**
+     * 17 letters and digits, without I, O and Q.
+     * @nullable
+     */
+  vin: string | null;
+  warnings: VehicleWarning[];
+}
+
+export interface SyncReference {
+  /** Send this to get the next page, or the next time to get later changes. */
+  cursor: string;
+  /** Whether another page follows now. */
+  more: boolean;
+  /** Vehicles that were retired, template versions that have a newer one, and tags that are in no zone any more. It can name records that the phone never had. */
+  removed_ids: Id[];
+  /** True if this page starts from the beginning, because there was no cursor or the server does not know it. Everything received before, on earlier pages too, is then out of date. */
+  reset: boolean;
+  sites: Site[];
+  /** Tags that are in a zone. */
+  tags: SyncTag[];
+  /** The latest version for each vehicle type and inspection type. */
+  template_versions: TemplateVersion[];
+  vehicle_types: VehicleType[];
+  /** Active vehicles only. */
+  vehicles: Vehicle[];
+}
+
 /**
  * The time that a tag was in a zone of a vehicle. It includes the moment it starts, but not the moment it ends. A tag that is in no zone now has no `assignment`.
  */
@@ -1183,23 +1306,6 @@ export interface TagRetirement {
   reason: TagReason;
 }
 
-/**
- * @minLength 1
- * @maxLength 200
- */
-export type TemplateName = string;
-
-export interface TemplateComponent {
-  allowed_answers: AllowedAnswers;
-  default_severity: DefectSeverity;
-  defect_needs_photo: boolean;
-  fmcsa_items?: FmcsaItems;
-  id: Id;
-  /** Empty if there are none. */
-  instructions: string;
-  name: TemplateName;
-}
-
 export interface TemplateComponentInput {
   allowed_answers: AllowedAnswers;
   default_severity: DefectSeverity;
@@ -1228,14 +1334,6 @@ export interface TemplateCoverageProblem {
   status: number;
   title: string;
   uncovered_items: UncoveredItems;
-}
-
-export interface TemplateZone {
-  /** In the order they are shown. */
-  components: TemplateComponent[];
-  id: Id;
-  name: TemplateName;
-  requires_scan: boolean;
 }
 
 export interface TemplateDraft {
@@ -1271,25 +1369,6 @@ export interface TemplatePublication {
   /** The uncovered items that the admin agreed to publish without. The audit log keeps them. */
   confirmed_uncovered_items?: FmcsaItem[];
   revision: TemplateRevision;
-}
-
-/**
- * It never changes.
- */
-export interface TemplateVersion {
-  id: Id;
-  inspection_type: InspectionType;
-  not_applicable_items?: NotApplicableItems;
-  /**
-     * Counts the versions for one vehicle type and inspection type, from 1.
-     * @minimum 1
-     */
-  number: number;
-  published_at: string;
-  rule_set: RuleSet;
-  vehicle_type_id: Id;
-  /** In the order they are shown. */
-  zones: TemplateZone[];
 }
 
 export interface TemplateVersionSummary {
@@ -1336,55 +1415,6 @@ export interface UserChanges {
 export interface UserList {
   items: User[];
   next_cursor: NextCursor | null;
-}
-
-/**
- * Whether the fleet still has the vehicle. This says nothing about its condition.
- */
-export type VehicleLifecycle = typeof VehicleLifecycle[keyof typeof VehicleLifecycle];
-
-
-export const VehicleLifecycle = {
-  active: 'active',
-  retired: 'retired',
-} as const;
-
-/**
- * `vin_check_digit` means that the VIN does not match its own check digit. It is often a typing mistake, but not every country uses check digits.
- */
-export type VehicleWarning = typeof VehicleWarning[keyof typeof VehicleWarning];
-
-
-export const VehicleWarning = {
-  vin_check_digit: 'vin_check_digit',
-} as const;
-
-/**
- * It has a VIN, a serial number or both.
- */
-export interface Vehicle {
-  id: Id;
-  meter_unit: MeterUnit;
-  /**
-     * @maxLength 200
-     * @nullable
-     */
-  plate: string | null;
-  /**
-     * @maxLength 200
-     * @nullable
-     */
-  serial_number: string | null;
-  site_id: Id;
-  status: VehicleLifecycle;
-  type_id: Id;
-  unit_number: UnitNumber;
-  /**
-     * 17 letters and digits, without I, O and Q.
-     * @nullable
-     */
-  vin: string | null;
-  warnings: VehicleWarning[];
 }
 
 export interface VehicleChanges {
@@ -1655,6 +1685,11 @@ export type ListSitesParams = {
   limit?: LimitParameter;
   /** The `next_cursor` of the previous page. Leave it out for the first page. */
   cursor?: CursorParameter;
+};
+
+export type GetSyncReferenceParams = {
+  /** The `cursor` of the previous answer. Leave it out to get everything. */
+  cursor?: string;
 };
 
 export type ListTagAssignmentsParams = {
@@ -4117,6 +4152,64 @@ export const importStarterTemplates = async (starterImport: StarterImport, optio
 
   const data: importStarterTemplatesResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as importStarterTemplatesResponse
+}
+
+
+
+export type getSyncReferenceResponse200 = {
+  data: SyncReference
+  status: 200
+}
+
+export type getSyncReferenceResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getSyncReferenceResponseSuccess = (getSyncReferenceResponse200) & {
+  headers: Headers;
+};
+export type getSyncReferenceResponseError = (getSyncReferenceResponseDefault) & {
+  headers: Headers;
+};
+
+export type getSyncReferenceResponse = (getSyncReferenceResponseSuccess | getSyncReferenceResponseError)
+
+export const getGetSyncReferenceUrl = (params?: GetSyncReferenceParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/sync/reference?${stringifiedParams}` : `/api/v1/sync/reference`
+}
+
+/**
+ * Every role. Holds what the driver app needs to inspect a vehicle without a connection: sites, vehicle types, active vehicles, the current template versions, and tags that are in a zone. Get pages until `more` is false, then apply all of them at once. A record that changes meanwhile can come more than once, and the last one counts.
+ * @summary Get what changed since the last sync
+ */
+export const getSyncReference = async (params?: GetSyncReferenceParams, options?: RequestInit): Promise<getSyncReferenceResponse> => {
+
+  const res = await fetch(getGetSyncReferenceUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getSyncReferenceResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getSyncReferenceResponse
 }
 
 

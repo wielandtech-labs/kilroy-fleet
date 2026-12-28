@@ -130,6 +130,8 @@ paths:
     $ref: paths/expected_inspections.yaml#/item
   /api/v1/expected-inspections/{expected_inspection_id}/excuse:
     $ref: paths/expected_inspections.yaml#/excuse
+  /api/v1/sync/reference:
+    $ref: paths/sync.yaml#/reference
 
 components:
   securitySchemes:

@@ -5,7 +5,7 @@ import { Alert, AppState } from 'react-native'
 import { failureOf } from '../modules/server-check'
 import { unsentWork } from './session/unsent'
 import { text } from './text'
-import { FakeServer, json, kilroyUrl, meta, refuse } from './test/server'
+import { changes, FakeServer, json, kilroyUrl, meta, refuse, vehicle } from './test/server'
 
 let mockOnCode: ((event: { data: string }) => void) | undefined
 let mockPermission = { granted: true, canAskAgain: true }
@@ -16,6 +16,15 @@ jest.mock('expo-camera', () => ({
     return null
   },
   useCameraPermissions: () => [mockPermission, jest.fn(), mockReadPermission],
+}))
+
+let mockPull: () => void
+jest.mock('react-native/Libraries/Components/RefreshControl/RefreshControl', () => ({
+  __esModule: true,
+  default: ({ onRefresh }: { onRefresh: () => void }) => {
+    mockPull = onRefresh
+    return null
+  },
 }))
 
 let server: FakeServer
@@ -194,6 +203,45 @@ test('the indicator shows the connection and the unsent work', async () => {
   server.online = true
   await press('No connection to the server. 3 items are waiting to be sent.')
   expect(await button('3 items are waiting to be sent.')).toBeTruthy()
+})
+
+describe('the fleet on the phone', () => {
+  const syncRoute = 'GET /api/v1/sync/reference'
+
+  test('shows how many vehicles there are and when they were updated', async () => {
+    await openHome()
+    const shown = await screen.findByText(/^2 vehicles are on this phone\.\s+Last updated: /)
+    expect(shown).toHaveTextContent(new RegExp(String(new Date().getFullYear())))
+  })
+
+  test('pulling the page down updates it, and says so if that fails', async () => {
+    await openHome()
+    await screen.findByText(/^2 vehicles/)
+    server.routes[syncRoute] = () => json(200, changes('2', { removed_ids: ['vehicle-1'] }))
+    const pull = () => act(async () => mockPull())
+    await pull()
+    expect(await screen.findByText(/^1 vehicle is on this phone/)).toBeTruthy()
+
+    server.routes[syncRoute] = () => refuse(500, 'internal')
+    await pull()
+    expect(await screen.findByText(text('fleet.failed'))).toBeTruthy()
+    expect(screen.getByText(/^1 vehicle is on this phone/)).toBeTruthy()
+  })
+
+  test('returning to the app updates it', async () => {
+    const listen = jest.spyOn(AppState, 'addEventListener')
+    await openHome()
+    await screen.findByText(/^2 vehicles/)
+    server.routes[syncRoute] = () => json(200, changes('2', { vehicles: [vehicle(3)] }))
+    await act(async () => listen.mock.calls.forEach(([, listener]) => (listener as (state: string) => void)('active')))
+    expect(await screen.findByText(/^3 vehicles/)).toBeTruthy()
+  })
+
+  test('is there without a connection, and says so when it never arrived', async () => {
+    server.routes[syncRoute] = () => refuse(500, 'internal')
+    await openHome()
+    expect(await screen.findByText(text('fleet.none'))).toBeTruthy()
+  })
 })
 
 test('says so when the server ended the session', async () => {

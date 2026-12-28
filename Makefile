@@ -12,7 +12,7 @@ API_DEPS := api/node_modules/.package-lock.json
 WEB_DEPS := web/node_modules/.package-lock.json
 MOBILE_DEPS := mobile/node_modules/.package-lock.json
 
-.PHONY: generate generate-db generate-api check check-generated check-licenses check-server check-web check-mobile fuzz test-integration test-browser build build-android build-ios dev
+.PHONY: generate generate-db generate-api check check-generated check-licenses check-server check-web check-mobile fuzz test-integration test-browser test-android build build-android build-ios dev
 
 generate: generate-db generate-api
 
@@ -63,6 +63,12 @@ test-integration:
 test-browser: build
 	./scripts/test-browser.sh
 
+# Tries the app from build-android against a real server. Needs a running emulator with Android 13 or
+# older, whose image is not the one with the Play Store: the test adds a certificate to the system.
+test-android:
+	cd server && go build -trimpath -o bin/kilroy ./cmd/kilroy
+	./scripts/with-server.sh python3 scripts/test_android.py mobile/android/app/build/outputs/apk/release/app-release.apk
+
 # Builds server/bin/kilroy with the dashboard inside.
 build: $(WEB_DEPS)
 	cd web && npm run build
@@ -73,7 +79,7 @@ build: $(WEB_DEPS)
 # Needs the Android SDK and Java 17.
 build-android: $(MOBILE_DEPS)
 	cd mobile && CI=1 npx expo prebuild --no-install --platform android
-	cd mobile/android && ./gradlew --no-daemon :server-check:testDebugUnitTest :app:assembleRelease -PreactNativeArchitectures=arm64-v8a
+	cd mobile/android && ./gradlew --no-daemon :server-check:testDebugUnitTest :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64
 	./scripts/check-android-app.sh mobile/android/app/build/outputs/apk/release/app-release.apk
 
 # Needs a Mac with Xcode and CocoaPods.

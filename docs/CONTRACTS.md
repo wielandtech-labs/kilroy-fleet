@@ -99,6 +99,18 @@ Known answer for all steps, with master key `000102...1E1F` (32 bytes counting u
 
 Reference: NXP application note AN12196.
 
+## Fleet on the phone
+
+- `GET /api/v1/sync/reference` gives the app what it needs offline: sites, vehicle types, active vehicles, current template versions, and tags that are in a zone. Users do not belong to sites, so every phone gets the whole organization.
+- For the app, the current template version is the latest one for each vehicle type and inspection type. The vehicle type says which inspection types it still uses.
+- Database triggers give every change to one of these records a revision, in `sync_changes`. Changes to one org are committed in the order of their revisions. A new kind of record in this feed needs its own trigger, and existing records need a revision in the migration that adds it.
+- A cursor holds the org's `sync_epoch` and the last revision that the phone has. The app never reads it. With a cursor that the server does not know, the phone gets everything again.
+- After a restore from a backup, `orgs.sync_epoch` must get a new random value. Otherwise phones miss changes, because the server hands out the same revisions again.
+- The app gets all pages first and then saves them in one transaction. A record that the server removes stays on the phone, marked as removed, while an unsent inspection there needs it.
+- A tag comes with the SHA-256 of its public ID, in lower-case hex, not the ID itself. The app hashes the ID that it scanned and looks for the result. A list of public IDs would be enough to print copies of every QR code.
+- A tag key, a chip's UID or another secret is never part of this feed.
+- The app has one database for each server address. Unsent work belongs to one user on one server.
+
 ## Submitted inspections
 
 - An inspection is sent as one signed record, with the phone's time at sync beside it. The server puts the record in one form: times in UTC and cut to microseconds, and every list in the order of its IDs. It returns the record in this form, and `record_sha256` in the signature is the hash of exactly that.

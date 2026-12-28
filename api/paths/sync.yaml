@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+reference:
+  get:
+    operationId: getSyncReference
+    summary: Get what changed since the last sync
+    description: >-
+      Every role. Holds what the driver app needs to inspect a vehicle without a connection:
+      sites, vehicle types, active vehicles, the current template versions, and tags that are
+      in a zone. Get pages until `more` is false, then apply all of them at once. A record
+      that changes meanwhile can come more than once, and the last one counts.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - name: cursor
+        in: query
+        description: The `cursor` of the previous answer. Leave it out to get everything.
+        schema:
+          type: string
+    responses:
+      "200":
+        description: One page of changes, oldest first.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/sync.yaml#/SyncReference
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
