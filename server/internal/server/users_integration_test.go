@@ -26,7 +26,10 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
 )
 
-const usersPath = "/api/v1/users"
+const (
+	usersPath  = "/api/v1/users"
+	peoplePath = "/api/v1/people"
+)
 
 var testTime = time.Date(2026, 12, 26, 8, 0, 0, 0, time.UTC)
 
@@ -191,6 +194,55 @@ func TestUsersOfAnotherOrg(t *testing.T) {
 	if len(page.Items) != 1 || page.Items[0].Id != dana.UserID || page.Items[0].Name != "Dana" {
 		t.Errorf("Dana sees %+v, want only herself, unchanged", page.Items)
 	}
+}
+
+func TestPeople(t *testing.T) {
+	t.Parallel()
+	s := newUserServer(t)
+	dana, olga := newFleet(t, s), newOtherFleet(t, s)
+	sam := addUser(t, s, dana, `{"name":"Sam","email":"sam@example.com","roles":["mechanic","driver"],"permissions":["certify_repairs"]}`)
+	decode[api.User](t, send(t, s, dana, http.MethodPatch, userPath(sam.Id), `{"active":false}`), http.StatusOK)
+
+	// The exact JSON, so that a new field, such as the email address, needs a change here.
+	first := fmt.Sprintf(`{"active":true,"id":%q,"name":"Dana","roles":["admin"]}`, dana.UserID)
+	second := fmt.Sprintf(`{"active":false,"id":%q,"name":"Sam","roles":["driver","mechanic"]}`, sam.Id)
+	other := fmt.Sprintf(`{"active":true,"id":%q,"name":"Olga","roles":["admin"]}`, olga.UserID)
+	list := func(actor access.Actor, query string) string {
+		t.Helper()
+		rec := send(t, s, actor, http.MethodGet, peoplePath+query, "")
+		return string(decode[json.RawMessage](t, rec, http.StatusOK))
+	}
+	wantJSON := func(got, want string) {
+		t.Helper()
+		var g, w any
+		if err := json.Unmarshal([]byte(got), &g); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal([]byte(want), &w); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(g, w) {
+			t.Errorf("got %s, want %s", got, want)
+		}
+	}
+
+	for _, role := range []api.Role{api.RoleManager, api.RoleMechanic, api.RoleAdmin} {
+		actor := access.Actor{OrgID: dana.OrgID, UserID: dana.UserID, Roles: []api.Role{role}}
+		wantJSON(list(actor, ""), `{"items":[`+first+`,`+second+`],"next_cursor":null}`)
+	}
+	wantJSON(list(olga, ""), `{"items":[`+other+`],"next_cursor":null}`)
+
+	page := decode[api.PersonList](t, send(t, s, dana, http.MethodGet, peoplePath+"?limit=1", ""), http.StatusOK)
+	if page.NextCursor == nil {
+		t.Fatal("the first of two pages has no cursor")
+	}
+	wantJSON(list(dana, "?limit=1&cursor="+*page.NextCursor), `{"items":[`+second+`],"next_cursor":null}`)
+
+	driver := access.Actor{
+		OrgID: dana.OrgID, UserID: sam.Id, Roles: []api.Role{api.RoleDriver},
+		Permissions: []api.Permission{api.PermissionCertifyRepairs}, // which does not help
+	}
+	wantProblem(t, send(t, s, driver, http.MethodGet, peoplePath, ""), http.StatusForbidden, "forbidden")
 }
 
 func TestInvalidUsersAreRefused(t *testing.T) {

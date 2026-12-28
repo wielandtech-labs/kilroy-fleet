@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+collection:
+  get:
+    operationId: listPeople
+    summary: List the names of the organization's users
+    description: >-
+      For managers and mechanics, because records name users by ID. Includes deactivated
+      users. The oldest accounts come first.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of people.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/users.yaml#/PersonList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

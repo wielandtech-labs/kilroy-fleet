@@ -32,6 +32,8 @@ paths:
     $ref: paths/users.yaml#/item
   /api/v1/users/{user_id}/password-reset:
     $ref: paths/password.yaml#/issue
+  /api/v1/people:
+    $ref: paths/people.yaml#/collection
   /api/v1/sites:
     $ref: paths/sites.yaml#/collection
   /api/v1/sites/{site_id}:
