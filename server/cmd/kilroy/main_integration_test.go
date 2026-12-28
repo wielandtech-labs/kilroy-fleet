@@ -152,7 +152,7 @@ func TestVerdictsRecompute(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out strings.Builder
-	if err := run(t.Context(), recompute, getenv, &out); err != nil || out.String() != "Scans judged: 0. Verdicts that differ: 0. Nothing to save.\n" {
+	if err := run(t.Context(), recompute, getenv, &out); err != nil || out.String() != "Scans judged: 0. Verdicts that differ: 0.\nNothing to save.\n" {
 		t.Errorf("printed %q, %v", out.String(), err)
 	}
 }

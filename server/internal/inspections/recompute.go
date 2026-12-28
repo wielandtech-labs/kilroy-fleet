@@ -29,45 +29,59 @@ type Recomputed struct {
 	Unchecked      int // for lack of a master key; these keep the verdict they have
 }
 
+// batchSize is how many inspections are judged again at once. Other changes to the org wait
+// that long.
+const batchSize = 100
+
 var errNotSaved = errors.New("not saved")
 
-// Recompute judges every scan of every org again from its raw data, and passes each change to
-// report. Only if save is true does it add the new verdicts, one org at a time. Submissions
-// to an org wait meanwhile.
-func (s Store) Recompute(ctx context.Context, save bool, report func(Change) error) (Recomputed, error) {
+// Recompute judges every scan of every org again from its raw data, and returns those whose
+// verdict changes. Only if save is true does it add the new verdicts. If it fails, those of
+// earlier batches stay saved, and running it again does the rest.
+func (s Store) Recompute(ctx context.Context, save bool) ([]Change, Recomputed, error) {
+	var changes []Change
 	var total Recomputed
 	orgs, err := db.New(s.Pool).ListOrgIDs(ctx)
 	if err != nil {
-		return total, err
+		return nil, total, err
 	}
 	for _, orgID := range orgs {
-		err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
-			if err := s.recomputeOrg(ctx, tx, orgID, &total, report); err != nil {
-				return err
-			}
-			// Judging also records used counters, on which later scans depend. So without
-			// saving, everything happens too, and is then undone.
-			if !save {
+		ids, err := db.New(s.Pool).ListInspectionIDs(ctx, orgID)
+		if err != nil {
+			return nil, total, err
+		}
+		if !save {
+			// Judging records used counters, on which later scans depend. So this happens here
+			// too, and is then undone. It needs no lock on the org, because nothing is saved.
+			err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+				if err := s.recompute(ctx, tx, orgID, ids, false, &changes, &total); err != nil {
+					return err
+				}
 				return errNotSaved
+			})
+			if !errors.Is(err, errNotSaved) {
+				return nil, total, err
 			}
-			return nil
-		})
-		if err != nil && !errors.Is(err, errNotSaved) {
-			return total, err
+			continue
+		}
+		for batch := range slices.Chunk(ids, batchSize) {
+			err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+				if err := db.New(tx).LockOrg(ctx, orgID); err != nil {
+					return err
+				}
+				return s.recompute(ctx, tx, orgID, batch, true, &changes, &total)
+			})
+			if err != nil {
+				return nil, total, err
+			}
 		}
 	}
-	return total, nil
+	return changes, total, nil
 }
 
-func (s Store) recomputeOrg(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, total *Recomputed, report func(Change) error) error {
+// recompute judges the scans of some inspections, and adds to all and total.
+func (s Store) recompute(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, ids []uuid.UUID, save bool, all *[]Change, total *Recomputed) error {
 	q := db.New(tx)
-	if err := q.LockOrg(ctx, orgID); err != nil {
-		return err
-	}
-	ids, err := q.ListInspectionIDs(ctx, orgID)
-	if err != nil {
-		return err
-	}
 	for _, id := range ids {
 		inspection, err := q.GetInspection(ctx, db.GetInspectionParams{OrgID: orgID, ID: id})
 		if err != nil {
@@ -96,14 +110,10 @@ func (s Store) recomputeOrg(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, tot
 			changes = append(changes, Change{InspectionID: id, ScanID: scan.ID, Old: old, New: v})
 			rows = append(rows, verdictRow(orgID, scan.ID, scan.VerdictNumber+1, v, now))
 		}
-		if len(changes) == 0 {
-			continue
-		}
+		*all = append(*all, changes...)
 		total.Changed += len(changes)
-		for _, c := range changes {
-			if err := report(c); err != nil {
-				return err
-			}
+		if !save || len(changes) == 0 {
+			continue
 		}
 		if err := firstError(q.InsertScanVerdict(ctx, rows).Exec); err != nil {
 			return err

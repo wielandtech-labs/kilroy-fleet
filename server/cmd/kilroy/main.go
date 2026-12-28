@@ -147,15 +147,19 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *s
 	return srv.Run(ctx, listener)
 }
 
-// recompute prints each change before it is saved.
+// recompute prints every change before it saves any. It holds no lock while it prints, because
+// the output can be paused.
 func recompute(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, save bool, out io.Writer) error {
 	store := inspections.Store{Pool: pool, Clock: clock.System{}, TagKeys: cfg.TagKeys, Logger: logger}
-	done, err := store.Recompute(ctx, save, func(c inspections.Change) error {
-		_, err := fmt.Fprintf(out, "Inspection %s, scan %s: %s, now %s\n", c.InspectionID, c.ScanID, describe(c.Old), describe(c.New))
-		return err
-	})
+	changes, done, err := store.Recompute(ctx, false)
 	if err != nil {
 		return err
+	}
+	for _, c := range changes {
+		_, err := fmt.Fprintf(out, "Inspection %s, scan %s: %s, now %s\n", c.InspectionID, c.ScanID, describe(c.Old), describe(c.New))
+		if err != nil {
+			return err
+		}
 	}
 	if done.Unchecked > 0 {
 		_, err = fmt.Fprintf(out, "Scans left as they are, because KILROY_TAG_KEYS lacks the master key of their tag: %d\n", done.Unchecked)
@@ -164,12 +168,21 @@ func recompute(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logge
 		}
 	}
 	result := "Nothing to save."
-	if done.Changed > 0 && save {
-		result = "The new verdicts are saved."
-	} else if done.Changed > 0 {
+	if done.Changed > 0 {
 		result = "Nothing was saved. Add --save to save the new verdicts."
 	}
-	_, err = fmt.Fprintf(out, "Scans judged: %d. Verdicts that differ: %d. %s\n", done.Scans-done.Unchecked, done.Changed, result)
+	_, err = fmt.Fprintf(out, "Scans judged: %d. Verdicts that differ: %d.\n", done.Scans-done.Unchecked, done.Changed)
+	if err != nil {
+		return err
+	}
+	if done.Changed > 0 && save {
+		_, saved, err := store.Recompute(ctx, true)
+		if err != nil {
+			return err
+		}
+		result = fmt.Sprintf("New verdicts saved: %d.", saved.Changed)
+	}
+	_, err = fmt.Fprintln(out, result)
 	return err
 }
 

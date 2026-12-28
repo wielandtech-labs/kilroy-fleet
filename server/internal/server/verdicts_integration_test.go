@@ -5,10 +5,12 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -97,11 +99,7 @@ func (l lane) current(id uuid.UUID) api.Inspection {
 
 func (l lane) recompute(save bool) ([]inspections.Change, inspections.Recomputed) {
 	l.Helper()
-	var changes []inspections.Change
-	done, err := l.s.inspections().Recompute(l.Context(), save, func(c inspections.Change) error {
-		changes = append(changes, c)
-		return nil
-	})
+	changes, done, err := l.s.inspections().Recompute(l.Context(), save)
 	if err != nil {
 		l.Fatal(err)
 	}
@@ -364,4 +362,51 @@ func TestSecureTagOfAnotherOrg(t *testing.T) {
 	olga.wantVerdict(olga.tapped(text(strings.Replace(*dana.tap(dana.tag, 1, 7), dana.tag.PublicId, olga.tag.PublicId, 1)), olga.clock.Now()), "rejected [bad_code] []")
 	olga.wantVerdict(olga.tapped(olga.tap(olga.tag, 1, 7), olga.clock.Now()), "strong [] []")
 	dana.wantVerdict(dana.tapped(dana.tap(dana.tag, 1, 7), dana.clock.Now()), "strong [] []")
+}
+
+// The report can take long, so it must not make phones wait.
+func TestReportNeedsNoLock(t *testing.T) {
+	t.Parallel()
+	l := newSecureLane(t)
+	l.submit(l.tapped(l.tap(l.tag, 1, 7), l.clock.Now()))
+	tx, err := l.s.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(t.Context()) //nolint:errcheck // it only holds the lock
+	if _, err := tx.Exec(t.Context(), "SELECT id FROM orgs WHERE id = $1 FOR UPDATE", l.admin.OrgID); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	if _, done, err := l.s.inspections().Recompute(ctx, false); err != nil || done.Scans != 1 {
+		t.Errorf("while the org is locked: %+v, %v", done, err)
+	}
+}
+
+// Saving goes in batches, and each scan still sees what earlier ones used.
+func TestRecomputeInBatches(t *testing.T) {
+	t.Parallel()
+	l := newSecureLane(t)
+	l.s.TagKeys = tagcrypto.MasterKeys{}
+	const count = 120
+	for range count {
+		l.submit(l.tapped(l.tap(l.tag, 1, 7), l.clock.Now()))
+	}
+	l.s.TagKeys = masterKeys(t, 1)
+	report, _ := l.recompute(false)
+	saved, done := l.recompute(true)
+	if !reflect.DeepEqual(report, saved) || done != (inspections.Recomputed{Scans: count, Changed: count}) {
+		t.Errorf("saved %+v, not what was reported", done)
+	}
+	strong := 0
+	for _, c := range saved {
+		if c.New.Verdict == "strong" {
+			strong++
+		}
+	}
+	if strong != 1 {
+		t.Errorf("%d copies of one tap are strong, want 1", strong)
+	}
+	l.wantNoChanges()
 }
