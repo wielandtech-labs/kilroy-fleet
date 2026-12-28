@@ -28,6 +28,7 @@ test('table: scrolls and pages', async ({ page }) => {
   await expect(next).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByText('Page 2')).toBeVisible()
+  await expect(page.getByRole('rowheader', { name: 'T-110' })).toBeVisible() // Next waits for this
   await page.keyboard.press('Enter')
   await expect(page.getByRole('rowheader')).toHaveText(['T-120', 'T-121', 'T-122', 'T-123', 'T-124'])
   await expect(next).toBeFocused() // although this is the last page

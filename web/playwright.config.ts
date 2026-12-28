@@ -9,7 +9,7 @@ export default defineConfig({
   outputDir: 'node_modules/.tmp/playwright',
   forbidOnly: !!process.env.CI,
   reporter: 'list',
-  use: { screenshot: 'only-on-failure' },
+  use: { screenshot: 'only-on-failure', deviceScaleFactor: process.env.SCREENSHOTS ? 2 : 1 },
   webServer: { command: 'npm run dev -- --port 5174 --strictPort', url: `${galleryURL}/gallery.html` },
   projects: [
     { name: 'accounts', testMatch: 'accounts.setup.ts', use: { baseURL: process.env.KILROY_PUBLIC_URL } },

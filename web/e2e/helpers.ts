@@ -29,7 +29,7 @@ export async function checkPage(page: Page, name: string) {
     expect(problems, `${name} at ${size.width} px`).toEqual([])
     const width = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(width, `width of ${name}`).toBeLessThanOrEqual(size.width)
-    if (process.env.SCREENSHOTS) {
+    if (process.env.SCREENSHOTS) { // a folder to put them in
       await page.screenshot({ path: `${process.env.SCREENSHOTS}/${name}-${size.width}.png`, fullPage: true })
     }
   }
