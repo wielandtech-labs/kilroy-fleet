@@ -91,7 +91,8 @@ jobs:
       - run: JAVA_HOME="$JAVA_HOME_17_X64" make build-android
 
   build-ios:
-    runs-on: macos-26
+    # GitHub often has no free Arm Mac, and cancels a job that waits 15 minutes for one.
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
