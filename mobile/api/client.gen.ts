@@ -245,6 +245,8 @@ export interface DefectEvent {
   /** Counts from 1 for each defect. It gives the order, even if the server's clock was set back. */
   number: number;
   photo_ids: PhotoIds;
+  /** The driver's review that closed the defect. Set if the new status is `closed`. */
+  review_id?: Id;
   /** The new severity, for `reported` and `severity_changed`. */
   severity?: DefectSeverity;
   /** The new status, for `reported` and `status_changed`. */
@@ -803,6 +805,41 @@ export const LabelSize = {
   wide_2x4in: 'wide_2x4in',
 } as const;
 
+export interface ReviewDefect {
+  /** Null unless the defect is resolved or closed. */
+  certification: Certification | null;
+  /** @nullable */
+  component_name: string | null;
+  /** Of the defect that the report became or was added to. Two reports can be about one defect. */
+  id: Id;
+  /** What this report said. */
+  note: string;
+  /** When the defect was first reported. */
+  reported_at: string;
+  revision: DefectRevision;
+  severity: DefectSeverity;
+  status: DefectStatus;
+  /**
+     * Null if the manager who reported the defect did not name a component.
+     * @nullable
+     */
+  zone_name: string | null;
+}
+
+/**
+ * The inspection of the vehicle that was completed last, whatever its type, with its defects as they are now.
+ */
+export interface LastReport {
+  /** The oldest comes first. */
+  amendments: Amendment[];
+  completed_at: string;
+  /** What the driver reported. Safety defects come first. If there is one, the next driver has to sign the review. */
+  defects: ReviewDefect[];
+  driver_id: Id;
+  inspection_id: Id;
+  inspection_type: InspectionType;
+}
+
 export interface Meta {
   /** The oldest driver app version that this server accepts. */
   minimum_app_version: string;
@@ -1063,6 +1100,60 @@ export interface Problem {
 
 export interface RefreshRequest {
   refresh_token: string;
+}
+
+export interface ReviewedDefect {
+  id: Id;
+  /**
+     * The defect's revision that the phone showed. Left out if the phone had reported the defect itself and did not have it from the server yet.
+     * @minimum 1
+     */
+  revision?: number;
+}
+
+/**
+ * What the driver signed. The server returns it with times in UTC, cut to microseconds, and with each list in the order of its IDs. The hash covers exactly that form.
+ */
+export interface ReportReviewRecord {
+  /** The amendments of the report that the phone showed. */
+  amendment_ids: Id[];
+  /** Every defect that the phone showed as part of the review. */
+  defects: ReviewedDefect[];
+  /** When the phone last got data from the server, by the phone's clock. */
+  fleet_synced_at: string;
+  id: Id;
+  /** The inspection that the phone showed as the last report. The server may not have it yet. */
+  report_id: Id;
+  /** When the driver signed, by the phone's clock. */
+  signed_at: string;
+  signer_id: Id;
+  /**
+     * The exact text that the driver saw and signed.
+     * @minLength 1
+     * @maxLength 2000
+     */
+  statement: string;
+  vehicle_id: Id;
+}
+
+export interface ReportReview {
+  phone_time_at_sync: string;
+  /** The server's time when the record first arrived. */
+  received_at: string;
+  record: ReportReviewRecord;
+  /**
+     * The SHA-256 of `record` in the form of RFC 8785, in hex.
+     * @pattern ^[0-9a-f]{64}$
+     */
+  record_sha256: string;
+  /** When the driver signed, corrected by how far the phone's clock was off at sync. Never later than `received_at`. */
+  reviewed_at: string;
+}
+
+export interface ReportReviewSubmission {
+  /** The phone's clock when it sends this request. It can differ each time the same record is sent, and the server keeps the first one. */
+  phone_time_at_sync: string;
+  record: ReportReviewRecord;
 }
 
 export interface ScheduledInspection {
@@ -1362,10 +1453,18 @@ export interface Vehicle {
   warnings: VehicleWarning[];
 }
 
-export type SyncVehicle = Vehicle & {
+/**
+ * Defects that are certified and that no driver has reviewed since, apart from those in the last report. Safety defects come first.
+ */
+export type UnreviewedDefects = ReviewDefect[];
+
+export type SyncVehicle = Vehicle & ({
+  /** Null if the vehicle was never inspected. */
+  last_report: LastReport | null;
   /** Those that are open, in progress or waiting for parts. Safety defects come first. */
   pending_defects: SyncDefect[];
-};
+  unreviewed_defects: UnreviewedDefects;
+});
 
 export interface SyncReference {
   /** Send this to get the next page, or the next time to get later changes. */
@@ -1670,6 +1769,17 @@ export type VehicleImportProblem = Problem & {
 export interface VehicleList {
   items: Vehicle[];
   next_cursor: NextCursor | null;
+}
+
+/**
+ * What a driver should know before a pre-trip.
+ */
+export interface VehicleReview {
+  /** Null if the vehicle was never inspected. */
+  last_report: LastReport | null;
+  /** Every defect that is open, in progress or waiting for parts, those in the last report too. Safety defects come first. */
+  pending_defects: SyncDefect[];
+  unreviewed_defects: UnreviewedDefects;
 }
 
 export interface VehicleTypeChanges {
@@ -3872,6 +3982,58 @@ export const uploadPhoto = async (photoId: Id,
 
 
 
+export type submitReportReviewResponse200 = {
+  data: ReportReview
+  status: 200
+}
+
+export type submitReportReviewResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type submitReportReviewResponseSuccess = (submitReportReviewResponse200) & {
+  headers: Headers;
+};
+export type submitReportReviewResponseError = (submitReportReviewResponseDefault) & {
+  headers: Headers;
+};
+
+export type submitReportReviewResponse = (submitReportReviewResponseSuccess | submitReportReviewResponseError)
+
+export const getSubmitReportReviewUrl = (reportReviewId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/report-reviews/${reportReviewId}`
+}
+
+/**
+ * Drivers and admins. The phone creates the ID, and it is safe to send the same record again. A review is kept whatever happened since the phone last synced, even if there is a newer report. It closes each defect in it that is still resolved by a certification that the driver saw.
+ *
+ * Fails with `review_differs` if this ID was submitted with another record, with `not_signer` if the signer is not the user who sends it, and with `not_found` if the organization has no such vehicle. A retired vehicle is accepted.
+ * @summary Submit a signed review of a vehicle's last report
+ */
+export const submitReportReview = async (reportReviewId: Id,
+    reportReviewSubmission: ReportReviewSubmission, options?: RequestInit): Promise<submitReportReviewResponse> => {
+
+  const res = await fetch(getSubmitReportReviewUrl(reportReviewId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', reportReviewSubmission, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: submitReportReviewResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as submitReportReviewResponse
+}
+
+
+
 export type listSchedulesResponse200 = {
   data: ScheduleList
   status: 200
@@ -4585,7 +4747,7 @@ export const getGetSyncReferenceUrl = (params?: GetSyncReferenceParams,) => {
 }
 
 /**
- * Every role. Holds what the driver app needs to inspect a vehicle without a connection: sites, vehicle types, active vehicles with their open defects, the current template versions, and tags that are in a zone. Get pages until `more` is false, then apply all of them at once. A record that changes meanwhile can come more than once, and the last one counts.
+ * Every role. Holds what the driver app needs to inspect a vehicle without a connection: sites, vehicle types, active vehicles with their open defects and last report, the current template versions, and tags that are in a zone. Get pages until `more` is false, then apply all of them at once. A record that changes meanwhile can come more than once, and the last one counts.
  * @summary Get what changed since the last sync
  */
 export const getSyncReference = async (params?: GetSyncReferenceParams, options?: RequestInit): Promise<getSyncReferenceResponse> => {
@@ -6664,6 +6826,57 @@ export const releaseVehicleHold = async (vehicleId: Id,
 
   const data: releaseVehicleHoldResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as releaseVehicleHoldResponse
+}
+
+
+
+export type getLastReportResponse200 = {
+  data: VehicleReview
+  status: 200
+}
+
+export type getLastReportResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getLastReportResponseSuccess = (getLastReportResponse200) & {
+  headers: Headers;
+};
+export type getLastReportResponseError = (getLastReportResponseDefault) & {
+  headers: Headers;
+};
+
+export type getLastReportResponse = (getLastReportResponseSuccess | getLastReportResponseError)
+
+export const getGetLastReportUrl = (vehicleId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/vehicles/${vehicleId}/last-report`
+}
+
+/**
+ * Every role. The driver app gets the same with `GET /api/v1/sync/reference`, so that a driver can review it without a connection.
+ * @summary Show the last report of a vehicle and what became of its defects
+ */
+export const getLastReport = async (vehicleId: Id, options?: RequestInit): Promise<getLastReportResponse> => {
+
+  const res = await fetch(getGetLastReportUrl(vehicleId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getLastReportResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getLastReportResponse
 }
 
 

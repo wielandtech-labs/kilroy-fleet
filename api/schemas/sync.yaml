@@ -50,13 +50,20 @@ SyncVehicle:
   allOf:
     - $ref: vehicles.yaml#/Vehicle
     - type: object
-      required: [pending_defects]
+      required: [pending_defects, last_report, unreviewed_defects]
       properties:
         pending_defects:
           type: array
           description: Those that are open, in progress or waiting for parts. Safety defects come first.
           items:
             $ref: "#/SyncDefect"
+        last_report:
+          description: Null if the vehicle was never inspected.
+          nullable: true
+          allOf:
+            - $ref: reviews.yaml#/LastReport
+        unreviewed_defects:
+          $ref: reviews.yaml#/UnreviewedDefects
 
 SyncDefect:
   type: object

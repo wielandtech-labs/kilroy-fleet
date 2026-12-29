@@ -9,8 +9,8 @@ UPDATE defects SET status = @status, severity = @severity, assignee_id = @assign
 WHERE org_id = @org_id AND id = @id;
 
 -- name: InsertDefectEvent :exec
-INSERT INTO defect_events (org_id, defect_id, number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work, certification_id)
-VALUES (@org_id, @defect_id, @number, @kind, @actor_id, @at, @status, @severity, @assignee_id, @text, @inspection_id, @photo_ids, @work, @certification_id);
+INSERT INTO defect_events (org_id, defect_id, number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work, certification_id, review_id)
+VALUES (@org_id, @defect_id, @number, @kind, @actor_id, @at, @status, @severity, @assignee_id, @text, @inspection_id, @photo_ids, @work, @certification_id, @review_id);
 
 -- name: GetDefect :one
 SELECT d.id, d.vehicle_id, d.component_id, d.zone_name, d.component_name, d.reported_at, d.status, d.severity, d.assignee_id, d.revision,
@@ -60,7 +60,7 @@ WHERE d.org_id = @org_id
   AND (sqlc.narg('to_time')::timestamptz IS NULL OR d.reported_at < sqlc.narg('to_time'));
 
 -- name: ListDefectEvents :many
-SELECT number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work, certification_id FROM defect_events
+SELECT number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work, certification_id, review_id FROM defect_events
 WHERE org_id = @org_id AND defect_id = @defect_id
 ORDER BY number;
 

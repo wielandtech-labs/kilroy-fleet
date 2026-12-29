@@ -33,12 +33,15 @@ func apiSyncVehicle(v phonesync.Vehicle) api.SyncVehicle {
 	return api.SyncVehicle{
 		Id: a.Id, UnitNumber: a.UnitNumber, TypeId: a.TypeId, SiteId: a.SiteId, Vin: a.Vin, SerialNumber: a.SerialNumber, Plate: a.Plate,
 		MeterUnit: a.MeterUnit, Status: a.Status, VehicleStatus: a.VehicleStatus, Hold: a.Hold, Warnings: a.Warnings,
-		PendingDefects: each(v.PendingDefects, func(d db.SyncPendingDefectsRow) api.SyncDefect {
-			return api.SyncDefect{
-				Id: d.ID, ComponentId: d.ComponentID, ZoneName: d.ZoneName, ComponentName: d.ComponentName,
-				Status: api.DefectStatus(d.Status), Severity: api.DefectSeverity(d.Severity), ReportedAt: d.ReportedAt.UTC(), Note: orEmpty(d.Note),
-			}
-		}),
+		PendingDefects: each(v.PendingDefects, apiSyncDefect),
+		LastReport:     apiLastReport(v.Review.Last), UnreviewedDefects: each(v.Review.Unreviewed, apiReviewDefect),
+	}
+}
+
+func apiSyncDefect(d db.SyncPendingDefectsRow) api.SyncDefect {
+	return api.SyncDefect{
+		Id: d.ID, ComponentId: d.ComponentID, ZoneName: d.ZoneName, ComponentName: d.ComponentName,
+		Status: api.DefectStatus(d.Status), Severity: api.DefectSeverity(d.Severity), ReportedAt: d.ReportedAt.UTC(), Note: orEmpty(d.Note),
 	}
 }
 

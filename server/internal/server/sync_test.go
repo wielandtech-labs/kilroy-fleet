@@ -22,6 +22,7 @@ func TestSyncReferenceHoldsNoSecrets(t *testing.T) {
 	answer := doc.Paths.Find("/api/v1/sync/reference").Get.Responses.Status(200).Value.Content["application/json"].Schema
 
 	const hold, defect = "vehicles.hold.", "vehicles.pending_defects."
+	const report, unreviewed = "vehicles.last_report.", "vehicles.unreviewed_defects"
 	const version = "template_versions."
 	const component = version + "zones.components."
 	want := []string{
@@ -41,6 +42,18 @@ func TestSyncReferenceHoldsNoSecrets(t *testing.T) {
 		component + "id", component + "name", component + "instructions", component + "allowed_answers",
 		component + "defect_needs_photo", component + "default_severity", component + "fmcsa_items",
 		"tags", "tags.id", "tags.public_id_sha256", "tags.vehicle_id", "tags.zone_id",
+	}
+	want = append(want, "vehicles.last_report", report+"inspection_id", report+"inspection_type", report+"driver_id", report+"completed_at",
+		report+"defects", report+"amendments", report+"amendments.id", report+"amendments.author_id", report+"amendments.created_at",
+		report+"amendments.text", unreviewed)
+	for _, list := range []string{report + "defects.", unreviewed + "."} {
+		for _, name := range []string{
+			"id", "revision", "zone_name", "component_name", "status", "severity", "reported_at", "note", "certification", "certification.id",
+			"certification.revision", "certification.kind", "certification.reason", "certification.statement", "certification.statement_version",
+			"certification.signer_id", "certification.signed_at", "certification.record_sha256",
+		} {
+			want = append(want, list+name)
+		}
 	}
 	got := fields(answer.Value, "")
 	slices.Sort(want)

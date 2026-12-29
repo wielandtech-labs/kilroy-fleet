@@ -152,7 +152,7 @@ export class Fleet {
     this.set({ syncing: true })
     try {
       const database = await this.open(url)
-      const sent = await database.sentReports()
+      const sent = await database.sent()
       const pages = await this.download(await database.cursor())
       if (!current()) return
       await this.inTurn(async () => {

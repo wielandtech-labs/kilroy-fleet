@@ -11,9 +11,10 @@ import type {
   VehicleType,
 } from '../../api/client.gen'
 import type { FleetDatabase } from '../fleet/database'
-import type { KnownVehicle } from '../fleet/status'
+import { openDefects, type KnownVehicle, type ReportedDefect } from '../fleet/status'
 import type { SavedPhoto } from '../photos/photos'
 import { newId } from './ids'
+import { reviewBefore, type SignedReview } from './lastReport'
 
 export const maxTrailers = 3
 
@@ -44,6 +45,8 @@ export interface Answer {
   /** These only count while the result is `defect`. */
   defectId: string
   note: string
+  /** The defect that the driver says is still there, or null for a new problem. */
+  existingDefectId: string | null
   photos: SavedPhoto[]
 }
 
@@ -175,18 +178,21 @@ interface NewInspection {
   vehicleId: string
   /** The scan that the driver chose the vehicle with. It counts for its zone. */
   scanId?: string
+  /** What the driver signed before this pre-trip. Needed if the last report listed defects. */
+  review?: SignedReview
 }
 
 async function addInspection(
   database: FleetDatabase,
   walkaroundId: string,
   type: InspectionType,
-  { user, vehicleId, scanId }: NewInspection,
+  { user, vehicleId, scanId, review }: NewInspection,
 ): Promise<void> {
   const { db } = database
   const vehicle = await database.vehicle(vehicleId)
   const versionId = vehicle === null || vehicle.removed ? null : await currentVersion(database, vehicle.type_id, type)
   if (versionId === null) throw new Error('This vehicle cannot be inspected')
+  if (type === 'pre_trip') await reviewBefore(database, user, walkaroundId, vehicle!, review)
   const id = newId()
   await db.runAsync(
     'INSERT INTO inspections (id, user_id, vehicle_id, template_version_id, walkaround_id) VALUES (?, ?, ?, ?, ?)',
@@ -259,7 +265,8 @@ async function readInspection(database: FleetDatabase, row: InspectionRow): Prom
     row.id,
   )
   const answers = await db.getAllAsync<Omit<Answer, 'photos'>>(
-    'SELECT id, component_id AS componentId, result, defect_id AS defectId, note FROM answers WHERE inspection_id = ?',
+    `SELECT id, component_id AS componentId, result, defect_id AS defectId, note,
+      existing_defect_id AS existingDefectId FROM answers WHERE inspection_id = ?`,
     row.id,
   )
   return {
@@ -369,14 +376,56 @@ export async function saveFailedScan(
   return id
 }
 
-/** Saves an answer or its note. A defect with a note also counts for the status of the vehicle. */
-export async function saveAnswer(
-  database: FleetDatabase,
-  { id: inspectionId, vehicle }: Inspection,
+/** The open defects that an answer can be about, apart from the one that it reports itself. */
+export function alreadyReported({ vehicle }: Inspection, component: TemplateComponent, answer: Answer | undefined) {
+  return openDefects(vehicle).filter(
+    ({ id, component_id, severity }) =>
+      id !== answer?.defectId &&
+      (component_id === component.id ||
+        // One without a component may be about anything. The server would not take a safety problem as a minor one.
+        (component_id === null && answer?.result === 'defect' && (severity === 'safety' || component.default_severity === 'minor'))),
+  )
+}
+
+/** The open defect that the driver says is still there. Undefined if there is none, or it is not open any more. */
+export const stillThere = ({ vehicle }: Inspection, answer: Answer) =>
+  answer.result === 'defect' ? openDefects(vehicle).find(({ id }) => id === answer.existingDefectId) : undefined
+
+export const reportOf = (
+  { vehicle }: Inspection,
   zone: TemplateZone,
   component: TemplateComponent,
-  change: { result: AnswerResult } | { note: string },
+  { defectId, note }: Pick<Answer, 'defectId' | 'note'>,
+): ReportedDefect => ({
+  id: defectId,
+  vehicle_id: vehicle.id,
+  component_id: component.id,
+  zone_name: zone.name,
+  component_name: component.name,
+  severity: component.default_severity,
+  note: note.trim(),
+})
+
+export type AnswerChange =
+  | { result: AnswerResult }
+  | { note: string }
+  /** The driver says that a defect is still there. The note only counts if there is none yet. */
+  | { stillThere: string; note: string }
+  /** It is another problem after all. */
+  | { stillThere: null }
+
+/**
+ * Saves an answer or a part of it. A new defect with a note also counts for the status of the
+ * vehicle. One that is still there counts already.
+ */
+export async function saveAnswer(
+  database: FleetDatabase,
+  inspection: Inspection,
+  zone: TemplateZone,
+  component: TemplateComponent,
+  change: AnswerChange,
 ): Promise<void> {
+  const { id: inspectionId } = inspection
   await database.change(async (inside) => {
     const { db } = inside
     if ('result' in change) {
@@ -389,6 +438,25 @@ export async function saveAnswer(
         change.result,
         newId(),
       )
+    } else if ('stillThere' in change && change.stillThere !== null) {
+      await db.runAsync(
+        `INSERT INTO answers (id, inspection_id, component_id, result, defect_id, existing_defect_id, note)
+        VALUES (?, ?, ?, 'defect', ?, ?, ?)
+        ON CONFLICT (inspection_id, component_id) DO UPDATE SET result = 'defect',
+          existing_defect_id = excluded.existing_defect_id, note = iif(trim(note) = '', excluded.note, note)`,
+        newId(),
+        inspectionId,
+        component.id,
+        newId(),
+        change.stillThere,
+        change.note,
+      )
+    } else if ('stillThere' in change) {
+      await db.runAsync(
+        'UPDATE answers SET existing_defect_id = NULL WHERE inspection_id = ? AND component_id = ?',
+        inspectionId,
+        component.id,
+      )
     } else {
       await db.runAsync(
         'UPDATE answers SET note = ? WHERE inspection_id = ? AND component_id = ?',
@@ -397,22 +465,16 @@ export async function saveAnswer(
         component.id,
       )
     }
-    const answer = await db.getFirstAsync<{ result: AnswerResult; defect_id: string; note: string }>(
-      'SELECT result, defect_id, note FROM answers WHERE inspection_id = ? AND component_id = ?',
+    const answer = await db.getFirstAsync<Pick<Answer, 'result' | 'defectId' | 'note' | 'existingDefectId'>>(
+      `SELECT result, defect_id AS defectId, note, existing_defect_id AS existingDefectId FROM answers WHERE inspection_id = ? AND component_id = ?`,
       inspectionId,
       component.id,
     )
     // The driver may have deleted the inspection while this was waiting.
     if (answer === null) return
-    if (answer.result !== 'defect' || answer.note.trim() === '') return inside.removeReport(answer.defect_id)
-    await inside.saveReport({
-      id: answer.defect_id,
-      vehicle_id: vehicle.id,
-      zone_name: zone.name,
-      component_name: component.name,
-      severity: component.default_severity,
-      note: answer.note.trim(),
-    })
+    const isNew = answer.result === 'defect' && answer.existingDefectId === null && answer.note.trim() !== ''
+    if (!isNew) return inside.removeReport(answer.defectId)
+    await inside.saveReport(reportOf(inspection, zone, component, answer))
   })
 }
 

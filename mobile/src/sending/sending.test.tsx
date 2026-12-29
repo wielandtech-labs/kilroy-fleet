@@ -2,6 +2,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native'
 import { shareAsync } from 'expo-sharing'
 import { renderRouter } from 'expo-router/testing-library'
+import type { InspectionRecord } from '../../api/client.gen'
 import { FleetDatabase } from '../fleet/database'
 import { FakeServer, json, kilroyUrl, tagText, walkaroundFleet } from '../test/server'
 import { text } from '../text'
@@ -84,6 +85,7 @@ async function fillInTractor() {
   await press('Start an inspection')
   await press('T-1, No open defects')
   await press('Start Pre-trip')
+  await press('Start the inspection')
   expect(await screen.findByText(text('walkaround.not_ready'))).toBeTruthy()
   await press('Cab, Not done')
   await answer('Papers: OK')
@@ -103,6 +105,7 @@ async function addTrailer(unit: string, tag: string) {
   await press('Add a trailer')
   await press(`${unit}, No open defects`)
   await press('Add to this walkaround')
+  await press('Add the trailer')
   await press('Nose, Not done')
   await scan(tag)
   await answer('Hoses: OK')
@@ -132,7 +135,7 @@ test('a tractor and two trailers are signed offline with one tap, saved, and sen
   expect(screen.getAllByText('Waiting to be sent')).toHaveLength(3)
   const items = await outbox()
   expect(items.map(({ unitNumber }) => unitNumber)).toEqual(['T-1', 'T-3', 'T-4'])
-  expect(items.map(({ record }) => record.signature.statement)).toEqual([statement, statement, statement])
+  expect(items.map(({ record }) => (record as InspectionRecord).signature.statement)).toEqual([statement, statement, statement])
   expect(server.inspections.size).toBe(0)
 
   await press('Back to the first screen')

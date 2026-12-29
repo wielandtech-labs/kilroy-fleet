@@ -215,8 +215,8 @@ func (q *Queries) InsertDefect(ctx context.Context, arg InsertDefectParams) erro
 }
 
 const insertDefectEvent = `-- name: InsertDefectEvent :exec
-INSERT INTO defect_events (org_id, defect_id, number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work, certification_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+INSERT INTO defect_events (org_id, defect_id, number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work, certification_id, review_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 `
 
 type InsertDefectEventParams struct {
@@ -234,6 +234,7 @@ type InsertDefectEventParams struct {
 	PhotoIds        []uuid.UUID
 	Work            []byte
 	CertificationID *uuid.UUID
+	ReviewID        *uuid.UUID
 }
 
 func (q *Queries) InsertDefectEvent(ctx context.Context, arg InsertDefectEventParams) error {
@@ -252,6 +253,7 @@ func (q *Queries) InsertDefectEvent(ctx context.Context, arg InsertDefectEventPa
 		arg.PhotoIds,
 		arg.Work,
 		arg.CertificationID,
+		arg.ReviewID,
 	)
 	return err
 }
@@ -312,7 +314,7 @@ func (q *Queries) ListCertifications(ctx context.Context, arg ListCertifications
 }
 
 const listDefectEvents = `-- name: ListDefectEvents :many
-SELECT number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work, certification_id FROM defect_events
+SELECT number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work, certification_id, review_id FROM defect_events
 WHERE org_id = $1 AND defect_id = $2
 ORDER BY number
 `
@@ -335,6 +337,7 @@ type ListDefectEventsRow struct {
 	PhotoIds        []uuid.UUID
 	Work            []byte
 	CertificationID *uuid.UUID
+	ReviewID        *uuid.UUID
 }
 
 func (q *Queries) ListDefectEvents(ctx context.Context, arg ListDefectEventsParams) ([]ListDefectEventsRow, error) {
@@ -359,6 +362,7 @@ func (q *Queries) ListDefectEvents(ctx context.Context, arg ListDefectEventsPara
 			&i.PhotoIds,
 			&i.Work,
 			&i.CertificationID,
+			&i.ReviewID,
 		); err != nil {
 			return nil, err
 		}

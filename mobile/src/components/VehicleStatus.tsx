@@ -4,9 +4,10 @@ import { useState } from 'react'
 import { Modal, StyleSheet, Text, View } from 'react-native'
 import type { VehicleStatus } from '../../api/client.gen'
 import { useFleet } from '../fleet/context'
-import type { KnownVehicle } from '../fleet/status'
+import { openDefects, type KnownVehicle } from '../fleet/status'
 import { text } from '../text'
 import { themed } from './theme'
+import { localTime } from './time'
 import { Button, Heading, Paragraph, Screen } from './ui'
 
 /** The status in words. The color only repeats it, and is never green. */
@@ -24,28 +25,28 @@ interface Problem {
   note: string
 }
 
-const describe = ({ zone_name: zone, component_name: component, note }: Problem) =>
+export const describe = ({ zone_name: zone, component_name: component, note }: Omit<Problem, 'id'>) =>
   zone === null || component === null ? note : text('vehicle.defect', { zone, component, note })
 
 /** How old the fleet data is. What the phone does not know yet can matter to the driver. */
 function useDataAge(): string {
   const { syncedAt } = useFleet().state
   if (syncedAt === null) return text('vehicle.never')
-  return text('vehicle.age', { time: syncedAt.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) })
+  return text('vehicle.age', { time: localTime(syncedAt) })
 }
 
 export function DataAge() {
   return <Paragraph quiet>{useDataAge()}</Paragraph>
 }
 
-/** Every open defect of a vehicle, with those that were reported on this phone. */
-export function OpenDefects({ vehicle }: { vehicle: KnownVehicle }) {
+/** Every open defect of a vehicle, with those that were reported on this phone, but not those in `except`. */
+export function OpenDefects({ vehicle, except = [] }: { vehicle: KnownVehicle; except?: string[] }) {
   const here = new Set(vehicle.reports.map(({ id }) => id))
-  const all = [...vehicle.reports, ...vehicle.pending_defects]
+  const all = openDefects(vehicle).filter(({ id }) => !except.includes(id))
   if (all.length === 0) return null
   return (
     <>
-      <Heading>{text('vehicle.defects')}</Heading>
+      <Heading>{text(except.length > 0 ? 'last_report.other_open' : 'vehicle.defects')}</Heading>
       {all.map((defect) => (
         <Paragraph key={defect.id}>
           {text(`vehicle.${defect.severity}`)}
@@ -66,7 +67,7 @@ export function DoNotOperateNotice({ vehicle }: { vehicle: KnownVehicle }) {
   const age = useDataAge()
   const styles = useStyles()
   const [read, setRead] = useState<string[]>([])
-  const reasons = [...vehicle.reports, ...vehicle.pending_defects]
+  const reasons = openDefects(vehicle)
     .filter(({ severity }) => severity === 'safety')
     .map((defect) => ({ id: defect.id, reason: describe(defect) }))
   if (vehicle.hold !== null) reasons.unshift({ id: vehicle.hold.id, reason: text('vehicle.hold', { reason: vehicle.hold.reason }) })

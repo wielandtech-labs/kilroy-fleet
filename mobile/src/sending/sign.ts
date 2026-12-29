@@ -4,10 +4,13 @@ import type { FleetDatabase } from '../fleet/database'
 import type { SavedPhoto } from '../photos/photos'
 import { text } from '../text'
 import { newId } from '../walkaround/ids'
+import type { LocalReportDefect } from '../walkaround/lastReport'
 import {
   loadWalkaround,
   printable,
   removeInspections,
+  reportOf,
+  stillThere,
   zoneState,
   type Answer,
   type Inspection,
@@ -46,10 +49,18 @@ export function statementFor({ type, inspections }: Walkaround): string {
 
 const photoIds = (photos: SavedPhoto[]) => photos.map(({ id }) => id)
 
-function answerRecord({ id, componentId, result, defectId, note, photos }: Answer): InspectionAnswer {
+function answerRecord({ id, componentId, result, defectId, note, existingDefectId, photos }: Answer): InspectionAnswer {
   const answer = { id, component_id: componentId, result }
   if (result !== 'defect') return answer
-  return { ...answer, defect: { id: defectId, note: printable(note), photo_ids: photoIds(photos) } }
+  return {
+    ...answer,
+    defect: {
+      id: defectId,
+      note: printable(note),
+      photo_ids: photoIds(photos),
+      ...(existingDefectId !== null && { existing_defect_id: existingDefectId }),
+    },
+  }
 }
 
 function recordOf(inspection: Inspection, signature: InspectionRecord['signature']): InspectionRecord {
@@ -74,6 +85,23 @@ function recordOf(inspection: Inspection, signature: InspectionRecord['signature
   }
 }
 
+/** The defects of an inspection, for whoever inspects the vehicle before this phone has them from the server. */
+async function saveDefects(database: FleetDatabase, inspection: Inspection): Promise<LocalReportDefect[]> {
+  const found: LocalReportDefect[] = []
+  for (const zone of inspection.version.zones) {
+    for (const component of zone.components) {
+      const answer = inspection.answers.get(component.id)
+      if (answer?.result !== 'defect') continue
+      const report = reportOf(inspection, zone, component, answer)
+      const known = stillThere(inspection, answer)
+      // The defect that was still there has been certified meanwhile, so the server makes a new one.
+      if (known === undefined && answer.existingDefectId !== null) await database.saveReport(report)
+      found.push({ ...report, id: known?.id ?? report.id, severity: known?.severity ?? report.severity })
+    }
+  }
+  return found
+}
+
 /** The photos that a record names. Others belong to an answer that the driver changed later. */
 function namedPhotos({ scans, answers }: Inspection): SavedPhoto[] {
   const defects = [...answers.values()].filter(({ result }) => result === 'defect')
@@ -96,7 +124,7 @@ export async function signWalkaround(database: FleetDatabase, user: string, id: 
     const named: string[] = []
     for (const inspection of walkaround.inspections) {
       const record = recordOf(inspection, { id: newId(), signer_id: user, signed_at: signedAt, statement })
-      await addSubmission(inside, user, walkaround.type, inspection, record)
+      await addSubmission(inside, user, walkaround.type, inspection, record, await saveDefects(inside, inspection))
       for (const photo of namedPhotos(inspection)) {
         named.push(photo.id)
         await inside.db.runAsync(
@@ -119,10 +147,11 @@ async function addSubmission(
   type: InspectionType,
   { id, walkaroundId, vehicle }: Inspection,
   record: InspectionRecord,
+  defects: LocalReportDefect[],
 ): Promise<void> {
   await db.runAsync(
-    `INSERT INTO submissions (id, user_id, walkaround_id, inspection_type, unit_number, signed_at, record)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO submissions (id, user_id, walkaround_id, inspection_type, unit_number, signed_at, record, report)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     user,
     walkaroundId,
@@ -130,5 +159,6 @@ async function addSubmission(
     vehicle.unit_number,
     record.signature.signed_at,
     JSON.stringify(record),
+    JSON.stringify(defects),
   )
 }

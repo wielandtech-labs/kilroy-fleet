@@ -10,7 +10,7 @@ import { deletePhotoFile } from '../photos/photos'
 import { isFinished, signWalkaround, statementFor, unverifiedZones, type UnverifiedZone } from '../sending/sign'
 import { countedText, text } from '../text'
 import { useDriver, useWalkaround } from '../walkaround/context'
-import type { Inspection } from '../walkaround/walkaround'
+import { stillThere, type Answer, type Inspection } from '../walkaround/walkaround'
 
 /** What the driver is about to sign: the defects and unverified zones of every vehicle, and the statement. */
 export default function Review() {
@@ -67,7 +67,14 @@ export default function Review() {
   )
 }
 
-function Defects({ inspection: { version, answers } }: { inspection: Inspection }) {
+/** What the driver first reported, if they say that a defect is still there. */
+function before(inspection: Inspection, answer: Answer): string {
+  const known = stillThere(inspection, answer)
+  return known === undefined ? '' : `\n${text('review.still_there', { note: known.note })}`
+}
+
+function Defects({ inspection }: { inspection: Inspection }) {
+  const { version, answers } = inspection
   const defects = version.zones.flatMap((zone) =>
     zone.components.flatMap((component) => {
       const answer = answers.get(component.id)
@@ -80,6 +87,7 @@ function Defects({ inspection: { version, answers } }: { inspection: Inspection 
       {text(`vehicle.${component.default_severity}`)}
       {'\n'}
       {text('vehicle.defect', { zone: zone.name, component: component.name, note: answer.note.trim() })}
+      {before(inspection, answer)}
       {answer.photos.length > 0 && `\n${countedText('review.photos', answer.photos.length)}`}
     </Problem>
   ))

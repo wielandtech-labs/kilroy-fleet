@@ -130,6 +130,10 @@ paths:
     $ref: paths/schedules.yaml#/schedules
   /api/v1/sites/{site_id}/schedule:
     $ref: paths/schedules.yaml#/site
+  /api/v1/vehicles/{vehicle_id}/last-report:
+    $ref: paths/reviews.yaml#/last_report
+  /api/v1/report-reviews/{report_review_id}:
+    $ref: paths/reviews.yaml#/item
   /api/v1/vehicles/{vehicle_id}/schedule:
     $ref: paths/schedules.yaml#/vehicle
   /api/v1/site-holidays:

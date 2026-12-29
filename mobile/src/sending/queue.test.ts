@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHash } from 'node:crypto'
+import type { InspectionRecord } from '../../api/client.gen'
 import type { FleetDatabase } from '../fleet/database'
 import { Fleet } from '../fleet/fleet'
 import { photoFile } from '../photos/photos'
@@ -126,12 +127,12 @@ async function takePhoto(phone: Phone, owner: Parameters<typeof addPhoto>[2]): P
   return id
 }
 
-/** Fills in the pre-trip of T-1, with a defect and `photos` photos of it, and signs it. */
-async function signTractor(phone: Phone, { photos = 1, trailers = [] as string[], note = 'Cracked' } = {}): Promise<string> {
+/** Fills in the pre-trip of a tractor, with a defect and `photos` photos of it, and signs it. */
+async function signTractor(phone: Phone, { photos = 1, trailers = [] as string[], note = 'Cracked', vehicle = 'vehicle-1' } = {}): Promise<string> {
   const { user, fleet } = phone
   let id = ''
   await fleet.write(async (database) => {
-    id = await startWalkaround(database, 'pre_trip', { user, vehicleId: 'vehicle-1' })
+    id = await startWalkaround(database, 'pre_trip', { user, vehicleId: vehicle })
     for (const vehicleId of trailers) await addTrailer(database, id, { user, vehicleId })
   })
   const load = async () => (await phone.read((database) => loadWalkaround(database, user, id)))!
@@ -242,7 +243,7 @@ describe('signing', () => {
     const id = await signTractor(phone)
     const [{ record }] = await phone.outbox()
     const again = phone.fleet.write(
-      async (database) => void (await signWalkaround(database, phone.user, id, record.signature.statement)),
+      async (database) => void (await signWalkaround(database, phone.user, id, (record as InspectionRecord).signature.statement)),
     )
     await expect(again).rejects.toThrow('cannot be signed')
     expect(await phone.outbox()).toHaveLength(1)
@@ -446,7 +447,7 @@ describe('what the server refuses', () => {
     }
     await phone.goOffline()
     await signTractor(phone)
-    await signTractor(phone)
+    await signTractor(phone, { vehicle: 'vehicle-2' })
     await phone.goOnline()
     expect((await phone.states()).sort()).toEqual(['attention', 'sent'])
     const [refused] = (await phone.outbox()).filter(({ refusal }) => refusal !== null)
