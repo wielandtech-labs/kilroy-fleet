@@ -231,6 +231,7 @@ def run(test: Callable[[], None]) -> None:
             trust(start_proxy(folder))
             adb("install", "-r", sys.argv[1])
             adb("shell", "pm", "clear", APP)
+            adb("shell", "pm", "grant", APP, "android.permission.CAMERA")
             connected(True)
             test()
         except BaseException:

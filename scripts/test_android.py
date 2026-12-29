@@ -86,7 +86,6 @@ def check_tagging() -> None:
 
 def check_walkaround() -> None:
     """Without a connection, stops the app at each step of an inspection."""
-    adb("shell", "pm", "grant", APP, "android.permission.CAMERA")
     tap(find("^Start an inspection$"))
     find("^T-0, ")
     check_targets("Choosing a vehicle")
