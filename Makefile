@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# Everything here needs only Go, Node and Docker. Tools run at pinned versions.
+# Everything here needs only Go, Node and Docker, and `make seed` and the tests on an emulator also Python.
+# Tools run at pinned versions.
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 SQLC := go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.32.0
 OAPI_CODEGEN := go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
@@ -12,7 +13,10 @@ API_DEPS := api/node_modules/.package-lock.json
 WEB_DEPS := web/node_modules/.package-lock.json
 MOBILE_DEPS := mobile/node_modules/.package-lock.json
 
-.PHONY: generate generate-db generate-api check check-generated check-licenses check-server check-web check-mobile fuzz test-integration test-browser test-android build build-android build-ios dev
+ANDROID_APP := mobile/android/app/build/outputs/apk/release/app-release.apk
+FAKE_SCANNER_APP := mobile/android/app/build/outputs/fake-scanner/app.apk
+
+.PHONY: generate generate-db generate-api check check-generated check-licenses check-server check-web check-mobile fuzz test-integration test-browser test-android test-walkaround build build-android build-android-fake-scanner build-ios dev seed
 
 generate: generate-db generate-api
 
@@ -67,7 +71,15 @@ test-browser: build
 # older, whose image is not the one with the Play Store: the test adds a certificate to the system.
 test-android:
 	cd server && go build -trimpath -o bin/kilroy ./cmd/kilroy
-	./scripts/with-server.sh python3 scripts/test_android.py mobile/android/app/build/outputs/apk/release/app-release.apk
+	KILROY_TEST_RESULTS=test-results/android KILROY_SERVER_LOG=test-results/android/server.log KILROY_LOG_LEVEL=info \
+		./scripts/with-server.sh python3 scripts/test_android.py $(ANDROID_APP)
+
+# Inspects a tractor and its trailer without a connection, and compares what the server gets with what the
+# driver did. Uses the app from build-android-fake-scanner, and otherwise needs what test-android needs.
+test-walkaround:
+	cd server && go build -trimpath -o bin/kilroy ./cmd/kilroy
+	KILROY_TEST_RESULTS=test-results/walkaround KILROY_SERVER_LOG=test-results/walkaround/server.log KILROY_LOG_LEVEL=info \
+		./scripts/with-server.sh python3 scripts/test_walkaround.py $(FAKE_SCANNER_APP)
 
 # Builds server/bin/kilroy with the dashboard inside.
 build: $(WEB_DEPS)
@@ -80,7 +92,16 @@ build: $(WEB_DEPS)
 build-android: $(MOBILE_DEPS)
 	cd mobile && CI=1 npx expo prebuild --no-install --platform android
 	cd mobile/android && ./gradlew --no-daemon :server-check:testDebugUnitTest :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64
-	./scripts/check-android-app.sh mobile/android/app/build/outputs/apk/release/app-release.apk
+	./scripts/check-android-app.sh $(ANDROID_APP)
+
+# Builds the app again, with a scanner that takes the text of a tag from the keyboard. Only test-walkaround
+# uses it. Run build-android first. The app is moved, so that it is never where the release build belongs.
+build-android-fake-scanner:
+	cd mobile/android && EXPO_OVERRIDE_METRO_CONFIG="$(CURDIR)/mobile/fake-scanner/metro.config.js" \
+		./gradlew --no-daemon --init-script ../fake-scanner/init.gradle :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64
+	mkdir -p $(dir $(FAKE_SCANNER_APP))
+	mv $(ANDROID_APP) $(FAKE_SCANNER_APP)
+	./scripts/check-android-app.sh $(FAKE_SCANNER_APP) present
 
 # Needs a Mac with Xcode and CocoaPods.
 build-ios: $(MOBILE_DEPS)
@@ -95,6 +116,10 @@ build-ios: $(MOBILE_DEPS)
 
 dev: $(WEB_DEPS)
 	./scripts/dev.sh
+
+# Adds a sample fleet to the server of `make dev`, which has to be running with an empty database.
+seed:
+	./scripts/seed.sh
 
 %/node_modules/.package-lock.json: %/package.json %/package-lock.json
 	cd $* && npm ci

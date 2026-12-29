@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+// Gradle does not see which Metro configuration bundled the app. This tells it that the two bundles differ,
+// so that it never takes the one with the fake scanner for a release build, or the other way round.
+allprojects {
+    tasks.matching { it.name == 'createBundleReleaseJsAndAssets' }.configureEach {
+        inputs.property('fakeScanner', true)
+    }
+}

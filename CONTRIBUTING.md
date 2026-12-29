@@ -10,7 +10,9 @@ You need Go, Node, Docker, Git and `make`. The Makefile fetches every other tool
 | `make build` | Builds `server/bin/kilroy` with the dashboard inside |
 | `make build-android`, `make build-ios` | Build the driver app for testing, without signing keys. The first needs the Android SDK and Java 17, the second a Mac with Xcode and CocoaPods |
 | `make generate` | Rebuilds generated code |
+| `make test-android`, then `make build-android-fake-scanner` and `make test-walkaround` | Try the driver app on a running Android emulator, against a real server. If one fails, look in `test-results/` for screenshots and logs |
 | `make dev` | Runs Postgres, the server and the dashboard |
+| `make seed` | Adds a sample fleet to the running `make dev`, and prints who can sign in. Needs Python |
 
 [AGENTS.md](AGENTS.md) has the working rules. They apply to people as well as coding agents.
 
