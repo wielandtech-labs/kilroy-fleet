@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import type { InspectionType } from '../../api/client.gen'
-import { Button, Heading, Loading, Paragraph, Problem, Screen } from '../components/ui'
+import { Button, Heading, Loading, Paragraph, Problem, Screen, Success } from '../components/ui'
 import { useIsOpen } from '../components/useIsOpen'
 import { useTask } from '../components/useTask'
 import { DataAge, DoNotOperateNotice, OpenDefects, StatusLabel } from '../components/VehicleStatus'
@@ -11,6 +11,7 @@ import { useDriver, useWalkaround } from '../walkaround/context'
 import {
   addTrailer,
   canBeTowed,
+  hasStartingScan,
   loadCandidate,
   startWalkaround,
   trailerProblem,
@@ -30,6 +31,7 @@ export default function Begin() {
   const { fleet } = useFleet()
   const user = useDriver()
   const { data: candidate, failed } = useFleetData(vehicleId, (database) => loadCandidate(database, vehicleId))
+  const scanned = useFleetData(scanId ?? '', (database) => hasStartingScan(database, user, scanId ?? ''))
   const walkaround = useWalkaround(walkaroundId ?? '')
   const { busy, problem, run } = useTask()
 
@@ -56,6 +58,7 @@ export default function Begin() {
   const { vehicle, typeName, siteName } = candidate
   return (
     <Screen>
+      {scanned.data === true && <Success>{text('begin.scanned', { unit: vehicle.unit_number })}</Success>}
       <Heading>{vehicle.unit_number}</Heading>
       <Paragraph>{[typeName, siteName].filter((part) => part !== '').join(', ')}</Paragraph>
       <StatusLabel status={vehicle.vehicle_status} />

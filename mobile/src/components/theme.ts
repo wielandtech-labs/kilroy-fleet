@@ -11,6 +11,8 @@ export interface Colors {
   problem: string
   problemBackground: string
   noticeBackground: string
+  success: string
+  successBackground: string
   /** Fills a whole page, or the label of a vehicle that must not be operated. */
   danger: string
   onDanger: string
@@ -28,6 +30,8 @@ export const palettes: Record<'light' | 'dark', Colors> = {
     problem: '#8f1d14',
     problemBackground: '#fdecea',
     noticeBackground: '#e8f0f7',
+    success: '#0d4a2b',
+    successBackground: '#dcf3e5',
     danger: '#8f1d14',
     onDanger: '#ffffff',
   },
@@ -41,6 +45,8 @@ export const palettes: Record<'light' | 'dark', Colors> = {
     problem: '#ffbdb5',
     problemBackground: '#3d1411',
     noticeBackground: '#1c2e3d',
+    success: '#b4f0cd',
+    successBackground: '#10351f',
     danger: '#8f1d14',
     onDanger: '#ffffff',
   },

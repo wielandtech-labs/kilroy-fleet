@@ -26,6 +26,7 @@ describe.each(Object.entries(palettes))('in %s mode', (_, colors) => {
     ['problem', 'background'],
     ['problem', 'problemBackground'],
     ['background', 'problem'],
+    ['success', 'successBackground'],
     ['onDanger', 'danger'],
   ])('%s can be read on %s', (text, background) => {
     expect(contrast(colors[text], colors[background])).toBeGreaterThanOrEqual(7)

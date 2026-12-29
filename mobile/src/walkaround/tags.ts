@@ -11,6 +11,16 @@ export function publicIdOf(raw: string): string | null {
   return tagAddress.exec(raw)?.[1] ?? null
 }
 
+/**
+ * Whether the text has a one-time code, which only the chip of a secure tag adds to its address. The
+ * phone has no keys, so only the server can tell whether the code is right.
+ */
+export function hasCode(raw: string): boolean {
+  const query = raw.split('#')[0].split('?')[1] ?? ''
+  const keys = query.split('&').map((pair) => pair.split('=')[0])
+  return ['u', 'n', 'c'].every((key) => keys.includes(key))
+}
+
 /** Where a tag belongs, as far as this phone knows. */
 export type TagPlace =
   | { kind: 'not_a_tag' }
