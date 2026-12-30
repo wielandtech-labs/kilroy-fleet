@@ -62,6 +62,7 @@ func TestLoadNamesEveryInvalidVariable(t *testing.T) {
 	_, err := load(map[string]string{
 		"KILROY_DATABASE_URL":             "postgres://kilroy:hunter2@db.example:port/kilroy",
 		"KILROY_LISTEN_ADDR":              "8080",
+		"KILROY_METRICS_ADDR":             "9464",
 		"KILROY_LOG_LEVEL":                "loud",
 		"KILROY_PUBLIC_URL":               "kilroy.example.com",
 		"KILROY_TRUSTED_PROXIES":          "10.0.0.1",
@@ -72,7 +73,7 @@ func TestLoadNamesEveryInvalidVariable(t *testing.T) {
 	if err == nil {
 		t.Fatal("no error")
 	}
-	for _, name := range []string{"KILROY_DATABASE_URL", "KILROY_LISTEN_ADDR", "KILROY_LOG_LEVEL", "KILROY_PUBLIC_URL", "KILROY_TRUSTED_PROXIES", "KILROY_WEBHOOK_ALLOWED_NETWORKS", "KILROY_OIDC_ALLOWED_NETWORKS", "KILROY_SMTP_ADDR"} {
+	for _, name := range []string{"KILROY_DATABASE_URL", "KILROY_LISTEN_ADDR", "KILROY_METRICS_ADDR", "KILROY_LOG_LEVEL", "KILROY_PUBLIC_URL", "KILROY_TRUSTED_PROXIES", "KILROY_WEBHOOK_ALLOWED_NETWORKS", "KILROY_OIDC_ALLOWED_NETWORKS", "KILROY_SMTP_ADDR"} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("error does not name %s: %v", name, err)
 		}

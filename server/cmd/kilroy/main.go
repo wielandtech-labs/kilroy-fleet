@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/auth"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/backup"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/clock"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/config"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/dashboard"
@@ -29,6 +30,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/inspections"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/jobs"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/logs"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/metrics"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/migrate"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/notify"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/photos"
@@ -60,6 +62,13 @@ const usage = `usage: kilroy COMMAND
                 judge all scans again and print each verdict that would change;
                 nothing is saved without the option
                   --save
+  backup        copy the database and all photos to a new file, or to standard
+                output if FILE is -; the server can keep running
+                  --file FILE
+                  --include-tag-keys  add the master keys for tags too
+  restore       fill an empty database and the photo storage from a backup, or
+                from standard input if FILE is -
+                  --file FILE
 `
 
 var errUsage = errors.New("invalid command")
@@ -68,13 +77,20 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	context.AfterFunc(ctx, stop) // a second signal ends the process at once
 
-	err := run(ctx, os.Args[1:], os.Getenv, os.Stdout)
+	out := os.Stdout
+	if len(os.Args) > 1 && os.Args[1] == "backup" {
+		out = os.Stderr // standard output can be the backup itself
+	}
+	err := run(ctx, os.Args[1:], os.Getenv, out)
 	if errors.Is(err, errUsage) {
 		fmt.Fprintf(os.Stderr, "kilroy: %v\n%s", err, usage)
 		os.Exit(2)
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "kilroy: %v\n", err)
+		if errors.Is(err, backup.ErrPhotosLost) {
+			os.Exit(3) // the backup is good, which deploy/backup.sh has to know
+		}
 		os.Exit(1)
 	}
 }
@@ -90,7 +106,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		return fmt.Errorf("invalid settings:\n%w", err)
 	}
 	logger := logs.New(out, cfg.LogLevel)
-	if command != "migrate" { // which needs the full rights of the database's owner
+	switch command {
+	case "migrate", "backup", "restore": // which need the full rights of the database's owner
+	default:
 		db.UseAppRole(cfg.Database)
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg.Database)
@@ -100,17 +118,22 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 	defer pool.Close()
 
 	switch command {
+	case "restore":
+		return restoreBackup(ctx, cfg, pool, logger, opts.file, out)
 	case "migrate":
 		if err := migrate.Up(ctx, pool, logger); err != nil {
 			return err
 		}
 		logger.InfoContext(ctx, "database is up to date")
 		return nil
-	case "admin create", "admin reset-link", "verdicts recompute":
+	case "admin create", "admin reset-link", "verdicts recompute", "backup":
 		if pending, err := migrate.Pending(ctx, pool); pending || db.IsRoleMissing(err) {
 			return errors.New("the database is not up to date; run `kilroy migrate` first")
 		} else if err != nil {
 			return err
+		}
+		if command == "backup" {
+			return writeBackup(ctx, cfg, pool, logger, opts.file, opts.tagKeys)
 		}
 		if command == "verdicts recompute" {
 			return recompute(ctx, cfg, pool, logger, opts.save, out)
@@ -142,10 +165,12 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *s
 	if err != nil {
 		return err
 	}
+	numbers := metrics.New(pool, clock.System{}, logger, version)
 	expected := schedules.Store{Pool: pool, Clock: clock.System{}}
 	pictures := photos.Store{Pool: pool, Clock: clock.System{}, Storage: content}
 	network := webhooks.Network{Allowed: cfg.WebhookNetworks}
 	client, err := jobs.New(pool, logger,
+		jobs.Watch(numbers.Job),
 		jobs.Every(24*time.Hour, schedules.Worker{Store: expected, Logger: logger}, schedules.Args{}),
 		jobs.Every(time.Minute, schedules.MissedWorker{Store: expected, Logger: logger}, schedules.MissedArgs{}),
 		jobs.Every(24*time.Hour, photos.Worker{Store: pictures, Logger: logger}, photos.Args{}),
@@ -168,10 +193,16 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *s
 	if err != nil {
 		return err
 	}
+	var metricsListener net.Listener
+	if cfg.MetricsAddr != "" {
+		if metricsListener, err = new(net.ListenConfig).Listen(ctx, "tcp", cfg.MetricsAddr); err != nil {
+			return err
+		}
+	}
 	srv := &server.Server{
 		Pool: pool, Jobs: client, Logger: logger, Clock: clock.System{}, Version: version,
 		PublicURL: cfg.PublicURL, TagKeys: cfg.TagKeys, Photos: content, TrustedProxies: cfg.TrustedProxies, Dashboard: pages,
-		Email: cfg.Mailer != nil, WebhookNetwork: network,
+		Email: cfg.Mailer != nil, WebhookNetwork: network, Metrics: numbers, MetricsListener: metricsListener,
 		Providers: &auth.Providers{HTTP: webhooks.Network{Allowed: cfg.OIDCNetworks}.Client(true)},
 	}
 	return srv.Run(ctx, listener)
@@ -259,6 +290,8 @@ func describe(v verdict.Verdict) string {
 type options struct {
 	org, name, email string
 	save             bool
+	file             string
+	tagKeys          bool
 }
 
 // parse returns the command's full name. Its errors wrap errUsage.
@@ -269,7 +302,10 @@ func parse(args []string) (command string, opts options, err error) {
 	if len(args) < 2 {
 		return "", opts, errUsage
 	}
-	command = args[0] + " " + args[1]
+	command, args = args[0], args[1:]
+	if command != "backup" && command != "restore" {
+		command, args = command+" "+args[0], args[1:]
+	}
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard) // main prints the usage
 	var required []*string
@@ -286,10 +322,15 @@ func parse(args []string) (command string, opts options, err error) {
 		text(&opts.email, "email")
 	case "verdicts recompute":
 		flags.BoolVar(&opts.save, "save", false, "")
+	case "backup":
+		text(&opts.file, "file")
+		flags.BoolVar(&opts.tagKeys, "include-tag-keys", false, "")
+	case "restore":
+		text(&opts.file, "file")
 	default:
 		return "", opts, errUsage
 	}
-	if err := flags.Parse(args[2:]); err != nil {
+	if err := flags.Parse(args); err != nil {
 		return "", opts, fmt.Errorf("%w: %w", errUsage, err)
 	}
 	if flags.NArg() > 0 {

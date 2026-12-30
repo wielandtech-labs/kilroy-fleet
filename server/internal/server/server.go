@@ -23,6 +23,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/auth"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/clock"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/jobs"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/metrics"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/photos/storage"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/tagcrypto"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/taghelp"
@@ -60,6 +61,11 @@ type Server struct {
 
 	// Providers are where people sign in with a work account.
 	Providers *auth.Providers
+
+	// Metrics count requests, if there are any. MetricsListener is where Prometheus reads them.
+	// It is apart from the API, because the numbers are not for everyone.
+	Metrics         *metrics.Metrics
+	MetricsListener net.Listener
 
 	// Dashboard answers every GET outside the API that no other route does. Without one,
 	// those get 404.
@@ -140,6 +146,18 @@ func (s *Server) Run(ctx context.Context, listener net.Listener) error {
 	var background sync.WaitGroup
 	var jobsErr error
 	background.Go(func() { jobsErr = s.Jobs.Run(ctx, s.ready) })
+
+	if s.Metrics != nil && s.MetricsListener != nil {
+		mux := http.NewServeMux()
+		mux.Handle("GET /metrics", s.Metrics.Handler())
+		metricsServer := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second, ErrorLog: srv.ErrorLog}
+		background.Go(func() {
+			if err := metricsServer.Serve(s.MetricsListener); !errors.Is(err, http.ErrServerClosed) {
+				s.Logger.ErrorContext(ctx, "metrics stopped", "error", err)
+			}
+		})
+		defer context.AfterFunc(ctx, func() { _ = metricsServer.Close() })()
+	}
 
 	failed := make(chan error, 1)
 	go func() { failed <- srv.Serve(listener) }()

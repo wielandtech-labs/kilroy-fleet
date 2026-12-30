@@ -26,8 +26,10 @@ import (
 type Config struct {
 	Database   *pgxpool.Config
 	ListenAddr string
-	LogLevel   slog.Level
-	TagKeys    tagcrypto.MasterKeys // empty if none are set
+	// MetricsAddr is where Prometheus gets the metrics, or empty if they are off.
+	MetricsAddr string
+	LogLevel    slog.Level
+	TagKeys     tagcrypto.MasterKeys // empty if none are set
 
 	Photos Photos
 
@@ -105,6 +107,13 @@ func Load(getenv func(string) string) (Config, error) {
 		cfg.ListenAddr = addr
 		if !validAddr(addr) {
 			problems = append(problems, fmt.Errorf("KILROY_LISTEN_ADDR is %q, but must be a host and port, such as 127.0.0.1:8080, or :8080 for every address", addr))
+		}
+	}
+
+	if addr := getenv("KILROY_METRICS_ADDR"); addr != "" {
+		cfg.MetricsAddr = addr
+		if !validAddr(addr) {
+			problems = append(problems, fmt.Errorf("KILROY_METRICS_ADDR is %q, but must be a host and port, such as 127.0.0.1:9464", addr))
 		}
 	}
 

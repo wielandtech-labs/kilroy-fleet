@@ -15,7 +15,7 @@ Read these before starting any issue:
 | `server/` | Go module: `cmd/kilroy`, `cmd/tagctl`, `internal/<area>`, `migrations/`, `queries/` | AGPL-3.0 |
 | `web/` | React, TypeScript, Vite | AGPL-3.0 |
 | `mobile/` | Expo app, including its own generated API client | Apache-2.0; the generated client is AGPL-3.0 |
-| `deploy/` | Compose files and backup scripts | AGPL-3.0 |
+| `deploy/` | Container image, Compose files and backup script | AGPL-3.0 |
 
 Never copy code from `server/` or `web/` into `mobile/`: the licenses differ.
 
@@ -30,6 +30,8 @@ Issue 01 creates these. All work from the repo root.
 | `make fuzz` | Looks for crashes in the tag address parser for 30 seconds; also runs in CI |
 | `make test-integration` | Server tests against a real Postgres in a container |
 | `make test-browser` | Dashboard tests in Chromium against the built server and a real Postgres |
+| `make test-self-hosting` | Runs the commands of `docs/SELF_HOSTING.md`: installs, backs up, destroys the server, restores and compares, then upgrades from the previous release. Needs Docker and ports 80 and 443 |
+| `make image` | Builds the container image |
 | `make build` | Builds `server/bin/kilroy` with the dashboard inside |
 | `make build-android`, `make build-ios` | Build the driver app without signing keys, and check its permissions. CI runs the first when the app changed, and the second when its native code or settings changed and once a day on `main`; the second needs a Mac |
 | `make test-android` | Tries the app from `make build-android` on an Android emulator against a real server, and times the first sync |

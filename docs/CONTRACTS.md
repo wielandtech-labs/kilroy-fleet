@@ -137,7 +137,7 @@ Reference: NXP application note AN12196.
 - For the app, the current template version is the latest one for each vehicle type and inspection type. The vehicle type says which inspection types it still uses.
 - Database triggers give every change to one of these records a revision, in `sync_changes`. Changes to one org are committed in the order of their revisions. A new kind of record in this feed needs its own trigger, and existing records need a revision in the migration that adds it.
 - A cursor holds the org's `sync_epoch` and the last revision that the phone has. The app never reads it. With a cursor that the server does not know, the phone gets everything again.
-- After a restore from a backup, `orgs.sync_epoch` must get a new random value. Otherwise phones miss changes, because the server hands out the same revisions again.
+- After a restore from a backup, `orgs.sync_epoch` must get a new random value, as `kilroy restore` does. Otherwise phones miss changes, because the server hands out the same revisions again.
 - The app gets all pages first and then saves them in one transaction. A record that the server removes stays on the phone, marked as removed, while an unsent inspection there needs it.
 - A tag comes with the SHA-256 of its public ID, in lower-case hex, not the ID itself. The app hashes the ID that it scanned and looks for the result. A list of public IDs would be enough to print copies of every QR code.
 - A tag key, a chip's UID or another secret is never part of this feed.
@@ -282,6 +282,14 @@ An inspection's verification level is the weakest verdict among its required zon
 - A file can be downloaded for 24 hours, by the managers and admins of its org who are signed in. Its content is then deleted, and the record of it 30 days later.
 - A CSV cell that a spreadsheet could run as a formula gets a `'` in front. Every CSV file uses the package `spreadsheet` for that.
 - A new event, status, reason or flag needs a text in `server/internal/exports/en.json`.
+
+## Backups
+
+- A backup is one tar file: `kilroy-backup.json` first, then the photos, the master keys for tags if someone asked for them, the database, and `complete.json` with a hash of all of it. A change that older versions cannot read needs a higher `format`.
+- The database and the list of photos come from one moment. A photo that the storage has lost does not stop a backup, but it is reported.
+- A restore checks the whole file before it touches the database, which must be empty. It fills it in one transaction.
+- What must not come back after a restore goes in `afterLoad` in `server/internal/backup/restore.go`: sessions and links that ended since, and emails that may have been sent since. A new table with such records must be added there.
+- Making and restoring a backup are in the audit log of every org.
 
 ## Signatures
 

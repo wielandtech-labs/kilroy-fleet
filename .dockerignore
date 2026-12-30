@@ -1,0 +1,11 @@
+# Only what deploy/Dockerfile copies.
+*
+!docs
+!server
+!web
+server/bin
+server/internal/dashboard/build/dist
+**/node_modules
+**/.env*
+web/test-results
+web/playwright-report

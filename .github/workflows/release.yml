@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Release
+
+# A tag such as v1.2.3 publishes the container image for amd64 and arm64, signs it, and adds a release
+# page. docs/SELF_HOSTING.md says how to check the signature.
+on:
+  push:
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  # The same test as in CI, because an upgrade can depend on which releases there are.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: git merge-base --is-ancestor HEAD origin/main
+      - run: make test-self-hosting
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # the release page
+      packages: write # the image
+      id-token: write # the signature, which names this workflow and the tag
+    env:
+      IMAGE: ghcr.io/wielandtech-labs/kilroy-fleet
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache: false
+      # The last stage of the image runs a few commands, on arm64 too.
+      - run: docker run --privileged --rm tonistiigi/binfmt --install arm64
+      - run: docker buildx create --use
+      - run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ github.token }}
+      - name: Build and push
+        run: |
+          docker buildx build --file deploy/Dockerfile --platform linux/amd64,linux/arm64 \
+            --build-arg "VERSION=${GITHUB_REF_NAME#v}" --tag "$IMAGE:${GITHUB_REF_NAME#v}" \
+            --provenance mode=max --sbom true --push --metadata-file image.json .
+      - name: Sign
+        run: |
+          go run github.com/sigstore/cosign/v3/cmd/cosign@v3.1.7 sign --yes --recursive \
+            "$IMAGE@$(jq -r '."containerimage.digest"' image.json)"
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "Kilroy Fleet ${GITHUB_REF_NAME#v}"
+        env:
+          GH_TOKEN: ${{ github.token }}

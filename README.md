@@ -9,6 +9,7 @@ The project is at an early stage: this repository holds the plan, the base of th
 | [docs/SPEC.md](docs/SPEC.md) | What the product does, and why |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Milestones, issues and what each one needs first |
 | [docs/CONTRACTS.md](docs/CONTRACTS.md) | Shared names, verdict rules and status changes |
+| [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) | How to install, upgrade, back up and restore your own server |
 | [AGENTS.md](AGENTS.md) | Instructions for coding agents |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to build, test and submit a change |
 | [SECURITY.md](SECURITY.md) | How to report a security problem |
@@ -22,6 +23,8 @@ Start with "Repository scaffold, licenses and CI". The field test of NFC tags on
 
 ## Run the server
 
+To run Kilroy for a fleet, follow the [self-hosting guide](docs/SELF_HOSTING.md). It uses containers, and gets HTTPS certificates by itself. This section describes the server program.
+
 `make build` builds the dashboard and puts it inside one file, `server/bin/kilroy`, which needs only Postgres to run.
 
 | Command | Does |
@@ -31,14 +34,19 @@ Start with "Repository scaffold, licenses and CI". The field test of NFC tags on
 | `kilroy admin reset-link --email dana@example.com` | Prints a new link for choosing a user's password, if the first was lost or has expired |
 | `kilroy verdicts recompute` | Judges all scans again from the stored data, and prints each verdict that would change. Add `--save` to save the new verdicts too; the old ones stay on record. The server can keep running |
 | `kilroy serve` | Runs the server |
+| `kilroy backup --file backup.tar` | Copies the database and all photos to one new file. The server can keep running. `-` as the file means standard output. The master keys for tags are left out, unless you add `--include-tag-keys`. Ends with status 3 if the backup is good but photos were already lost |
+| `kilroy restore --file backup.tar` | Fills an empty database and the photo storage from a backup, or leaves the database as it was if anything is wrong. Run `kilroy migrate` afterwards. Everyone then has to sign in again |
 
-They read their settings from environment variables:
+`backup` and `restore` run `pg_dump` and `psql`, which must be of the version of the database or newer. The container image has them for Postgres 18.
+
+All commands read their settings from environment variables:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `KILROY_DATABASE_URL` | none, required | Postgres address, such as `postgres://user:password@host:5432/kilroy` |
 | `KILROY_PUBLIC_URL` | none, required | Address that people open, such as `https://kilroy.example.com`. It must use HTTPS, except on `localhost` |
 | `KILROY_LISTEN_ADDR` | `127.0.0.1:8080` | Address and port to listen on; `:8080` means every address |
+| `KILROY_METRICS_ADDR` | none | Address and port for [Prometheus metrics](docs/SELF_HOSTING.md#watch-the-server), such as `127.0.0.1:9464`. Do not open it to the internet |
 | `KILROY_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `KILROY_TRUSTED_PROXIES` | none | Networks of the reverse proxies in front of the server, such as `127.0.0.1/32,172.16.0.0/12` |
 | `KILROY_TAG_KEYS` | none | Master keys for secure tags, written `version:key` and separated by commas or line breaks |
@@ -63,7 +71,7 @@ A password link works once, for 24 hours. It opens a page of the dashboard, so `
 
 In `KILROY_TAG_KEYS`, a version is a number from 1 to 255. A key is 64 random hex characters, such as the output of `openssl rand -hex 32`. Keep a copy somewhere safe: without the key that a tag was written with, its codes cannot be checked, and it must be written again.
 
-`kilroy serve` needs either `KILROY_PHOTO_DIR` or the `KILROY_S3` settings. Photos are part of the inspection records, so include the folder or bucket in your backups. Do not make the bucket public, and do not let a web server share the folder: `kilroy serve` shows photos only to signed-in users.
+`kilroy serve` needs either `KILROY_PHOTO_DIR` or the `KILROY_S3` settings. Photos are part of the inspection records, so they are part of `kilroy backup`. Do not make the bucket public, and do not let a web server share the folder: `kilroy serve` shows photos only to signed-in users.
 
 Without a mail server, everything works except email alerts, and events from that time are not sent later. An email that could have been sent just before a crash is not sent again, so that nobody gets it twice; the log then names it.
 
