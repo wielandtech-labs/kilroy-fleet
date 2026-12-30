@@ -30,7 +30,7 @@ export function fakeServer(user: User | null, answers: Record<string, Answer> = 
     next: null,
     answers: {
       'GET /api/v1/meta': () =>
-        Response.json({ server_version: '1.0.0', organization_name: 'Example Freight', minimum_app_version: '0.0.0', public_url: 'https://kilroy.example.com' }),
+        Response.json({ server_version: '1.0.0', organization_name: 'Example Freight', minimum_app_version: '0.0.0', public_url: 'https://kilroy.example.com', work_accounts: false }),
       'GET /api/v1/session': () => (server.user ? Response.json({ user: server.user }) : problem(401, 'unauthenticated')),
       'POST /api/v1/session': () => {
         server.user = server.next

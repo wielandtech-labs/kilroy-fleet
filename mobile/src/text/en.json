@@ -52,7 +52,51 @@
     "wrong": "The email address or password is wrong.",
     "too_many_one": "Too many attempts. Try again in 1 minute.",
     "too_many_other": "Too many attempts. Try again in {{count}} minutes.",
-    "no_connection": "The server did not answer. Check this phone's connection, then try again."
+    "no_connection": "The server did not answer. Check this phone's connection, then try again.",
+    "work_account": "Sign in with your work account",
+    "use_pin": "Sign in with a PIN",
+    "use_email": "Sign in with an email address",
+    "work_account_required": "You can only sign in with your work account."
+  },
+  "pin": {
+    "code": "Driver code",
+    "pin": "PIN",
+    "forgot": "Forgot your driver code or PIN? Ask an admin for a new PIN.",
+    "wrong": "The driver code or PIN is wrong.",
+    "expired": "This PIN was only valid for a few days. Ask an admin for a new one.",
+    "not_set_up": "This phone is not set up for PINs any more. Sign in another way, or ask an admin to set it up again.",
+    "needs_connection": "This phone has no connection to the server, and needs one to check this PIN. Without a connection, you can sign in only if you did so on this phone a short time ago.",
+    "choose": "Choose your own PIN",
+    "choose_text": "Your PIN is your signature on this phone, so do not tell it to anyone. An admin cannot see it.",
+    "new": "New PIN",
+    "new_hint": "6 to 10 digits. Not one digit repeated, and not digits in a row such as 123456.",
+    "repeat": "Repeat the new PIN",
+    "save": "Save and sign in",
+    "back": "Start again",
+    "new_refused": "Choose 6 to 10 digits that are different from the PIN you were given. One digit repeated, or digits in a row such as 123456, do not work.",
+    "different": "The two PINs are not the same.",
+    "new_no_answer": "The server did not answer, so your new PIN may or may not be saved. Check this phone's connection and try again. If your old PIN is wrong then, use the new one."
+  },
+  "work_account": {
+    "not_available": "Signing in with a work account is turned off. Sign in another way.",
+    "provider_unreachable": "The sign-in service of your organization did not answer. Try again in a few minutes.",
+    "cancelled": "The sign-in was cancelled.",
+    "expired": "This sign-in took too long. Try again.",
+    "failed": "Signing in with your work account did not work. Try again, and tell an admin if it goes on.",
+    "email_not_verified": "Your work account does not say that your email address is verified. Ask an admin for help.",
+    "no_account": "Nobody here has the email address of this work account. Ask an admin to add you.",
+    "too_many_attempts": "Too many attempts. Try again in a few minutes."
+  },
+  "set_up_pins": {
+    "open": "Set up for PINs",
+    "title": "Share this phone",
+    "text": "Drivers can then sign in on this phone with a driver code and PIN, also without a connection for a while. Do this only on a phone that belongs to your organization.",
+    "name": "Name of this phone",
+    "name_hint": "You see it in the dashboard under “Connect phones”, where you can also undo this.",
+    "name_missing": "Enter a name for this phone.",
+    "submit": "Set up this phone",
+    "done": "This phone is set up for PINs.",
+    "next": "Sign out now, so that drivers can sign in. You give each of them a driver code and PIN in the dashboard under “Users”."
   },
   "home": {
     "title": "Home",

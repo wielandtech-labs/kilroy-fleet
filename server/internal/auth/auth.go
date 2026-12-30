@@ -36,6 +36,16 @@ var (
 	ErrUserNotFound    = errors.New("no such user")
 	ErrUserInactive    = errors.New("the user is deactivated")
 	ErrResetLink       = errors.New("this link was already used, was replaced by a newer one, or has expired")
+
+	ErrWorkAccountRequired = errors.New("people with this role sign in with their work account")
+	ErrProvider            = errors.New("the server could not read the provider's description; check the issuer address, and if it is in a private network, KILROY_OIDC_ALLOWED_NETWORKS")
+	ErrEmergencyAdmin      = errors.New("the emergency admin must be an active admin who has a password")
+	ErrPhoneNotEnrolled    = errors.New("an admin has to enroll this phone before PINs work on it")
+	ErrPhoneNotFound       = errors.New("no such phone in this organization")
+	ErrNotDriver           = errors.New("only drivers can have a PIN")
+	ErrCodeTaken           = errors.New("another user has this code")
+	ErrPINChangeNeeded     = errors.New("choose a PIN of your own first")
+	ErrPINExpired          = errors.New("this temporary PIN is too old; an admin can make a new one")
 )
 
 const (
@@ -56,6 +66,9 @@ type Store struct {
 	Clock  clock.Clock
 	Logger *slog.Logger
 	Limits *Limits
+
+	Providers *Providers
+	PublicURL string // the address people open, without a slash at the end
 }
 
 // Attempt is someone trying to sign in.
@@ -69,6 +82,7 @@ type Attempt struct {
 type AppTokens struct {
 	Access, Refresh string
 	AccessExpiresAt time.Time
+	PINOfflineDays  *int // only for a session that began with a PIN
 }
 
 // Device is a browser or phone that is signed in.
@@ -80,11 +94,8 @@ type Device struct {
 
 // SignInBrowser returns the token to keep in the browser's cookie.
 func (s Store) SignInBrowser(ctx context.Context, a Attempt) (string, users.User, error) {
-	token, now := rand.Text(), s.Clock.Now()
-	user, err := s.signIn(ctx, a, db.InsertSessionParams{
-		Kind: string(api.DeviceKindBrowser), Name: a.Device, Now: now, ExpiresAt: now.Add(browserMaxIdle),
-		TokenHash: digest(token),
-	})
+	token, session := newBrowserSession(a.Device, s.Clock.Now())
+	user, err := s.signIn(ctx, a, session)
 	return token, user, err
 }
 
@@ -94,14 +105,27 @@ func (s Store) SignInApp(ctx context.Context, a Attempt) (AppTokens, users.User,
 	if err != nil {
 		return AppTokens{}, users.User{}, err
 	}
-	now, family := s.Clock.Now(), rand.Text()
+	tokens, session := newAppSession(name, s.Clock.Now())
+	user, err := s.signIn(ctx, a, session)
+	return tokens, user, err
+}
+
+func newBrowserSession(name string, now time.Time) (string, db.InsertSessionParams) {
+	token := rand.Text()
+	return token, db.InsertSessionParams{
+		Kind: string(api.DeviceKindBrowser), Name: name, Now: now, ExpiresAt: now.Add(browserMaxIdle),
+		TokenHash: digest(token),
+	}
+}
+
+func newAppSession(name string, now time.Time) (AppTokens, db.InsertSessionParams) {
+	family := rand.Text()
 	tokens, refreshHash := newAppTokens(family, now)
-	user, err := s.signIn(ctx, a, db.InsertSessionParams{
+	return tokens, db.InsertSessionParams{
 		Kind: string(api.DeviceKindApp), Name: name, Now: now, ExpiresAt: now.Add(appMaxIdle),
 		TokenHash: digest(tokens.Access), AccessExpiresAt: &tokens.AccessExpiresAt,
 		RefreshFamilyHash: digest(family), RefreshHash: refreshHash,
-	})
-	return tokens, user, err
+	}
 }
 
 // signIn checks the password, then adds the session.
@@ -130,23 +154,35 @@ func (s Store) signIn(ctx context.Context, a Attempt, session db.InsertSessionPa
 		return users.User{}, ErrCredentials
 	}
 
-	if session.ID, err = uuid.NewV7(); err != nil {
+	session.Method, session.ConfirmedAt = access.MethodPassword, &session.Now
+	session.OrgID, session.UserID, session.PasswordHash = found.OrgID, found.ID, found.PasswordHash
+	// Only now, because it would otherwise show which accounts exist.
+	if allowed, err := q.SignInAllowed(ctx, db.SignInAllowedParams{OrgID: found.OrgID, UserID: found.ID, Method: session.Method}); err != nil {
 		return users.User{}, err
+	} else if !allowed {
+		return users.User{}, ErrWorkAccountRequired
 	}
-	session.OrgID, session.UserID, session.PasswordHash = found.OrgID, found.ID, *found.PasswordHash
-	if added, err := q.InsertSession(ctx, session); err != nil {
+	if err := addSession(ctx, q, session); err != nil {
 		return users.User{}, err
-	} else if added == 0 {
-		return users.User{}, ErrCredentials
 	}
 	s.Limits.forget(account)
 	s.Limits.refund(address)
-
-	err = q.DeleteExpiredSessions(ctx, db.DeleteExpiredSessionsParams{OrgID: found.OrgID, UserID: found.ID, Now: session.Now})
-	if err != nil {
-		return users.User{}, err
-	}
 	return s.users().Get(ctx, found.OrgID, found.ID)
+}
+
+// addSession saves a session, and forgets those of the user that have expired. It fails with
+// ErrCredentials if the user may no longer sign in this way.
+func addSession(ctx context.Context, q *db.Queries, session db.InsertSessionParams) error {
+	var err error
+	if session.ID, err = uuid.NewV7(); err != nil {
+		return err
+	}
+	if added, err := q.InsertSession(ctx, session); err != nil {
+		return err
+	} else if added == 0 {
+		return ErrCredentials
+	}
+	return q.DeleteExpiredSessions(ctx, db.DeleteExpiredSessionsParams{OrgID: session.OrgID, UserID: session.UserID, Now: session.Now})
 }
 
 // checkPassword takes as long without a hash as with one.
@@ -186,9 +222,14 @@ func (s Store) Authenticate(ctx context.Context, kind api.DeviceKind, token stri
 			return access.Actor{}, err
 		}
 	}
-	actor := access.Actor{OrgID: row.OrgID, UserID: row.UserID, SessionID: row.ID}
+	actor := access.Actor{OrgID: row.OrgID, UserID: row.UserID, SessionID: row.ID, Method: row.Method}
 	if row.ConfirmedAt != nil {
 		actor.ConfirmedAt = *row.ConfirmedAt
+	}
+	if row.Method == access.MethodPIN {
+		// A short PIN on a shared phone is not enough for anything else that the user may do.
+		actor.Roles = []api.Role{api.RoleDriver}
+		return actor, nil
 	}
 	for _, r := range row.Roles {
 		actor.Roles = append(actor.Roles, api.Role(r))
@@ -238,7 +279,26 @@ func (s Store) Refresh(ctx context.Context, refresh string) (AppTokens, users.Us
 		return AppTokens{}, users.User{}, ErrUnauthenticated
 	}
 	user, err := s.users().Get(ctx, row.OrgID, row.UserID)
-	return tokens, user, err
+	if err != nil || row.Method != access.MethodPIN {
+		return tokens, user, err
+	}
+	tokens.PINOfflineDays, err = s.pinOfflineDays(ctx, row.OrgID)
+	return tokens, asDriver(user), err
+}
+
+// User returns the actor as their session sees them.
+func (s Store) User(ctx context.Context, actor access.Actor) (users.User, error) {
+	user, err := s.users().Get(ctx, actor.OrgID, actor.UserID)
+	if actor.Method == access.MethodPIN {
+		user = asDriver(user)
+	}
+	return user, err
+}
+
+// asDriver leaves only what a session that began with a PIN may do.
+func asDriver(u users.User) users.User {
+	u.Roles, u.Permissions = []string{string(api.RoleDriver)}, []string{}
+	return u
 }
 
 // SignOut ends the actor's own session.

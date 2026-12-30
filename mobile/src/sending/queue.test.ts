@@ -5,6 +5,7 @@ import type { FleetDatabase } from '../fleet/database'
 import { Fleet } from '../fleet/fleet'
 import { photoFile } from '../photos/photos'
 import { Session } from '../session/session'
+import { PinServer } from '../test/pins'
 import { FakeServer, json, kilroyUrl, refuse, tagText, walkaroundFleet } from '../test/server'
 import { newId } from '../walkaround/ids'
 import {
@@ -577,4 +578,75 @@ test('nothing is sent while the server wants a newer app', async () => {
   server.routes['GET /api/v1/meta'] = meta
   await phone.goOnline()
   expect(await phone.states()).toEqual(['sent'])
+})
+
+describe('on a phone that drivers share', () => {
+  let shared: PinServer
+  async function sharedPhone() {
+    shared = new PinServer()
+    server = shared
+    server.routes['GET /api/v1/sync/reference'] = () => json(200, walkaroundFleet)
+    const phone = await signedIn()
+    await phone.session.setUpPins('Yard phone 3')
+    await phone.session.signOut()
+    return phone
+  }
+
+  test("work of driver A is sent as driver A after driver B signed in, next to B's own", async () => {
+    let phone = await sharedPhone()
+    await phone.session.signInWithPin('A1', '493817')
+    await phone.fleet.sync()
+    await phone.goOffline()
+    await signTractor(phone)
+    await phone.session.signOut()
+
+    server.online = true
+    await phone.session.signInWithPin('B2', '205964')
+    server.online = false
+    await phone.session.check()
+    await signTractor(phone, { vehicle: 'vehicle-2' })
+    phone = await restart(phone)
+    expect(phone.user).toBe('ben')
+    shared.expire('ana')
+    await phone.goOnline()
+    expect(await phone.states()).toEqual(['sent', 'sent'])
+    expect([...server.inspections.values()].map(({ id, signature }) => [signature.signer_id, shared.sentBy.get(id)]).toSorted()).toEqual([
+      ['ana', 'ana'],
+      ['ben', 'ben'],
+    ])
+    expect(phone.user).toBe('ben')
+  })
+
+  test('work goes on being sent while nobody is signed in', async () => {
+    const phone = await sharedPhone()
+    await phone.session.signInWithPin('A1', '493817')
+    await phone.fleet.sync()
+    await phone.goOffline()
+    await signTractor(phone)
+    await phone.session.signOut()
+    await phone.goOnline()
+    expect(await phone.states()).toEqual(['sent'])
+    expect([...shared.sentBy.values()]).toEqual(['ana'])
+  })
+
+  test('work of a driver whose session ended waits for them, and does not hold up others', async () => {
+    const phone = await sharedPhone()
+    await phone.session.signInWithPin('A1', '493817')
+    await phone.fleet.sync()
+    await phone.goOffline()
+    await signTractor(phone)
+    await phone.session.signOut()
+    shared.endSessions('ana')
+    server.online = true
+    await phone.session.signInWithPin('B2', '205964')
+    await signTractor(phone, { vehicle: 'vehicle-2' })
+    await phone.goOnline()
+    expect([...shared.sentBy.values()]).toEqual(['ben'])
+    expect(await phone.read((database) => countUnsent(database, 'ana'))).toEqual({ waiting: 1, attention: 0 })
+
+    await phone.session.signOut()
+    await phone.session.signInWithPin('A1', '493817')
+    await phone.settle()
+    expect([...shared.sentBy.values()].toSorted()).toEqual(['ana', 'ben'])
+  })
 })

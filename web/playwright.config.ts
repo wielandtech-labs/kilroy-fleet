@@ -26,6 +26,8 @@ export default defineConfig({
     // Counts what the tests before it left.
     { name: 'today', testMatch: 'today.spec.ts', dependencies: ['holds'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     { name: 'alerts', testMatch: 'alerts.spec.ts', dependencies: ['today'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
+    // Adds a user, whom the tests before it do not expect.
+    { name: 'sign-in', testMatch: 'sign-in.spec.ts', dependencies: ['alerts'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     { name: 'components', testMatch: 'components.spec.ts', use: { baseURL: galleryURL } },
   ],
 })

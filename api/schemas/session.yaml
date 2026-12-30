@@ -49,6 +49,11 @@ AppSession:
     refresh_token:
       type: string
       description: Trade this for new tokens. It works once, within 90 days.
+    pin_offline_days:
+      type: integer
+      description: >-
+        Only for a session that began with a PIN: how many days after that the driver can sign in
+        on this phone without a connection.
 
 RefreshRequest:
   type: object

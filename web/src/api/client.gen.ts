@@ -131,6 +131,8 @@ export interface AppSession {
   /** Send this as `Authorization: Bearer ...`. It works for one hour. */
   access_token: string;
   access_token_expires_at: string;
+  /** Only for a session that began with a PIN: how many days after that the driver can sign in on this phone without a connection. */
+  pin_offline_days?: number;
   /** Trade this for new tokens. It works once, within 90 days. */
   refresh_token: string;
   user: User;
@@ -452,6 +454,27 @@ export interface Device {
 
 export interface DeviceList {
   items: Device[];
+  next_cursor: NextCursor | null;
+}
+
+/**
+ * The one admin whose password always works, in case the provider does not. Needed as soon as a role requires a work account.
+ * @nullable
+ */
+export type EmergencyAdmin = string | null;
+
+/**
+ * A phone on which drivers can sign in with a PIN.
+ */
+export interface EnrolledPhone {
+  enrolled_at: string;
+  enrolled_by: Id;
+  id: Id;
+  name: string;
+}
+
+export interface EnrolledPhoneList {
+  items: EnrolledPhone[];
   next_cursor: NextCursor | null;
 }
 
@@ -844,6 +867,8 @@ export interface Meta {
   /** The address that people and the driver app use for this server, without a slash at the end. */
   public_url: string;
   server_version: string;
+  /** Whether people can sign in with a work account. */
+  work_accounts: boolean;
 }
 
 export interface NewAmendment {
@@ -904,6 +929,14 @@ export interface NewDefectWork {
   revision: DefectRevision;
 }
 
+export interface NewEnrolledPhone {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  name: string;
+}
+
 export interface NewExcuse {
   /**
      * @minLength 1
@@ -917,6 +950,15 @@ export interface NewExcuse {
  * @maxLength 128
  */
 export type NewPassword = string;
+
+export interface NewPin {
+  /**
+     * Letters, digits and hyphens. Unique in the organization, and stored in capitals.
+     * @minLength 1
+     * @maxLength 20
+     */
+  driver_code: string;
+}
 
 /**
  * No two active sites share one, ignoring case.
@@ -1076,6 +1118,39 @@ export interface PersonList {
   next_cursor: NextCursor | null;
 }
 
+export interface PhoneEnrollment {
+  phone: EnrolledPhone;
+  /** Proves that a request comes from this phone. It cannot be shown again. */
+  phone_secret: string;
+}
+
+export interface PinCredentials {
+  driver_code: string;
+  /** Replaces the PIN, with 6 to 10 digits. Needed if the PIN is temporary. */
+  new_pin?: string;
+  phone_secret: string;
+  pin: string;
+}
+
+/**
+ * How many days after signing in with a PIN a driver can sign in on the same phone without a connection. With 0, signing in always needs one.
+ * @minimum 0
+ * @maximum 30
+ */
+export type PinOfflineDays = number;
+
+/**
+ * `temporary` until the driver has signed in and chosen their own PIN.
+ */
+export type PinStatus = typeof PinStatus[keyof typeof PinStatus];
+
+
+export const PinStatus = {
+  none: 'none',
+  temporary: 'temporary',
+  chosen: 'chosen',
+} as const;
+
 /**
  * An error, as RFC 9457 problem details.
  */
@@ -1207,6 +1282,60 @@ export interface ScheduleList {
 
 export interface Session {
   user: User;
+}
+
+/**
+ * The OpenID Connect provider that holds the organization's work accounts.
+ */
+export interface WorkAccountProvider {
+  /**
+     * @minLength 1
+     * @maxLength 500
+     */
+  client_id: string;
+  /**
+     * The provider's issuer address, exactly as it writes it. It must start with https://.
+     * @maxLength 500
+     */
+  issuer: string;
+}
+
+/**
+ * Whoever holds one of these roles can only sign in with a work account. With `driver`, PINs stop working too.
+ */
+export type WorkAccountRoles = Role[];
+
+export interface SignInSettings {
+  emergency_admin_id: EmergencyAdmin | null;
+  pin_offline_days: PinOfflineDays;
+  /** Null if nobody can sign in with a work account. The client secret is never returned. */
+  provider: WorkAccountProvider | null;
+  /** The address to allow at the provider. */
+  redirect_uri: string;
+  work_account_roles: WorkAccountRoles;
+}
+
+export interface WorkAccountProviderChange {
+  /**
+     * @minLength 1
+     * @maxLength 500
+     */
+  client_id: string;
+  /**
+     * Leave it out to keep the current one, which works only if the issuer stays the same.
+     * @minLength 1
+     * @maxLength 1000
+     */
+  client_secret?: string;
+  /** @maxLength 500 */
+  issuer: string;
+}
+
+export interface SignInSettingsChange {
+  emergency_admin_id: EmergencyAdmin | null;
+  pin_offline_days: PinOfflineDays;
+  provider: WorkAccountProviderChange | null;
+  work_account_roles: WorkAccountRoles;
 }
 
 /**
@@ -1661,6 +1790,13 @@ export interface TemplateVersionList {
   next_cursor: NextCursor | null;
 }
 
+export interface TemporaryPin {
+  driver_code: string;
+  expires_at: string;
+  /** Works for one sign-in, at which the driver chooses their own. */
+  pin: string;
+}
+
 export interface Today {
   /** The server's time when it counted. */
   as_of: string;
@@ -1714,6 +1850,20 @@ export interface UserChanges {
 export interface UserList {
   items: User[];
   next_cursor: NextCursor | null;
+}
+
+/**
+ * The ways to sign in that a user has, apart from a password.
+ */
+export interface UserSignIn {
+  /**
+     * What the driver types together with the PIN. Null without a PIN.
+     * @nullable
+     */
+  driver_code: string | null;
+  pin_status: PinStatus;
+  /** Whether the user has signed in with a work account of the current provider, which is then linked to them. */
+  work_account: boolean;
 }
 
 export interface VehicleChanges {
@@ -1869,6 +2019,17 @@ export interface WebhookList {
   next_cursor: NextCursor | null;
 }
 
+export interface WorkAccountCode {
+  code: string;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  device_name: string;
+  /** The text whose hash the app sent as `app_challenge`. */
+  verifier: string;
+}
+
 /**
  * The request failed.
  */
@@ -1955,6 +2116,17 @@ export type ListDevicesParams = {
   cursor?: CursorParameter;
 };
 
+export type ListEnrolledPhonesParams = {
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
 export type ListExpectedInspectionsParams = {
   /** Leave out other days. */
   day?: Day;
@@ -2024,6 +2196,32 @@ export type ListInspectionsParams = {
   limit?: LimitParameter;
   /** The `next_cursor` of the previous page. Leave it out for the first page. */
   cursor?: CursorParameter;
+};
+
+export type FinishWorkAccountSignInParams = {
+  /** From the start of the sign-in. */
+  state?: string;
+  /** The provider's code. */
+  code?: string;
+  /** Why the provider refused. */
+  error?: string;
+  /** The provider's issuer address, which not every provider sends. */
+  iss?: string;
+};
+
+export type StartWorkAccountSignInParams = {
+  /**
+   * The page of the dashboard to open afterwards, such as /defects.
+   * @maxLength 2000
+   */
+  return_to?: string;
+  /** Asks the person to sign in again even if the provider still knows them, which signing a certification needs. */
+  confirm?: boolean;
+  /**
+   * For the driver app: the SHA-256 of a random text, in base64url without padding. The browser then opens the app with a `code`.
+   * @pattern ^[A-Za-z0-9_-]{43}$
+   */
+  app_challenge?: string;
 };
 
 export type ListPeopleParams = {
@@ -2337,6 +2535,55 @@ export const signInApp = async (appCredentials: AppCredentials, options?: Reques
 
 
 
+export type signInPinResponse200 = {
+  data: AppSession
+  status: 200
+}
+
+export type signInPinResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type signInPinResponseSuccess = (signInPinResponse200) & {
+  headers: Headers;
+};
+export type signInPinResponseError = (signInPinResponseDefault) & {
+  headers: Headers;
+};
+
+export type signInPinResponse = (signInPinResponseSuccess | signInPinResponseError)
+
+export const getSignInPinUrl = () => {
+
+
+
+
+  return `/api/v1/app-session/pin`
+}
+
+/**
+ * Works only on a phone that an admin enrolled, and otherwise fails with `phone_not_enrolled`. The session has the role `driver` and no other, whatever else the user may do. Fails with `invalid_credentials`, whether the code or the PIN is wrong, with `too_many_attempts` after repeated failures for a code or on a phone, with `pin_change_needed` if the PIN is temporary and `new_pin` is missing, with `pin_expired` if it is too old, and with `work_account_required` if drivers need a work account.
+ * @summary Sign in to the driver app with a code and PIN
+ */
+export const signInPin = async (pinCredentials: PinCredentials, options?: RequestInit): Promise<signInPinResponse> => {
+
+  const res = await fetch(getSignInPinUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', pinCredentials, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: signInPinResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as signInPinResponse
+}
+
+
+
 export type refreshAppSessionResponse200 = {
   data: AppSession
   status: 200
@@ -2382,6 +2629,55 @@ export const refreshAppSession = async (refreshRequest: RefreshRequest, options?
 
   const data: refreshAppSessionResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as refreshAppSessionResponse
+}
+
+
+
+export type signInWorkAccountResponse200 = {
+  data: AppSession
+  status: 200
+}
+
+export type signInWorkAccountResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type signInWorkAccountResponseSuccess = (signInWorkAccountResponse200) & {
+  headers: Headers;
+};
+export type signInWorkAccountResponseError = (signInWorkAccountResponseDefault) & {
+  headers: Headers;
+};
+
+export type signInWorkAccountResponse = (signInWorkAccountResponseSuccess | signInWorkAccountResponseError)
+
+export const getSignInWorkAccountUrl = () => {
+
+
+
+
+  return `/api/v1/app-session/work-account`
+}
+
+/**
+ * Trades the code that the browser gave to the app. It works once, within 2 minutes. Fails with `invalid_credentials`.
+ * @summary Finish signing in to the driver app with a work account
+ */
+export const signInWorkAccount = async (workAccountCode: WorkAccountCode, options?: RequestInit): Promise<signInWorkAccountResponse> => {
+
+  const res = await fetch(getSignInWorkAccountUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', workAccountCode, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: signInWorkAccountResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as signInWorkAccountResponse
 }
 
 
@@ -2739,7 +3035,7 @@ export const getCertifyDefectUrl = (defectId: Id,) => {
 }
 
 /**
- * Anyone with the permission `certify_repairs`, whatever their role. No role includes it, not even admin. This is the only way to resolve a defect. The signature covers the defect and its history up to `revision`, and cannot be changed or removed. Fails with `confirmation_needed` if the user did not enter their password in the last 5 minutes; confirm it and send this again. Fails with `statement_changed` if `statement_version` is not the latest, with `defect_not_pending` if the defect is resolved or closed, and with `defect_changed` if `revision` is not the latest.
+ * Anyone with the permission `certify_repairs`, whatever their role. No role includes it, not even admin. This is the only way to resolve a defect. The signature covers the defect and its history up to `revision`, and cannot be changed or removed. Fails with `confirmation_needed` if the user did not enter their password in the last 5 minutes; confirm it and send this again. Someone who uses a work account gets `work_account_confirmation_needed` instead, and signs in there again. Fails with `statement_changed` if `statement_version` is not the latest, with `defect_not_pending` if the defect is resolved or closed, and with `defect_changed` if `revision` is not the latest.
  * @summary Sign that a defect was repaired or needs no repair
  */
 export const certifyDefect = async (defectId: Id,
@@ -3119,6 +3415,164 @@ export const revokeDevice = async (deviceId: Id, options?: RequestInit): Promise
 
   const data: revokeDeviceResponse['data'] = body ? JSON.parse(body) : undefined
   return { data, status: res.status, headers: res.headers } as revokeDeviceResponse
+}
+
+
+
+export type listEnrolledPhonesResponse200 = {
+  data: EnrolledPhoneList
+  status: 200
+}
+
+export type listEnrolledPhonesResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listEnrolledPhonesResponseSuccess = (listEnrolledPhonesResponse200) & {
+  headers: Headers;
+};
+export type listEnrolledPhonesResponseError = (listEnrolledPhonesResponseDefault) & {
+  headers: Headers;
+};
+
+export type listEnrolledPhonesResponse = (listEnrolledPhonesResponseSuccess | listEnrolledPhonesResponseError)
+
+export const getListEnrolledPhonesUrl = (params?: ListEnrolledPhonesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/enrolled-phones?${stringifiedParams}` : `/api/v1/enrolled-phones`
+}
+
+/**
+ * Admins only. The earliest come first.
+ * @summary List the phones on which drivers can use a PIN
+ */
+export const listEnrolledPhones = async (params?: ListEnrolledPhonesParams, options?: RequestInit): Promise<listEnrolledPhonesResponse> => {
+
+  const res = await fetch(getListEnrolledPhonesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listEnrolledPhonesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listEnrolledPhonesResponse
+}
+
+
+
+export type enrollPhoneResponse201 = {
+  data: PhoneEnrollment
+  status: 201
+}
+
+export type enrollPhoneResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 201>
+}
+
+export type enrollPhoneResponseSuccess = (enrollPhoneResponse201) & {
+  headers: Headers;
+};
+export type enrollPhoneResponseError = (enrollPhoneResponseDefault) & {
+  headers: Headers;
+};
+
+export type enrollPhoneResponse = (enrollPhoneResponseSuccess | enrollPhoneResponseError)
+
+export const getEnrollPhoneUrl = () => {
+
+
+
+
+  return `/api/v1/enrolled-phones`
+}
+
+/**
+ * Admins only. The driver app sends this from the phone itself, and keeps the secret.
+ * @summary Let drivers sign in with a PIN on this phone
+ */
+export const enrollPhone = async (newEnrolledPhone: NewEnrolledPhone, options?: RequestInit): Promise<enrollPhoneResponse> => {
+
+  const res = await fetch(getEnrollPhoneUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newEnrolledPhone, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: enrollPhoneResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as enrollPhoneResponse
+}
+
+
+
+export type removeEnrolledPhoneResponse204 = {
+  data: void
+  status: 204
+}
+
+export type removeEnrolledPhoneResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type removeEnrolledPhoneResponseSuccess = (removeEnrolledPhoneResponse204) & {
+  headers: Headers;
+};
+export type removeEnrolledPhoneResponseError = (removeEnrolledPhoneResponseDefault) & {
+  headers: Headers;
+};
+
+export type removeEnrolledPhoneResponse = (removeEnrolledPhoneResponseSuccess | removeEnrolledPhoneResponseError)
+
+export const getRemoveEnrolledPhoneUrl = (enrolledPhoneId: Id,) => {
+
+
+
+
+  return `/api/v1/enrolled-phones/${enrolledPhoneId}`
+}
+
+/**
+ * Admins only. Ends every session that began with a PIN on the phone.
+ * @summary Stop PIN sign-in on a phone
+ */
+export const removeEnrolledPhone = async (enrolledPhoneId: Id, options?: RequestInit): Promise<removeEnrolledPhoneResponse> => {
+
+  const res = await fetch(getRemoveEnrolledPhoneUrl(enrolledPhoneId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: removeEnrolledPhoneResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as removeEnrolledPhoneResponse
 }
 
 
@@ -3658,6 +4112,118 @@ export const getMeta = async ( options?: RequestInit): Promise<getMetaResponse> 
 
 
 
+export type finishWorkAccountSignInResponse302 = {
+  data: void
+  status: 302
+}
+
+export type finishWorkAccountSignInResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 302>
+}
+
+;
+export type finishWorkAccountSignInResponseError = (finishWorkAccountSignInResponse302 | finishWorkAccountSignInResponseDefault) & {
+  headers: Headers;
+};
+
+export type finishWorkAccountSignInResponse = (finishWorkAccountSignInResponseError)
+
+export const getFinishWorkAccountSignInUrl = (params?: FinishWorkAccountSignInParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/oidc/callback?${stringifiedParams}` : `/api/v1/oidc/callback`
+}
+
+/**
+ * The provider sends the browser here. The first time, the work account is linked to the user with the same email address, if the provider has verified it.
+ * @summary Come back from the provider
+ */
+export const finishWorkAccountSignIn = async (params?: FinishWorkAccountSignInParams, options?: RequestInit): Promise<finishWorkAccountSignInResponse> => {
+
+  const res = await fetch(getFinishWorkAccountSignInUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: finishWorkAccountSignInResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as finishWorkAccountSignInResponse
+}
+
+
+
+export type startWorkAccountSignInResponse302 = {
+  data: void
+  status: 302
+}
+
+export type startWorkAccountSignInResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 302>
+}
+
+;
+export type startWorkAccountSignInResponseError = (startWorkAccountSignInResponse302 | startWorkAccountSignInResponseDefault) & {
+  headers: Headers;
+};
+
+export type startWorkAccountSignInResponse = (startWorkAccountSignInResponseError)
+
+export const getStartWorkAccountSignInUrl = (params?: StartWorkAccountSignInParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/oidc/start?${stringifiedParams}` : `/api/v1/oidc/start`
+}
+
+/**
+ * A page to open in a browser, not to fetch. Problems lead back to the dashboard or the app, with a `problem` in the address: `not_available`, `provider_unreachable`, `cancelled`, `expired`, `failed`, `email_not_verified`, `no_account`, `not_confirmed` or `too_many_attempts`.
+ * @summary Go to the provider to sign in with a work account
+ */
+export const startWorkAccountSignIn = async (params?: StartWorkAccountSignInParams, options?: RequestInit): Promise<startWorkAccountSignInResponse> => {
+
+  const res = await fetch(getStartWorkAccountSignInUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: startWorkAccountSignInResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as startWorkAccountSignInResponse
+}
+
+
+
 export type changePasswordResponse204 = {
   data: void
   status: 204
@@ -3735,7 +4301,7 @@ export const getConfirmPasswordUrl = () => {
 }
 
 /**
- * Signing a certification needs a password that was entered on the same device within the last 5 minutes. Signing in counts too. Fails with `invalid_credentials` if the password is wrong, and with `too_many_attempts` after repeated failures.
+ * Signing a certification needs a password that was entered on the same device within the last 5 minutes. Signing in counts too. Whoever signed in with a work account signs in there again instead, with `confirm`. Fails with `invalid_credentials` if the password is wrong, and with `too_many_attempts` after repeated failures.
  * @summary Enter your password again
  */
 export const confirmPassword = async (passwordConfirmation: PasswordConfirmation, options?: RequestInit): Promise<confirmPasswordResponse> => {
@@ -4217,7 +4783,7 @@ export const getSignInUrl = () => {
 }
 
 /**
- * Sets the session cookie. Fails with `invalid_credentials`, whether the account or the password is wrong, and with `too_many_attempts` after repeated failures; the `Retry-After` header then gives the seconds to wait. The session ends after 24 hours without use, or 30 days after signing in.
+ * Sets the session cookie. Fails with `invalid_credentials`, whether the account or the password is wrong, with `work_account_required` if the user's role needs a work account, and with `too_many_attempts` after repeated failures; the `Retry-After` header then gives the seconds to wait. The session ends after 24 hours without use, or 30 days after signing in.
  * @summary Sign in to the dashboard
  */
 export const signIn = async (credentials: Credentials, options?: RequestInit): Promise<signInResponse> => {
@@ -4234,6 +4800,106 @@ export const signIn = async (credentials: Credentials, options?: RequestInit): P
 
   const data: signInResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as signInResponse
+}
+
+
+
+export type getSignInSettingsResponse200 = {
+  data: SignInSettings
+  status: 200
+}
+
+export type getSignInSettingsResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getSignInSettingsResponseSuccess = (getSignInSettingsResponse200) & {
+  headers: Headers;
+};
+export type getSignInSettingsResponseError = (getSignInSettingsResponseDefault) & {
+  headers: Headers;
+};
+
+export type getSignInSettingsResponse = (getSignInSettingsResponseSuccess | getSignInSettingsResponseError)
+
+export const getGetSignInSettingsUrl = () => {
+
+
+
+
+  return `/api/v1/sign-in-settings`
+}
+
+/**
+ * Admins only.
+ * @summary Get how people can sign in
+ */
+export const getSignInSettings = async ( options?: RequestInit): Promise<getSignInSettingsResponse> => {
+
+  const res = await fetch(getGetSignInSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getSignInSettingsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getSignInSettingsResponse
+}
+
+
+
+export type saveSignInSettingsResponse200 = {
+  data: SignInSettings
+  status: 200
+}
+
+export type saveSignInSettingsResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type saveSignInSettingsResponseSuccess = (saveSignInSettingsResponse200) & {
+  headers: Headers;
+};
+export type saveSignInSettingsResponseError = (saveSignInSettingsResponseDefault) & {
+  headers: Headers;
+};
+
+export type saveSignInSettingsResponse = (saveSignInSettingsResponseSuccess | saveSignInSettingsResponseError)
+
+export const getSaveSignInSettingsUrl = () => {
+
+
+
+
+  return `/api/v1/sign-in-settings`
+}
+
+/**
+ * Admins only. Replaces all settings. People whose role now requires a work account are signed out if they used a password or a PIN. Fails with `provider_unreachable` if a new issuer does not describe itself as an OpenID Connect provider, and with `emergency_admin` if a role requires a work account but the emergency admin is not an active admin with a password.
+ * @summary Change how people can sign in
+ */
+export const saveSignInSettings = async (signInSettingsChange: SignInSettingsChange, options?: RequestInit): Promise<saveSignInSettingsResponse> => {
+
+  const res = await fetch(getSaveSignInSettingsUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', signInSettingsChange, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: saveSignInSettingsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as saveSignInSettingsResponse
 }
 
 
@@ -6122,6 +6788,209 @@ export const createPasswordReset = async (userId: Id, options?: RequestInit): Pr
 
   const data: createPasswordResetResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as createPasswordResetResponse
+}
+
+
+
+export type removePinResponse204 = {
+  data: void
+  status: 204
+}
+
+export type removePinResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type removePinResponseSuccess = (removePinResponse204) & {
+  headers: Headers;
+};
+export type removePinResponseError = (removePinResponseDefault) & {
+  headers: Headers;
+};
+
+export type removePinResponse = (removePinResponseSuccess | removePinResponseError)
+
+export const getRemovePinUrl = (userId: Id,) => {
+
+
+
+
+  return `/api/v1/users/${userId}/pin`
+}
+
+/**
+ * Admins only. Ends the sessions that began with it.
+ * @summary Take a driver's PIN away
+ */
+export const removePin = async (userId: Id, options?: RequestInit): Promise<removePinResponse> => {
+
+  const res = await fetch(getRemovePinUrl(userId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: removePinResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as removePinResponse
+}
+
+
+
+export type issuePinResponse200 = {
+  data: TemporaryPin
+  status: 200
+}
+
+export type issuePinResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type issuePinResponseSuccess = (issuePinResponse200) & {
+  headers: Headers;
+};
+export type issuePinResponseError = (issuePinResponseDefault) & {
+  headers: Headers;
+};
+
+export type issuePinResponse = (issuePinResponseSuccess | issuePinResponseError)
+
+export const getIssuePinUrl = (userId: Id,) => {
+
+
+
+
+  return `/api/v1/users/${userId}/pin`
+}
+
+/**
+ * Admins only. The PIN works for 7 days, until the driver signs in and chooses their own. It replaces any earlier PIN at once, and ends the sessions that began with one. The admin passes it on, because the server does not send it. Fails with `not_a_driver`, `user_inactive`, or `driver_code_taken` if another user has the code.
+ * @summary Give a driver a code and a temporary PIN
+ */
+export const issuePin = async (userId: Id,
+    newPin: NewPin, options?: RequestInit): Promise<issuePinResponse> => {
+
+  const res = await fetch(getIssuePinUrl(userId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', newPin, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: issuePinResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as issuePinResponse
+}
+
+
+
+export type getUserSignInResponse200 = {
+  data: UserSignIn
+  status: 200
+}
+
+export type getUserSignInResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getUserSignInResponseSuccess = (getUserSignInResponse200) & {
+  headers: Headers;
+};
+export type getUserSignInResponseError = (getUserSignInResponseDefault) & {
+  headers: Headers;
+};
+
+export type getUserSignInResponse = (getUserSignInResponseSuccess | getUserSignInResponseError)
+
+export const getGetUserSignInUrl = (userId: Id,) => {
+
+
+
+
+  return `/api/v1/users/${userId}/sign-in`
+}
+
+/**
+ * Admins only.
+ * @summary Get a user's ways to sign in
+ */
+export const getUserSignIn = async (userId: Id, options?: RequestInit): Promise<getUserSignInResponse> => {
+
+  const res = await fetch(getGetUserSignInUrl(userId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getUserSignInResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getUserSignInResponse
+}
+
+
+
+export type unlinkWorkAccountResponse204 = {
+  data: void
+  status: 204
+}
+
+export type unlinkWorkAccountResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type unlinkWorkAccountResponseSuccess = (unlinkWorkAccountResponse204) & {
+  headers: Headers;
+};
+export type unlinkWorkAccountResponseError = (unlinkWorkAccountResponseDefault) & {
+  headers: Headers;
+};
+
+export type unlinkWorkAccountResponse = (unlinkWorkAccountResponseSuccess | unlinkWorkAccountResponseError)
+
+export const getUnlinkWorkAccountUrl = (userId: Id,) => {
+
+
+
+
+  return `/api/v1/users/${userId}/work-account`
+}
+
+/**
+ * Admins only. Ends the sessions that began with it. The next work account with the user's verified email address is linked instead.
+ * @summary Unlink a user's work account
+ */
+export const unlinkWorkAccount = async (userId: Id, options?: RequestInit): Promise<unlinkWorkAccountResponse> => {
+
+  const res = await fetch(getUnlinkWorkAccountUrl(userId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: unlinkWorkAccountResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as unlinkWorkAccountResponse
 }
 
 

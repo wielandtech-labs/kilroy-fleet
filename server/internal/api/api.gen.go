@@ -464,6 +464,27 @@ func (e Permission) Valid() bool {
 	}
 }
 
+// Defines values for PinStatus.
+const (
+	PinStatusChosen    PinStatus = "chosen"
+	PinStatusNone      PinStatus = "none"
+	PinStatusTemporary PinStatus = "temporary"
+)
+
+// Valid indicates whether the value is a known member of the PinStatus enum.
+func (e PinStatus) Valid() bool {
+	switch e {
+	case PinStatusChosen:
+		return true
+	case PinStatusNone:
+		return true
+	case PinStatusTemporary:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Role.
 const (
 	RoleAdmin    Role = "admin"
@@ -812,6 +833,9 @@ type AppSession struct {
 	AccessToken          string    `json:"access_token"`
 	AccessTokenExpiresAt time.Time `json:"access_token_expires_at"`
 
+	// PinOfflineDays Only for a session that began with a PIN: how many days after that the driver can sign in on this phone without a connection.
+	PinOfflineDays *int `json:"pin_offline_days,omitempty"`
+
 	// RefreshToken Trade this for new tokens. It works once, within 90 days.
 	RefreshToken string `json:"refresh_token"`
 	User         User   `json:"user"`
@@ -1159,6 +1183,33 @@ type DeviceKind string
 // DeviceList defines model for DeviceList.
 type DeviceList struct {
 	Items []Device `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// EmergencyAdmin The one admin whose password always works, in case the provider does not. Needed as soon as a role requires a work account.
+type EmergencyAdmin = openapi_types.UUID
+
+// EnrolledPhone A phone on which drivers can sign in with a PIN.
+type EnrolledPhone struct {
+	EnrolledAt time.Time `json:"enrolled_at"`
+
+	// EnrolledBy A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	EnrolledBy Id `json:"enrolled_by"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id   Id     `json:"id"`
+	Name string `json:"name"`
+}
+
+// EnrolledPhoneList defines model for EnrolledPhoneList.
+type EnrolledPhoneList struct {
+	Items []EnrolledPhone `json:"items"`
 
 	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
 	NextCursor *NextCursor `json:"next_cursor"`
@@ -1538,6 +1589,9 @@ type Meta struct {
 
 	// ServerVersion Example: 1.4.0
 	ServerVersion string `json:"server_version"`
+
+	// WorkAccounts Whether people can sign in with a work account.
+	WorkAccounts bool `json:"work_accounts"`
 }
 
 // MeterUnit defines model for MeterUnit.
@@ -1642,6 +1696,12 @@ type NewDefectWork struct {
 	Revision DefectRevision `json:"revision"`
 }
 
+// NewEnrolledPhone defines model for NewEnrolledPhone.
+type NewEnrolledPhone struct {
+	// Name Example: Yard phone 3
+	Name string `json:"name"`
+}
+
 // NewExcuse defines model for NewExcuse.
 type NewExcuse struct {
 	// Reason Example: The truck was in the shop
@@ -1650,6 +1710,14 @@ type NewExcuse struct {
 
 // NewPassword defines model for NewPassword.
 type NewPassword = string
+
+// NewPin defines model for NewPin.
+type NewPin struct {
+	// DriverCode Letters, digits and hyphens. Unique in the organization, and stored in capitals.
+	//
+	// Example: D42
+	DriverCode string `json:"driver_code"`
+}
 
 // NewSite defines model for NewSite.
 type NewSite struct {
@@ -1847,8 +1915,33 @@ type PersonList struct {
 	NextCursor *NextCursor `json:"next_cursor"`
 }
 
+// PhoneEnrollment defines model for PhoneEnrollment.
+type PhoneEnrollment struct {
+	// Phone A phone on which drivers can sign in with a PIN.
+	Phone EnrolledPhone `json:"phone"`
+
+	// PhoneSecret Proves that a request comes from this phone. It cannot be shown again.
+	PhoneSecret string `json:"phone_secret"`
+}
+
 // PhotoIds The photos do not have to be uploaded yet.
 type PhotoIds = []Id
+
+// PinCredentials defines model for PinCredentials.
+type PinCredentials struct {
+	DriverCode string `json:"driver_code"`
+
+	// NewPin Replaces the PIN, with 6 to 10 digits. Needed if the PIN is temporary.
+	NewPin      *string `json:"new_pin,omitempty"`
+	PhoneSecret string  `json:"phone_secret"`
+	Pin         string  `json:"pin"`
+}
+
+// PinOfflineDays How many days after signing in with a PIN a driver can sign in on the same phone without a connection. With 0, signing in always needs one.
+type PinOfflineDays = int
+
+// PinStatus `temporary` until the driver has signed in and chosen their own PIN.
+type PinStatus string
 
 // Problem An error, as RFC 9457 problem details.
 type Problem struct {
@@ -2063,6 +2156,39 @@ type ScheduledInspection struct {
 // Session defines model for Session.
 type Session struct {
 	User User `json:"user"`
+}
+
+// SignInSettings defines model for SignInSettings.
+type SignInSettings struct {
+	// EmergencyAdminId The one admin whose password always works, in case the provider does not. Needed as soon as a role requires a work account.
+	EmergencyAdminId *EmergencyAdmin `json:"emergency_admin_id"`
+
+	// PinOfflineDays How many days after signing in with a PIN a driver can sign in on the same phone without a connection. With 0, signing in always needs one.
+	PinOfflineDays PinOfflineDays `json:"pin_offline_days"`
+
+	// Provider Null if nobody can sign in with a work account. The client secret is never returned.
+	Provider *WorkAccountProvider `json:"provider"`
+
+	// RedirectUri The address to allow at the provider.
+	//
+	// Example: https://kilroy.example.com/api/v1/oidc/callback
+	RedirectUri string `json:"redirect_uri"`
+
+	// WorkAccountRoles Whoever holds one of these roles can only sign in with a work account. With `driver`, PINs stop working too.
+	WorkAccountRoles WorkAccountRoles `json:"work_account_roles"`
+}
+
+// SignInSettingsChange defines model for SignInSettingsChange.
+type SignInSettingsChange struct {
+	// EmergencyAdminId The one admin whose password always works, in case the provider does not. Needed as soon as a role requires a work account.
+	EmergencyAdminId *EmergencyAdmin `json:"emergency_admin_id"`
+
+	// PinOfflineDays How many days after signing in with a PIN a driver can sign in on the same phone without a connection. With 0, signing in always needs one.
+	PinOfflineDays PinOfflineDays             `json:"pin_offline_days"`
+	Provider       *WorkAccountProviderChange `json:"provider"`
+
+	// WorkAccountRoles Whoever holds one of these roles can only sign in with a work account. With `driver`, PINs stop working too.
+	WorkAccountRoles WorkAccountRoles `json:"work_account_roles"`
 }
 
 // Site defines model for Site.
@@ -2653,6 +2779,15 @@ type TemplateZoneInput struct {
 	RequiresScan *bool        `json:"requires_scan,omitempty"`
 }
 
+// TemporaryPin defines model for TemporaryPin.
+type TemporaryPin struct {
+	DriverCode string    `json:"driver_code"`
+	ExpiresAt  time.Time `json:"expires_at"`
+
+	// Pin Works for one sign-in, at which the driver chooses their own.
+	Pin string `json:"pin"`
+}
+
 // TimeZone An IANA time zone name. It decides when a day starts at the site.
 //
 // Example: America/Chicago
@@ -2800,6 +2935,20 @@ type UserPermissions = []Permission
 
 // UserRoles Everything the user may do comes from all their roles together.
 type UserRoles = []Role
+
+// UserSignIn The ways to sign in that a user has, apart from a password.
+type UserSignIn struct {
+	// DriverCode What the driver types together with the PIN. Null without a PIN.
+	//
+	// Example: D42
+	DriverCode *string `json:"driver_code"`
+
+	// PinStatus `temporary` until the driver has signed in and chosen their own PIN.
+	PinStatus PinStatus `json:"pin_status"`
+
+	// WorkAccount Whether the user has signed in with a work account of the current provider, which is then linked to them.
+	WorkAccount bool `json:"work_account"`
+}
 
 // Vehicle It has a VIN, a serial number or both.
 type Vehicle struct {
@@ -3142,6 +3291,38 @@ type WebhookUrl = string
 // Weekday defines model for Weekday.
 type Weekday string
 
+// WorkAccountCode defines model for WorkAccountCode.
+type WorkAccountCode struct {
+	Code       string `json:"code"`
+	DeviceName string `json:"device_name"`
+
+	// Verifier The text whose hash the app sent as `app_challenge`.
+	Verifier string `json:"verifier"`
+}
+
+// WorkAccountProvider The OpenID Connect provider that holds the organization's work accounts.
+type WorkAccountProvider struct {
+	// ClientId Example: kilroy-fleet
+	ClientId string `json:"client_id"`
+
+	// Issuer The provider's issuer address, exactly as it writes it. It must start with https://.
+	//
+	// Example: https://login.example.com/realms/freight
+	Issuer string `json:"issuer"`
+}
+
+// WorkAccountProviderChange defines model for WorkAccountProviderChange.
+type WorkAccountProviderChange struct {
+	ClientId string `json:"client_id"`
+
+	// ClientSecret Leave it out to keep the current one, which works only if the issuer stays the same.
+	ClientSecret *string `json:"client_secret,omitempty"`
+	Issuer       string  `json:"issuer"`
+}
+
+// WorkAccountRoles Whoever holds one of these roles can only sign in with a work account. With `driver`, PINs stop working too.
+type WorkAccountRoles = []Role
+
 // ZoneScan defines model for ZoneScan.
 type ZoneScan struct {
 	// Id A UUIDv7.
@@ -3255,6 +3436,15 @@ type ListDevicesParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListEnrolledPhonesParams defines parameters for ListEnrolledPhones.
+type ListEnrolledPhonesParams struct {
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListExpectedInspectionsParams defines parameters for ListExpectedInspections.
 type ListExpectedInspectionsParams struct {
 	// Day Leave out other days.
@@ -3337,6 +3527,33 @@ type ListInspectionsParams struct {
 
 	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// FinishWorkAccountSignInParams defines parameters for FinishWorkAccountSignIn.
+type FinishWorkAccountSignInParams struct {
+	// State From the start of the sign-in.
+	State *string `form:"state,omitempty" json:"state,omitempty"`
+
+	// Code The provider's code.
+	Code *string `form:"code,omitempty" json:"code,omitempty"`
+
+	// Error Why the provider refused.
+	Error *string `form:"error,omitempty" json:"error,omitempty"`
+
+	// Iss The provider's issuer address, which not every provider sends.
+	Iss *string `form:"iss,omitempty" json:"iss,omitempty"`
+}
+
+// StartWorkAccountSignInParams defines parameters for StartWorkAccountSignIn.
+type StartWorkAccountSignInParams struct {
+	// ReturnTo The page of the dashboard to open afterwards, such as /defects.
+	ReturnTo *string `form:"return_to,omitempty" json:"return_to,omitempty"`
+
+	// Confirm Asks the person to sign in again even if the provider still knows them, which signing a certification needs.
+	Confirm *bool `form:"confirm,omitempty" json:"confirm,omitempty"`
+
+	// AppChallenge For the driver app: the SHA-256 of a random text, in base64url without padding. The browser then opens the app with a `code`.
+	AppChallenge *string `form:"app_challenge,omitempty" json:"app_challenge,omitempty"`
 }
 
 // ListPeopleParams defines parameters for ListPeople.
@@ -3552,8 +3769,14 @@ type ListWebhookDeliveriesParams struct {
 // SignInAppJSONRequestBody defines body for SignInApp for application/json ContentType.
 type SignInAppJSONRequestBody = AppCredentials
 
+// SignInPinJSONRequestBody defines body for SignInPin for application/json ContentType.
+type SignInPinJSONRequestBody = PinCredentials
+
 // RefreshAppSessionJSONRequestBody defines body for RefreshAppSession for application/json ContentType.
 type RefreshAppSessionJSONRequestBody = RefreshRequest
+
+// SignInWorkAccountJSONRequestBody defines body for SignInWorkAccount for application/json ContentType.
+type SignInWorkAccountJSONRequestBody = WorkAccountCode
 
 // CreateDefectJSONRequestBody defines body for CreateDefect for application/json ContentType.
 type CreateDefectJSONRequestBody = NewDefect
@@ -3575,6 +3798,9 @@ type ChangeDefectStatusJSONRequestBody = DefectStatusChange
 
 // RecordDefectWorkJSONRequestBody defines body for RecordDefectWork for application/json ContentType.
 type RecordDefectWorkJSONRequestBody = NewDefectWork
+
+// EnrollPhoneJSONRequestBody defines body for EnrollPhone for application/json ContentType.
+type EnrollPhoneJSONRequestBody = NewEnrolledPhone
 
 // ExcuseExpectedInspectionJSONRequestBody defines body for ExcuseExpectedInspection for application/json ContentType.
 type ExcuseExpectedInspectionJSONRequestBody = NewExcuse
@@ -3599,6 +3825,9 @@ type SubmitReportReviewJSONRequestBody = ReportReviewSubmission
 
 // SignInJSONRequestBody defines body for SignIn for application/json ContentType.
 type SignInJSONRequestBody = Credentials
+
+// SaveSignInSettingsJSONRequestBody defines body for SaveSignInSettings for application/json ContentType.
+type SaveSignInSettingsJSONRequestBody = SignInSettingsChange
 
 // CreateSiteHolidayJSONRequestBody defines body for CreateSiteHoliday for application/json ContentType.
 type CreateSiteHolidayJSONRequestBody = NewSiteHoliday
@@ -3654,6 +3883,9 @@ type UpdateUserJSONRequestBody = UserChanges
 // SetUserAlertsJSONRequestBody defines body for SetUserAlerts for application/json ContentType.
 type SetUserAlertsJSONRequestBody = AlertContent
 
+// IssuePinJSONRequestBody defines body for IssuePin for application/json ContentType.
+type IssuePinJSONRequestBody = NewPin
+
 // CreateVehicleTypeJSONRequestBody defines body for CreateVehicleType for application/json ContentType.
 type CreateVehicleTypeJSONRequestBody = NewVehicleType
 
@@ -3686,9 +3918,15 @@ type ServerInterface interface {
 	// SignInApp Sign in to the driver app
 	// (POST /api/v1/app-session)
 	SignInApp(w http.ResponseWriter, r *http.Request)
+	// SignInPin Sign in to the driver app with a code and PIN
+	// (POST /api/v1/app-session/pin)
+	SignInPin(w http.ResponseWriter, r *http.Request)
 	// RefreshAppSession Get new tokens for the driver app
 	// (POST /api/v1/app-session/refresh)
 	RefreshAppSession(w http.ResponseWriter, r *http.Request)
+	// SignInWorkAccount Finish signing in to the driver app with a work account
+	// (POST /api/v1/app-session/work-account)
+	SignInWorkAccount(w http.ResponseWriter, r *http.Request)
 	// ListCertificationStatements Get the statements to sign
 	// (GET /api/v1/certification-statements)
 	ListCertificationStatements(w http.ResponseWriter, r *http.Request)
@@ -3731,6 +3969,15 @@ type ServerInterface interface {
 	// RevokeDevice Sign a device out
 	// (DELETE /api/v1/devices/{device_id})
 	RevokeDevice(w http.ResponseWriter, r *http.Request, deviceId Id)
+	// ListEnrolledPhones List the phones on which drivers can use a PIN
+	// (GET /api/v1/enrolled-phones)
+	ListEnrolledPhones(w http.ResponseWriter, r *http.Request, params ListEnrolledPhonesParams)
+	// EnrollPhone Let drivers sign in with a PIN on this phone
+	// (POST /api/v1/enrolled-phones)
+	EnrollPhone(w http.ResponseWriter, r *http.Request)
+	// RemoveEnrolledPhone Stop PIN sign-in on a phone
+	// (DELETE /api/v1/enrolled-phones/{enrolled_phone_id})
+	RemoveEnrolledPhone(w http.ResponseWriter, r *http.Request, enrolledPhoneId Id)
 	// ListExpectedInspections List expected inspections
 	// (GET /api/v1/expected-inspections)
 	ListExpectedInspections(w http.ResponseWriter, r *http.Request, params ListExpectedInspectionsParams)
@@ -3761,6 +4008,12 @@ type ServerInterface interface {
 	// GetMeta Describe this server
 	// (GET /api/v1/meta)
 	GetMeta(w http.ResponseWriter, r *http.Request)
+	// FinishWorkAccountSignIn Come back from the provider
+	// (GET /api/v1/oidc/callback)
+	FinishWorkAccountSignIn(w http.ResponseWriter, r *http.Request, params FinishWorkAccountSignInParams)
+	// StartWorkAccountSignIn Go to the provider to sign in with a work account
+	// (GET /api/v1/oidc/start)
+	StartWorkAccountSignIn(w http.ResponseWriter, r *http.Request, params StartWorkAccountSignInParams)
 	// ChangePassword Change your own password
 	// (PUT /api/v1/password)
 	ChangePassword(w http.ResponseWriter, r *http.Request)
@@ -3794,6 +4047,12 @@ type ServerInterface interface {
 	// SignIn Sign in to the dashboard
 	// (POST /api/v1/session)
 	SignIn(w http.ResponseWriter, r *http.Request)
+	// GetSignInSettings Get how people can sign in
+	// (GET /api/v1/sign-in-settings)
+	GetSignInSettings(w http.ResponseWriter, r *http.Request)
+	// SaveSignInSettings Change how people can sign in
+	// (PUT /api/v1/sign-in-settings)
+	SaveSignInSettings(w http.ResponseWriter, r *http.Request)
 	// ListSiteHolidays List the holidays of sites
 	// (GET /api/v1/site-holidays)
 	ListSiteHolidays(w http.ResponseWriter, r *http.Request, params ListSiteHolidaysParams)
@@ -3902,6 +4161,18 @@ type ServerInterface interface {
 	// CreatePasswordReset Make a password reset link for a user
 	// (POST /api/v1/users/{user_id}/password-reset)
 	CreatePasswordReset(w http.ResponseWriter, r *http.Request, userId Id)
+	// RemovePin Take a driver's PIN away
+	// (DELETE /api/v1/users/{user_id}/pin)
+	RemovePin(w http.ResponseWriter, r *http.Request, userId Id)
+	// IssuePin Give a driver a code and a temporary PIN
+	// (PUT /api/v1/users/{user_id}/pin)
+	IssuePin(w http.ResponseWriter, r *http.Request, userId Id)
+	// GetUserSignIn Get a user's ways to sign in
+	// (GET /api/v1/users/{user_id}/sign-in)
+	GetUserSignIn(w http.ResponseWriter, r *http.Request, userId Id)
+	// UnlinkWorkAccount Unlink a user's work account
+	// (DELETE /api/v1/users/{user_id}/work-account)
+	UnlinkWorkAccount(w http.ResponseWriter, r *http.Request, userId Id)
 	// ListVehicleTypes List the organization's vehicle types
 	// (GET /api/v1/vehicle-types)
 	ListVehicleTypes(w http.ResponseWriter, r *http.Request, params ListVehicleTypesParams)
@@ -3976,9 +4247,21 @@ func (_ Unimplemented) SignInApp(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// SignInPin Sign in to the driver app with a code and PIN
+// (POST /api/v1/app-session/pin)
+func (_ Unimplemented) SignInPin(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // RefreshAppSession Get new tokens for the driver app
 // (POST /api/v1/app-session/refresh)
 func (_ Unimplemented) RefreshAppSession(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SignInWorkAccount Finish signing in to the driver app with a work account
+// (POST /api/v1/app-session/work-account)
+func (_ Unimplemented) SignInWorkAccount(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4066,6 +4349,24 @@ func (_ Unimplemented) RevokeDevice(w http.ResponseWriter, r *http.Request, devi
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListEnrolledPhones List the phones on which drivers can use a PIN
+// (GET /api/v1/enrolled-phones)
+func (_ Unimplemented) ListEnrolledPhones(w http.ResponseWriter, r *http.Request, params ListEnrolledPhonesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// EnrollPhone Let drivers sign in with a PIN on this phone
+// (POST /api/v1/enrolled-phones)
+func (_ Unimplemented) EnrollPhone(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RemoveEnrolledPhone Stop PIN sign-in on a phone
+// (DELETE /api/v1/enrolled-phones/{enrolled_phone_id})
+func (_ Unimplemented) RemoveEnrolledPhone(w http.ResponseWriter, r *http.Request, enrolledPhoneId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListExpectedInspections List expected inspections
 // (GET /api/v1/expected-inspections)
 func (_ Unimplemented) ListExpectedInspections(w http.ResponseWriter, r *http.Request, params ListExpectedInspectionsParams) {
@@ -4123,6 +4424,18 @@ func (_ Unimplemented) AmendInspection(w http.ResponseWriter, r *http.Request, i
 // GetMeta Describe this server
 // (GET /api/v1/meta)
 func (_ Unimplemented) GetMeta(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// FinishWorkAccountSignIn Come back from the provider
+// (GET /api/v1/oidc/callback)
+func (_ Unimplemented) FinishWorkAccountSignIn(w http.ResponseWriter, r *http.Request, params FinishWorkAccountSignInParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// StartWorkAccountSignIn Go to the provider to sign in with a work account
+// (GET /api/v1/oidc/start)
+func (_ Unimplemented) StartWorkAccountSignIn(w http.ResponseWriter, r *http.Request, params StartWorkAccountSignInParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4189,6 +4502,18 @@ func (_ Unimplemented) GetSession(w http.ResponseWriter, r *http.Request) {
 // SignIn Sign in to the dashboard
 // (POST /api/v1/session)
 func (_ Unimplemented) SignIn(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSignInSettings Get how people can sign in
+// (GET /api/v1/sign-in-settings)
+func (_ Unimplemented) GetSignInSettings(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SaveSignInSettings Change how people can sign in
+// (PUT /api/v1/sign-in-settings)
+func (_ Unimplemented) SaveSignInSettings(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4408,6 +4733,30 @@ func (_ Unimplemented) CreatePasswordReset(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// RemovePin Take a driver's PIN away
+// (DELETE /api/v1/users/{user_id}/pin)
+func (_ Unimplemented) RemovePin(w http.ResponseWriter, r *http.Request, userId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// IssuePin Give a driver a code and a temporary PIN
+// (PUT /api/v1/users/{user_id}/pin)
+func (_ Unimplemented) IssuePin(w http.ResponseWriter, r *http.Request, userId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetUserSignIn Get a user's ways to sign in
+// (GET /api/v1/users/{user_id}/sign-in)
+func (_ Unimplemented) GetUserSignIn(w http.ResponseWriter, r *http.Request, userId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UnlinkWorkAccount Unlink a user's work account
+// (DELETE /api/v1/users/{user_id}/work-account)
+func (_ Unimplemented) UnlinkWorkAccount(w http.ResponseWriter, r *http.Request, userId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListVehicleTypes List the organization's vehicle types
 // (GET /api/v1/vehicle-types)
 func (_ Unimplemented) ListVehicleTypes(w http.ResponseWriter, r *http.Request, params ListVehicleTypesParams) {
@@ -4557,11 +4906,39 @@ func (siw *ServerInterfaceWrapper) SignInApp(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// SignInPin operation middleware
+func (siw *ServerInterfaceWrapper) SignInPin(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SignInPin(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RefreshAppSession operation middleware
 func (siw *ServerInterfaceWrapper) RefreshAppSession(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RefreshAppSession(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SignInWorkAccount operation middleware
+func (siw *ServerInterfaceWrapper) SignInWorkAccount(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SignInWorkAccount(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5201,6 +5578,92 @@ func (siw *ServerInterfaceWrapper) RevokeDevice(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ListEnrolledPhones operation middleware
+func (siw *ServerInterfaceWrapper) ListEnrolledPhones(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListEnrolledPhonesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEnrolledPhones(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EnrollPhone operation middleware
+func (siw *ServerInterfaceWrapper) EnrollPhone(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EnrollPhone(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveEnrolledPhone operation middleware
+func (siw *ServerInterfaceWrapper) RemoveEnrolledPhone(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "enrolled_phone_id" -------------
+	var enrolledPhoneId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "enrolled_phone_id", chi.URLParam(r, "enrolled_phone_id"), &enrolledPhoneId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "enrolled_phone_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveEnrolledPhone(w, r, enrolledPhoneId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListExpectedInspections operation middleware
 func (siw *ServerInterfaceWrapper) ListExpectedInspections(w http.ResponseWriter, r *http.Request) {
 
@@ -5756,6 +6219,137 @@ func (siw *ServerInterfaceWrapper) GetMeta(w http.ResponseWriter, r *http.Reques
 	handler.ServeHTTP(w, r)
 }
 
+// FinishWorkAccountSignIn operation middleware
+func (siw *ServerInterfaceWrapper) FinishWorkAccountSignIn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FinishWorkAccountSignInParams
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "code" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code", r.URL.Query(), &params.Code, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "error" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "error", r.URL.Query(), &params.Error, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "error"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "error", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "iss" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "iss", r.URL.Query(), &params.Iss, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "iss"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "iss", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishWorkAccountSignIn(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartWorkAccountSignIn operation middleware
+func (siw *ServerInterfaceWrapper) StartWorkAccountSignIn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartWorkAccountSignInParams
+
+	// ------------- Optional query parameter "return_to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "return_to", r.URL.Query(), &params.ReturnTo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "return_to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "return_to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "confirm" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "confirm", r.URL.Query(), &params.Confirm, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "confirm"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "confirm", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "app_challenge" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "app_challenge", r.URL.Query(), &params.AppChallenge, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "app_challenge"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "app_challenge", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartWorkAccountSignIn(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ChangePassword operation middleware
 func (siw *ServerInterfaceWrapper) ChangePassword(w http.ResponseWriter, r *http.Request) {
 
@@ -6043,6 +6637,34 @@ func (siw *ServerInterfaceWrapper) SignIn(w http.ResponseWriter, r *http.Request
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SignIn(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSignInSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetSignInSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSignInSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveSignInSettings operation middleware
+func (siw *ServerInterfaceWrapper) SaveSignInSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveSignInSettings(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7197,6 +7819,110 @@ func (siw *ServerInterfaceWrapper) CreatePasswordReset(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// RemovePin operation middleware
+func (siw *ServerInterfaceWrapper) RemovePin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemovePin(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// IssuePin operation middleware
+func (siw *ServerInterfaceWrapper) IssuePin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.IssuePin(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetUserSignIn operation middleware
+func (siw *ServerInterfaceWrapper) GetUserSignIn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetUserSignIn(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnlinkWorkAccount operation middleware
+func (siw *ServerInterfaceWrapper) UnlinkWorkAccount(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlinkWorkAccount(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListVehicleTypes operation middleware
 func (siw *ServerInterfaceWrapper) ListVehicleTypes(w http.ResponseWriter, r *http.Request) {
 
@@ -7980,7 +8706,13 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v1/app-session", wrapper.SignInApp)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/app-session/pin", wrapper.SignInPin)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/app-session/refresh", wrapper.RefreshAppSession)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/app-session/work-account", wrapper.SignInWorkAccount)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/certification-statements", wrapper.ListCertificationStatements)
@@ -8025,6 +8757,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/api/v1/devices/{device_id}", wrapper.RevokeDevice)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/enrolled-phones", wrapper.ListEnrolledPhones)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/enrolled-phones", wrapper.EnrollPhone)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/enrolled-phones/{enrolled_phone_id}", wrapper.RemoveEnrolledPhone)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/expected-inspections", wrapper.ListExpectedInspections)
 	})
 	r.Group(func(r chi.Router) {
@@ -8053,6 +8794,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/meta", wrapper.GetMeta)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/oidc/callback", wrapper.FinishWorkAccountSignIn)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/oidc/start", wrapper.StartWorkAccountSignIn)
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/api/v1/password", wrapper.ChangePassword)
@@ -8086,6 +8833,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/session", wrapper.SignIn)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/sign-in-settings", wrapper.GetSignInSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/sign-in-settings", wrapper.SaveSignInSettings)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/site-holidays", wrapper.ListSiteHolidays)
@@ -8196,6 +8949,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v1/users/{user_id}/password-reset", wrapper.CreatePasswordReset)
 	})
 	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/users/{user_id}/pin", wrapper.RemovePin)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/users/{user_id}/pin", wrapper.IssuePin)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/users/{user_id}/sign-in", wrapper.GetUserSignIn)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/users/{user_id}/work-account", wrapper.UnlinkWorkAccount)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/vehicle-types", wrapper.ListVehicleTypes)
 	})
 	r.Group(func(r chi.Router) {
@@ -8303,6 +9068,45 @@ func (response SignInAppdefaultApplicationProblemPlusJSONResponse) VisitSignInAp
 	return err
 }
 
+type SignInPinRequestObject struct {
+	Body *SignInPinJSONRequestBody
+}
+
+type SignInPinResponseObject interface {
+	VisitSignInPinResponse(w http.ResponseWriter) error
+}
+
+type SignInPin200JSONResponse AppSession
+
+func (response SignInPin200JSONResponse) VisitSignInPinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignInPindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SignInPindefaultApplicationProblemPlusJSONResponse) VisitSignInPinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RefreshAppSessionRequestObject struct {
 	Body *RefreshAppSessionJSONRequestBody
 }
@@ -8331,6 +9135,45 @@ type RefreshAppSessiondefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RefreshAppSessiondefaultApplicationProblemPlusJSONResponse) VisitRefreshAppSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignInWorkAccountRequestObject struct {
+	Body *SignInWorkAccountJSONRequestBody
+}
+
+type SignInWorkAccountResponseObject interface {
+	VisitSignInWorkAccountResponse(w http.ResponseWriter) error
+}
+
+type SignInWorkAccount200JSONResponse AppSession
+
+func (response SignInWorkAccount200JSONResponse) VisitSignInWorkAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignInWorkAccountdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SignInWorkAccountdefaultApplicationProblemPlusJSONResponse) VisitSignInWorkAccountResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -8888,6 +9731,117 @@ func (response RevokeDevicedefaultApplicationProblemPlusJSONResponse) VisitRevok
 	return err
 }
 
+type ListEnrolledPhonesRequestObject struct {
+	Params ListEnrolledPhonesParams
+}
+
+type ListEnrolledPhonesResponseObject interface {
+	VisitListEnrolledPhonesResponse(w http.ResponseWriter) error
+}
+
+type ListEnrolledPhones200JSONResponse EnrolledPhoneList
+
+func (response ListEnrolledPhones200JSONResponse) VisitListEnrolledPhonesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEnrolledPhonesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListEnrolledPhonesdefaultApplicationProblemPlusJSONResponse) VisitListEnrolledPhonesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnrollPhoneRequestObject struct {
+	Body *EnrollPhoneJSONRequestBody
+}
+
+type EnrollPhoneResponseObject interface {
+	VisitEnrollPhoneResponse(w http.ResponseWriter) error
+}
+
+type EnrollPhone201JSONResponse PhoneEnrollment
+
+func (response EnrollPhone201JSONResponse) VisitEnrollPhoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnrollPhonedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response EnrollPhonedefaultApplicationProblemPlusJSONResponse) VisitEnrollPhoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveEnrolledPhoneRequestObject struct {
+	EnrolledPhoneId Id `json:"enrolled_phone_id"`
+}
+
+type RemoveEnrolledPhoneResponseObject interface {
+	VisitRemoveEnrolledPhoneResponse(w http.ResponseWriter) error
+}
+
+type RemoveEnrolledPhone204Response struct {
+}
+
+func (response RemoveEnrolledPhone204Response) VisitRemoveEnrolledPhoneResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveEnrolledPhonedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RemoveEnrolledPhonedefaultApplicationProblemPlusJSONResponse) VisitRemoveEnrolledPhoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListExpectedInspectionsRequestObject struct {
 	Params ListExpectedInspectionsParams
 }
@@ -9277,6 +10231,112 @@ type GetMetadefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetMetadefaultApplicationProblemPlusJSONResponse) VisitGetMetaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishWorkAccountSignInRequestObject struct {
+	Params FinishWorkAccountSignInParams
+}
+
+type FinishWorkAccountSignInResponseObject interface {
+	VisitFinishWorkAccountSignInResponse(w http.ResponseWriter) error
+}
+
+type FinishWorkAccountSignIn302ResponseHeaders struct {
+	Location  string
+	SetCookie string
+}
+
+type FinishWorkAccountSignIn302Response struct {
+	Headers FinishWorkAccountSignIn302ResponseHeaders
+}
+
+func (response FinishWorkAccountSignIn302Response) VisitFinishWorkAccountSignInResponse(w http.ResponseWriter) error {
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Location", response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Location: %w", err)
+		}
+		w.Header().Set("Location", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+		}
+		w.Header().Set("Set-Cookie", v)
+	}
+	w.WriteHeader(302)
+	return nil
+}
+
+type FinishWorkAccountSignIndefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response FinishWorkAccountSignIndefaultApplicationProblemPlusJSONResponse) VisitFinishWorkAccountSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartWorkAccountSignInRequestObject struct {
+	Params StartWorkAccountSignInParams
+}
+
+type StartWorkAccountSignInResponseObject interface {
+	VisitStartWorkAccountSignInResponse(w http.ResponseWriter) error
+}
+
+type StartWorkAccountSignIn302ResponseHeaders struct {
+	Location  string
+	SetCookie string
+}
+
+type StartWorkAccountSignIn302Response struct {
+	Headers StartWorkAccountSignIn302ResponseHeaders
+}
+
+func (response StartWorkAccountSignIn302Response) VisitStartWorkAccountSignInResponse(w http.ResponseWriter) error {
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Location", response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Location: %w", err)
+		}
+		w.Header().Set("Location", v)
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+		}
+		w.Header().Set("Set-Cookie", v)
+	}
+	w.WriteHeader(302)
+	return nil
+}
+
+type StartWorkAccountSignIndefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response StartWorkAccountSignIndefaultApplicationProblemPlusJSONResponse) VisitStartWorkAccountSignInResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -9709,6 +10769,83 @@ type SignIndefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response SignIndefaultApplicationProblemPlusJSONResponse) VisitSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSignInSettingsRequestObject struct {
+}
+
+type GetSignInSettingsResponseObject interface {
+	VisitGetSignInSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetSignInSettings200JSONResponse SignInSettings
+
+func (response GetSignInSettings200JSONResponse) VisitGetSignInSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSignInSettingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetSignInSettingsdefaultApplicationProblemPlusJSONResponse) VisitGetSignInSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveSignInSettingsRequestObject struct {
+	Body *SaveSignInSettingsJSONRequestBody
+}
+
+type SaveSignInSettingsResponseObject interface {
+	VisitSaveSignInSettingsResponse(w http.ResponseWriter) error
+}
+
+type SaveSignInSettings200JSONResponse SignInSettings
+
+func (response SaveSignInSettings200JSONResponse) VisitSaveSignInSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveSignInSettingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SaveSignInSettingsdefaultApplicationProblemPlusJSONResponse) VisitSaveSignInSettingsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -11149,6 +12286,151 @@ func (response CreatePasswordResetdefaultApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type RemovePinRequestObject struct {
+	UserId Id `json:"user_id"`
+}
+
+type RemovePinResponseObject interface {
+	VisitRemovePinResponse(w http.ResponseWriter) error
+}
+
+type RemovePin204Response struct {
+}
+
+func (response RemovePin204Response) VisitRemovePinResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemovePindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RemovePindefaultApplicationProblemPlusJSONResponse) VisitRemovePinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IssuePinRequestObject struct {
+	UserId Id `json:"user_id"`
+	Body   *IssuePinJSONRequestBody
+}
+
+type IssuePinResponseObject interface {
+	VisitIssuePinResponse(w http.ResponseWriter) error
+}
+
+type IssuePin200JSONResponse TemporaryPin
+
+func (response IssuePin200JSONResponse) VisitIssuePinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IssuePindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response IssuePindefaultApplicationProblemPlusJSONResponse) VisitIssuePinResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUserSignInRequestObject struct {
+	UserId Id `json:"user_id"`
+}
+
+type GetUserSignInResponseObject interface {
+	VisitGetUserSignInResponse(w http.ResponseWriter) error
+}
+
+type GetUserSignIn200JSONResponse UserSignIn
+
+func (response GetUserSignIn200JSONResponse) VisitGetUserSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUserSignIndefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetUserSignIndefaultApplicationProblemPlusJSONResponse) VisitGetUserSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkWorkAccountRequestObject struct {
+	UserId Id `json:"user_id"`
+}
+
+type UnlinkWorkAccountResponseObject interface {
+	VisitUnlinkWorkAccountResponse(w http.ResponseWriter) error
+}
+
+type UnlinkWorkAccount204Response struct {
+}
+
+func (response UnlinkWorkAccount204Response) VisitUnlinkWorkAccountResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnlinkWorkAccountdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UnlinkWorkAccountdefaultApplicationProblemPlusJSONResponse) VisitUnlinkWorkAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListVehicleTypesRequestObject struct {
 	Params ListVehicleTypesParams
 }
@@ -12002,9 +13284,15 @@ type StrictServerInterface interface {
 	// SignInApp Sign in to the driver app
 	// (POST /api/v1/app-session)
 	SignInApp(ctx context.Context, request SignInAppRequestObject) (SignInAppResponseObject, error)
+	// SignInPin Sign in to the driver app with a code and PIN
+	// (POST /api/v1/app-session/pin)
+	SignInPin(ctx context.Context, request SignInPinRequestObject) (SignInPinResponseObject, error)
 	// RefreshAppSession Get new tokens for the driver app
 	// (POST /api/v1/app-session/refresh)
 	RefreshAppSession(ctx context.Context, request RefreshAppSessionRequestObject) (RefreshAppSessionResponseObject, error)
+	// SignInWorkAccount Finish signing in to the driver app with a work account
+	// (POST /api/v1/app-session/work-account)
+	SignInWorkAccount(ctx context.Context, request SignInWorkAccountRequestObject) (SignInWorkAccountResponseObject, error)
 	// ListCertificationStatements Get the statements to sign
 	// (GET /api/v1/certification-statements)
 	ListCertificationStatements(ctx context.Context, request ListCertificationStatementsRequestObject) (ListCertificationStatementsResponseObject, error)
@@ -12047,6 +13335,15 @@ type StrictServerInterface interface {
 	// RevokeDevice Sign a device out
 	// (DELETE /api/v1/devices/{device_id})
 	RevokeDevice(ctx context.Context, request RevokeDeviceRequestObject) (RevokeDeviceResponseObject, error)
+	// ListEnrolledPhones List the phones on which drivers can use a PIN
+	// (GET /api/v1/enrolled-phones)
+	ListEnrolledPhones(ctx context.Context, request ListEnrolledPhonesRequestObject) (ListEnrolledPhonesResponseObject, error)
+	// EnrollPhone Let drivers sign in with a PIN on this phone
+	// (POST /api/v1/enrolled-phones)
+	EnrollPhone(ctx context.Context, request EnrollPhoneRequestObject) (EnrollPhoneResponseObject, error)
+	// RemoveEnrolledPhone Stop PIN sign-in on a phone
+	// (DELETE /api/v1/enrolled-phones/{enrolled_phone_id})
+	RemoveEnrolledPhone(ctx context.Context, request RemoveEnrolledPhoneRequestObject) (RemoveEnrolledPhoneResponseObject, error)
 	// ListExpectedInspections List expected inspections
 	// (GET /api/v1/expected-inspections)
 	ListExpectedInspections(ctx context.Context, request ListExpectedInspectionsRequestObject) (ListExpectedInspectionsResponseObject, error)
@@ -12077,6 +13374,12 @@ type StrictServerInterface interface {
 	// GetMeta Describe this server
 	// (GET /api/v1/meta)
 	GetMeta(ctx context.Context, request GetMetaRequestObject) (GetMetaResponseObject, error)
+	// FinishWorkAccountSignIn Come back from the provider
+	// (GET /api/v1/oidc/callback)
+	FinishWorkAccountSignIn(ctx context.Context, request FinishWorkAccountSignInRequestObject) (FinishWorkAccountSignInResponseObject, error)
+	// StartWorkAccountSignIn Go to the provider to sign in with a work account
+	// (GET /api/v1/oidc/start)
+	StartWorkAccountSignIn(ctx context.Context, request StartWorkAccountSignInRequestObject) (StartWorkAccountSignInResponseObject, error)
 	// ChangePassword Change your own password
 	// (PUT /api/v1/password)
 	ChangePassword(ctx context.Context, request ChangePasswordRequestObject) (ChangePasswordResponseObject, error)
@@ -12110,6 +13413,12 @@ type StrictServerInterface interface {
 	// SignIn Sign in to the dashboard
 	// (POST /api/v1/session)
 	SignIn(ctx context.Context, request SignInRequestObject) (SignInResponseObject, error)
+	// GetSignInSettings Get how people can sign in
+	// (GET /api/v1/sign-in-settings)
+	GetSignInSettings(ctx context.Context, request GetSignInSettingsRequestObject) (GetSignInSettingsResponseObject, error)
+	// SaveSignInSettings Change how people can sign in
+	// (PUT /api/v1/sign-in-settings)
+	SaveSignInSettings(ctx context.Context, request SaveSignInSettingsRequestObject) (SaveSignInSettingsResponseObject, error)
 	// ListSiteHolidays List the holidays of sites
 	// (GET /api/v1/site-holidays)
 	ListSiteHolidays(ctx context.Context, request ListSiteHolidaysRequestObject) (ListSiteHolidaysResponseObject, error)
@@ -12218,6 +13527,18 @@ type StrictServerInterface interface {
 	// CreatePasswordReset Make a password reset link for a user
 	// (POST /api/v1/users/{user_id}/password-reset)
 	CreatePasswordReset(ctx context.Context, request CreatePasswordResetRequestObject) (CreatePasswordResetResponseObject, error)
+	// RemovePin Take a driver's PIN away
+	// (DELETE /api/v1/users/{user_id}/pin)
+	RemovePin(ctx context.Context, request RemovePinRequestObject) (RemovePinResponseObject, error)
+	// IssuePin Give a driver a code and a temporary PIN
+	// (PUT /api/v1/users/{user_id}/pin)
+	IssuePin(ctx context.Context, request IssuePinRequestObject) (IssuePinResponseObject, error)
+	// GetUserSignIn Get a user's ways to sign in
+	// (GET /api/v1/users/{user_id}/sign-in)
+	GetUserSignIn(ctx context.Context, request GetUserSignInRequestObject) (GetUserSignInResponseObject, error)
+	// UnlinkWorkAccount Unlink a user's work account
+	// (DELETE /api/v1/users/{user_id}/work-account)
+	UnlinkWorkAccount(ctx context.Context, request UnlinkWorkAccountRequestObject) (UnlinkWorkAccountResponseObject, error)
 	// ListVehicleTypes List the organization's vehicle types
 	// (GET /api/v1/vehicle-types)
 	ListVehicleTypes(ctx context.Context, request ListVehicleTypesRequestObject) (ListVehicleTypesResponseObject, error)
@@ -12356,6 +13677,37 @@ func (sh *strictHandler) SignInApp(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// SignInPin operation middleware
+func (sh *strictHandler) SignInPin(w http.ResponseWriter, r *http.Request) {
+	var request SignInPinRequestObject
+
+	var body SignInPinJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SignInPin(ctx, request.(SignInPinRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SignInPin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SignInPinResponseObject); ok {
+		if err := validResponse.VisitSignInPinResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // RefreshAppSession operation middleware
 func (sh *strictHandler) RefreshAppSession(w http.ResponseWriter, r *http.Request) {
 	var request RefreshAppSessionRequestObject
@@ -12380,6 +13732,37 @@ func (sh *strictHandler) RefreshAppSession(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RefreshAppSessionResponseObject); ok {
 		if err := validResponse.VisitRefreshAppSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SignInWorkAccount operation middleware
+func (sh *strictHandler) SignInWorkAccount(w http.ResponseWriter, r *http.Request) {
+	var request SignInWorkAccountRequestObject
+
+	var body SignInWorkAccountJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SignInWorkAccount(ctx, request.(SignInWorkAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SignInWorkAccount")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SignInWorkAccountResponseObject); ok {
+		if err := validResponse.VisitSignInWorkAccountResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -12797,6 +14180,89 @@ func (sh *strictHandler) RevokeDevice(w http.ResponseWriter, r *http.Request, de
 	}
 }
 
+// ListEnrolledPhones operation middleware
+func (sh *strictHandler) ListEnrolledPhones(w http.ResponseWriter, r *http.Request, params ListEnrolledPhonesParams) {
+	var request ListEnrolledPhonesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListEnrolledPhones(ctx, request.(ListEnrolledPhonesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListEnrolledPhones")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListEnrolledPhonesResponseObject); ok {
+		if err := validResponse.VisitListEnrolledPhonesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EnrollPhone operation middleware
+func (sh *strictHandler) EnrollPhone(w http.ResponseWriter, r *http.Request) {
+	var request EnrollPhoneRequestObject
+
+	var body EnrollPhoneJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.EnrollPhone(ctx, request.(EnrollPhoneRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EnrollPhone")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EnrollPhoneResponseObject); ok {
+		if err := validResponse.VisitEnrollPhoneResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveEnrolledPhone operation middleware
+func (sh *strictHandler) RemoveEnrolledPhone(w http.ResponseWriter, r *http.Request, enrolledPhoneId Id) {
+	var request RemoveEnrolledPhoneRequestObject
+
+	request.EnrolledPhoneId = enrolledPhoneId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveEnrolledPhone(ctx, request.(RemoveEnrolledPhoneRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveEnrolledPhone")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveEnrolledPhoneResponseObject); ok {
+		if err := validResponse.VisitRemoveEnrolledPhoneResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListExpectedInspections operation middleware
 func (sh *strictHandler) ListExpectedInspections(w http.ResponseWriter, r *http.Request, params ListExpectedInspectionsParams) {
 	var request ListExpectedInspectionsRequestObject
@@ -13069,6 +14535,58 @@ func (sh *strictHandler) GetMeta(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMetaResponseObject); ok {
 		if err := validResponse.VisitGetMetaResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FinishWorkAccountSignIn operation middleware
+func (sh *strictHandler) FinishWorkAccountSignIn(w http.ResponseWriter, r *http.Request, params FinishWorkAccountSignInParams) {
+	var request FinishWorkAccountSignInRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FinishWorkAccountSignIn(ctx, request.(FinishWorkAccountSignInRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FinishWorkAccountSignIn")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FinishWorkAccountSignInResponseObject); ok {
+		if err := validResponse.VisitFinishWorkAccountSignInResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartWorkAccountSignIn operation middleware
+func (sh *strictHandler) StartWorkAccountSignIn(w http.ResponseWriter, r *http.Request, params StartWorkAccountSignInParams) {
+	var request StartWorkAccountSignInRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartWorkAccountSignIn(ctx, request.(StartWorkAccountSignInRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartWorkAccountSignIn")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartWorkAccountSignInResponseObject); ok {
+		if err := validResponse.VisitStartWorkAccountSignInResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -13381,6 +14899,61 @@ func (sh *strictHandler) SignIn(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SignInResponseObject); ok {
 		if err := validResponse.VisitSignInResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSignInSettings operation middleware
+func (sh *strictHandler) GetSignInSettings(w http.ResponseWriter, r *http.Request) {
+	var request GetSignInSettingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSignInSettings(ctx, request.(GetSignInSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSignInSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSignInSettingsResponseObject); ok {
+		if err := validResponse.VisitGetSignInSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SaveSignInSettings operation middleware
+func (sh *strictHandler) SaveSignInSettings(w http.ResponseWriter, r *http.Request) {
+	var request SaveSignInSettingsRequestObject
+
+	var body SaveSignInSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SaveSignInSettings(ctx, request.(SaveSignInSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SaveSignInSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SaveSignInSettingsResponseObject); ok {
+		if err := validResponse.VisitSaveSignInSettingsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -14425,6 +15998,117 @@ func (sh *strictHandler) CreatePasswordReset(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreatePasswordResetResponseObject); ok {
 		if err := validResponse.VisitCreatePasswordResetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemovePin operation middleware
+func (sh *strictHandler) RemovePin(w http.ResponseWriter, r *http.Request, userId Id) {
+	var request RemovePinRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemovePin(ctx, request.(RemovePinRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemovePin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemovePinResponseObject); ok {
+		if err := validResponse.VisitRemovePinResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// IssuePin operation middleware
+func (sh *strictHandler) IssuePin(w http.ResponseWriter, r *http.Request, userId Id) {
+	var request IssuePinRequestObject
+
+	request.UserId = userId
+
+	var body IssuePinJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.IssuePin(ctx, request.(IssuePinRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "IssuePin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(IssuePinResponseObject); ok {
+		if err := validResponse.VisitIssuePinResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetUserSignIn operation middleware
+func (sh *strictHandler) GetUserSignIn(w http.ResponseWriter, r *http.Request, userId Id) {
+	var request GetUserSignInRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetUserSignIn(ctx, request.(GetUserSignInRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetUserSignIn")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetUserSignInResponseObject); ok {
+		if err := validResponse.VisitGetUserSignInResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnlinkWorkAccount operation middleware
+func (sh *strictHandler) UnlinkWorkAccount(w http.ResponseWriter, r *http.Request, userId Id) {
+	var request UnlinkWorkAccountRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnlinkWorkAccount(ctx, request.(UnlinkWorkAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnlinkWorkAccount")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnlinkWorkAccountResponseObject); ok {
+		if err := validResponse.VisitUnlinkWorkAccountResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

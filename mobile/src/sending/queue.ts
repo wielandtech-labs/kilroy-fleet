@@ -74,12 +74,14 @@ function needsSending(photo: OutboxPhoto, recordSent: boolean): boolean {
 /**
  * Sends signed inspections and reviews, one after another: first the photos, then the record. Everything is in
  * the phone's database, and the server ignores what it already has, so stopping at any moment is
- * fine. Only the driver who signed can send, so the work of others waits until they sign in.
+ * fine. Everything goes out as the driver who signed it, also while another driver uses the phone. The work
+ * of someone without a session on this phone waits until they sign in.
  */
 export class Queue {
   private state: QueueState = { sending: null }
   private listeners = new Set<() => void>()
-  private ready = false
+  /** Whose work can be sent now, as one text. Empty if nothing can. */
+  private ready = ''
   private stopped = true
   private running: Promise<void> | null = null
   /** Something changed while the queue was running, so it has to look again. */
@@ -115,25 +117,25 @@ export class Queue {
     return () => {
       unsubscribe()
       this.stopped = true
-      this.ready = false
+      this.ready = ''
       clearTimeout(this.retry)
     }
   }
 
-  /** Sends as soon as the server answers and someone is signed in. */
+  /** Sends as soon as the server answers and someone has a session, and again when that is someone else. */
   private follow() {
-    const { server, account, connection, updateRequired } = this.session.getState()
-    const ready = server !== null && !!account?.tokens && connection === 'connected' && !updateRequired
+    const { server, senders, connection, updateRequired } = this.session.getState()
+    const ready = server !== null && connection === 'connected' && !updateRequired ? senders.join(' ') : ''
     if (ready === this.ready) return
     this.ready = ready
     clearTimeout(this.retry)
     this.retryMs = firstRetryMs
-    if (ready) void this.send()
+    if (ready !== '') void this.send()
   }
 
   /** Sends what is waiting, if the server can be reached. Never fails: what could not be sent stays. */
   send(): Promise<void> {
-    if (!this.ready) return Promise.resolve()
+    if (this.ready === '') return Promise.resolve()
     if (this.running !== null) {
       this.again = true
       return this.running
@@ -148,20 +150,22 @@ export class Queue {
     let sent = false
     do {
       this.again = false
-      const { server, account } = this.session.getState()
-      const user = account!.user.id
-      const current = () => {
-        const now = this.session.getState()
-        return !this.stopped && now.server?.url === server!.url && now.account?.user.id === user
+      failed = false
+      const { server, senders } = this.session.getState()
+      for (const user of senders) {
+        const current = () => {
+          const now = this.session.getState()
+          return !this.stopped && now.server?.url === server?.url && now.senders.includes(user)
+        }
+        const result = await this.sendAll(user, current).catch(() => ({ failed: true, sent: false }))
+        failed ||= result.failed
+        sent ||= result.sent
+        this.setSending(null)
       }
-      const result = await this.sendAll(user, current).catch(() => ({ failed: true, sent: false }))
-      failed = result.failed
-      sent ||= result.sent
-      this.setSending(null)
-    } while (this.again && this.ready)
+    } while (this.again && this.ready !== '')
     // At once, so that no call in between waits for a run that will not look again.
     this.running = null
-    if (!this.ready) return
+    if (this.ready === '') return
     if (sent) {
       this.retryMs = firstRetryMs
       // The fleet data now has the defects from these inspections.
@@ -179,10 +183,10 @@ export class Queue {
     // The oldest goes first. One that fails does not hold up the others.
     const waiting = items.filter((item) => itemState(item) === 'waiting').sort((a, b) => a.signedAt.localeCompare(b.signedAt))
     for (const item of waiting) {
-      if (!current() || !this.ready) return result
+      if (!current() || this.ready === '') return result
       this.setSending(item.id)
       try {
-        await this.sendItem(item, current)
+        await this.sendItem(item, user, current)
         result.sent = true
       } catch {
         result.failed = true
@@ -194,11 +198,11 @@ export class Queue {
 
   /**
    * Fails if something should be tried again. Checks `current` after every wait: the next request
-   * would otherwise go out as another driver, or the result to the database of another server.
+   * would otherwise go to another server, or the result to its database.
    */
-  private async sendItem(item: OutboxItem, current: () => boolean): Promise<void> {
+  private async sendItem(item: OutboxItem, user: string, current: () => boolean): Promise<void> {
     const check = () => {
-      if (!current()) throw new Error('The driver or the server changed')
+      if (!current()) throw new Error('The session or the server changed')
     }
     let photoError: unknown
     for (const photo of item.photos) {
@@ -207,7 +211,7 @@ export class Queue {
         const intact = await isIntact(photo)
         check()
         const refusal = intact
-          ? await outcome(() => sendPhoto(this.session, photo))
+          ? await outcome(() => sendPhoto(this.session, photo, user))
           : { status: null, code: 'photo_damaged', at: new Date().toISOString() }
         check()
         await this.fleet.write((database) => savePhotoResult(database, photo.id, refusal))
@@ -222,7 +226,7 @@ export class Queue {
     // A photo that was refused must not keep the report from arriving.
     if (item.sentAt === null) {
       const refusal = await outcome(() =>
-        this.session.authorized((options) => submit(item, options), { timeout: recordTimeoutMs }),
+        this.session.authorized((options) => submit(item, options), { timeout: recordTimeoutMs, as: user }),
       )
       check()
       await this.fleet.write((database) => (refusal === null ? saveSent(database, item) : saveRefusal(database, item.id, refusal)))

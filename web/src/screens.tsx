@@ -12,6 +12,7 @@ import VehicleTypes from './pages/fleet/VehicleTypes.tsx'
 import Home from './pages/Home.tsx'
 import InspectionPage from './pages/inspections/InspectionPage.tsx'
 import Inspections from './pages/inspections/Inspections.tsx'
+import SignInSettings from './pages/sign-in/SignInSettings.tsx'
 import SpareTags from './pages/tags/SpareTags.tsx'
 import Tags from './pages/tags/Tags.tsx'
 import DraftPage from './pages/templates/DraftPage.tsx'
@@ -57,6 +58,7 @@ export const screens: Screen[] = [
   { path: '/sites', roles: ['manager'], menu: t('nav.sites'), element: <Sites /> },
   { path: '/users', roles: [], menu: t('nav.users'), element: <Users /> },
   { path: '/users/:userId', roles: [], element: <UserPage /> },
+  { path: '/sign-in-settings', roles: [], menu: t('nav.sign_in_settings'), element: <SignInSettings /> },
   { path: '/enroll', roles: ['manager'], menu: t('nav.enroll'), element: <Enroll /> },
   { path: '/alerts', roles: ['manager', 'mechanic'], menu: t('nav.alerts'), element: <Alerts /> },
   { path: '/webhooks', roles: [], menu: t('nav.webhooks'), element: <Webhooks /> },

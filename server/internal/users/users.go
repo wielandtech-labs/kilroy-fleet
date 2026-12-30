@@ -31,6 +31,7 @@ var (
 	ErrNotFound   = errors.New("no such user in this organization")
 	ErrEmailTaken = errors.New("another account uses this email address")
 	ErrLastAdmin  = errors.New("the organization needs at least one active admin")
+	ErrEmergency  = errors.New("this is the emergency admin, whose password works when the work accounts do not; choose another one in the sign-in settings first")
 	ErrOrgExists  = errors.New("this server already has an organization")
 )
 
@@ -187,6 +188,13 @@ func (s Store) Update(ctx context.Context, actor access.Actor, id uuid.UUID, c C
 		} else if !ok {
 			return ErrLastAdmin
 		}
+		if !after.Active || !slices.Contains(after.Roles, string(api.RoleAdmin)) {
+			if needed, err := q.IsEmergencyAdmin(ctx, db.IsEmergencyAdminParams{OrgID: actor.OrgID, UserID: id}); err != nil {
+				return err
+			} else if needed {
+				return ErrEmergency
+			}
+		}
 		action := "user.updated"
 		if before.Active && !after.Active {
 			action = "user.deactivated"
@@ -224,10 +232,13 @@ func (s Store) insert(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, actor aud
 	})
 }
 
-// endAccess ends a user's sessions and reset link, so that reactivating the user does not
+// endAccess ends a user's sessions, reset link and temporary PIN, so that reactivating the user does not
 // bring them back.
 func endAccess(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) error {
 	if err := q.DeleteSessions(ctx, db.DeleteSessionsParams{OrgID: orgID, UserID: id}); err != nil {
+		return err
+	}
+	if err := q.DeleteTemporaryPIN(ctx, db.DeleteTemporaryPINParams{OrgID: orgID, UserID: id}); err != nil {
 		return err
 	}
 	return q.DeletePasswordReset(ctx, db.DeletePasswordResetParams{OrgID: orgID, UserID: id})

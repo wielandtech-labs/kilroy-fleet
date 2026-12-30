@@ -15,6 +15,7 @@ import { dateTime } from '../../text/dates.ts'
 import { t } from '../../text/index.ts'
 import AlertSettings, { alertKinds } from '../alerts/AlertSettings.tsx'
 import { NotFound } from '../NotFound.tsx'
+import UserSignIn from '../sign-in/UserSignIn.tsx'
 import Devices from './Devices.tsx'
 import UserDialog, { roleNames } from './UserDialog.tsx'
 
@@ -67,6 +68,7 @@ function Account({ user }: { user: User }) {
           <div><dt>{t('users.status')}</dt><dd>{t(user.active ? 'users.active' : 'users.deactivated')}</dd></div>
         </dl>
       </div>
+      {user.active && <UserSignIn user={user} />}
       {user.active && alertKinds(user).length > 0 && (
         <section>
           <h2>{t('alerts.title')}</h2>

@@ -103,6 +103,11 @@ export function errorText(error: unknown): string {
     case 'hash_mismatch':
     case 'address_not_allowed':
     case 'address_not_found':
+    case 'work_account_required':
+    case 'driver_code_taken':
+    case 'not_a_driver':
+    case 'emergency_admin':
+    case 'provider_unreachable':
       return t(`errors.${error.code}`)
     default:
       return t('errors.other')

@@ -146,7 +146,8 @@ func (s Store) ChangePassword(ctx context.Context, actor access.Actor, current, 
 	return nil
 }
 
-// Confirm notes that the actor entered their password again on the device they use.
+// Confirm notes that the actor entered their password again on the device they use. It works only
+// if they signed in with it: a work account is confirmed at the provider.
 func (s Store) Confirm(ctx context.Context, actor access.Actor, password string) error {
 	row, account, err := s.checkOwnPassword(ctx, actor, password)
 	if err != nil {

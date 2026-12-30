@@ -28,6 +28,9 @@ export default function Home() {
   const refresh = async () => {
     await Promise.all([session.check().then(() => queue.send()), fleet.sync()])
   }
+  // The work of a driver with a PIN is still sent after they sign out.
+  const unsent = state.account?.code === undefined ? waiting + attention : 0
+  const signOut = () => confirmSignOut(unsent, () => void run(() => session.signOut()))
   if (!restored) return <Loading />
   return (
     <Screen onRefresh={refresh}>
@@ -51,11 +54,14 @@ export default function Home() {
       {isAdmin(state) && fleetState.vehicles > 0 && (
         <Button label={text('tagging.title')} onPress={() => router.push('/tag-pick')} secondary />
       )}
+      {isAdmin(state) && !state.pinsWork && (
+        <Button label={text('set_up_pins.open')} onPress={() => router.push('/set-up-pins')} secondary />
+      )}
       <Paragraph quiet>{text('home.signed_in', { name: state.account?.user.name ?? '' })}</Paragraph>
       {problem !== null && <Problem>{problem}</Problem>}
       <Button
         label={text('home.sign_out')}
-        onPress={() => confirmSignOut(waiting + attention, () => void run(() => session.signOut()))}
+        onPress={signOut}
         busy={busy}
         secondary
       />

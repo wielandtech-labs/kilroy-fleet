@@ -13,26 +13,34 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
 )
 
+// How a session began.
+const (
+	MethodPassword    = "password"
+	MethodWorkAccount = "work_account"
+	MethodPIN         = "pin"
+)
+
 // Actor is the signed-in user behind a request.
 type Actor struct {
 	OrgID, UserID uuid.UUID
 	SessionID     uuid.UUID // the browser or phone they use
 	Roles         []api.Role
 	Permissions   []api.Permission
-	ConfirmedAt   time.Time // when they last entered their password there; zero if never
+	Method        string    // how the session began
+	ConfirmedAt   time.Time // when they last proved there who they are; zero if never
 }
 
 // IsAdmin reports whether the actor holds the admin role.
 func (a Actor) IsAdmin() bool { return slices.Contains(a.Roles, api.RoleAdmin) }
 
-// confirmationAge is how long an entered password counts for signing something.
-const confirmationAge = 5 * time.Minute
+// ConfirmationAge is how long an entered password, or signing in at the provider, counts for signing something.
+const ConfirmationAge = 5 * time.Minute
 
-// ConfirmedRecently reports whether the actor entered their password a short time ago, so that
+// ConfirmedRecently reports whether the actor proved who they are a short time ago, so that
 // nobody can sign with a device that was left signed in.
 func (a Actor) ConfirmedRecently(now time.Time) bool {
 	age := now.Sub(a.ConfirmedAt)
-	return age >= 0 && age <= confirmationAge
+	return age >= 0 && age <= ConfirmationAge
 }
 
 type contextKey struct{}

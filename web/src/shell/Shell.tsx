@@ -10,6 +10,7 @@ import UseTheApp from '../pages/UseTheApp.tsx'
 import type { Screen } from '../screens.tsx'
 import { canOpen, setUser, useOrgName, useSession } from '../session.ts'
 import { t } from '../text/index.ts'
+import { useWorkAccountProblem } from '../workAccount.ts'
 import Plain from './Plain.tsx'
 
 /**
@@ -33,6 +34,9 @@ function SignedIn({ user, screens }: { user: User; screens: Screen[] }) {
   const orgName = useOrgName()
   const main = useRef<HTMLElement>(null)
   const { pathname } = useLocation()
+  const notify = useNotify()
+  const problem = useWorkAccountProblem() // confirming a certification can fail too
+  useEffect(() => { if (problem) notify({ tone: 'error', text: problem }) }, [problem, notify])
   const [menuOpen, setMenuOpen] = useState(false)
 
   // A new screen does not load a new page, so move the keyboard and screen readers to it.

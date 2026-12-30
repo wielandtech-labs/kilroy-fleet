@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 Meta:
   type: object
-  required: [server_version, organization_name, minimum_app_version, public_url]
+  required: [server_version, organization_name, minimum_app_version, public_url, work_accounts]
   properties:
     server_version:
       type: string
@@ -19,3 +19,6 @@ Meta:
       format: uri
       description: The address that people and the driver app use for this server, without a slash at the end.
       example: https://kilroy.example.com
+    work_accounts:
+      type: boolean
+      description: Whether people can sign in with a work account.

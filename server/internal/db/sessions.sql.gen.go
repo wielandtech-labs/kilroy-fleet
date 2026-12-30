@@ -15,6 +15,7 @@ import (
 const confirmSession = `-- name: ConfirmSession :execrows
 UPDATE sessions s SET confirmed_at = $1::timestamptz FROM users u
 WHERE s.org_id = $2 AND s.id = $3 AND u.org_id = s.org_id AND u.id = s.user_id AND u.password_hash = $4::text
+  AND s.method = 'password'
 `
 
 type ConfirmSessionParams struct {
@@ -24,8 +25,8 @@ type ConfirmSessionParams struct {
 	PasswordHash string
 }
 
-// Changes nothing if the session has ended, or the password is no longer the one that was
-// checked.
+// Changes nothing if the session has ended or did not begin with a password, or if the password is
+// no longer the one that was checked.
 func (q *Queries) ConfirmSession(ctx context.Context, arg ConfirmSessionParams) (int64, error) {
 	result, err := q.db.Exec(ctx, confirmSession,
 		arg.Now,
@@ -98,11 +99,11 @@ func (q *Queries) DeleteSessions(ctx context.Context, arg DeleteSessionsParams) 
 }
 
 const getSessionByToken = `-- name: GetSessionByToken :one
-SELECT s.id, s.org_id, s.user_id, s.created_at, s.last_seen_at, s.confirmed_at,
+SELECT s.id, s.org_id, s.user_id, s.created_at, s.last_seen_at, s.confirmed_at, s.method,
   ARRAY(SELECT r.role FROM user_roles r WHERE r.org_id = s.org_id AND r.user_id = s.user_id)::text[] AS roles,
   ARRAY(SELECT p.permission FROM user_permissions p WHERE p.org_id = s.org_id AND p.user_id = s.user_id)::text[] AS permissions
 FROM sessions s JOIN users u ON u.org_id = s.org_id AND u.id = s.user_id
-WHERE s.token_hash = $1 AND s.kind = $2 AND u.active
+WHERE s.token_hash = $1 AND s.kind = $2 AND u.active AND sign_in_allowed(s.org_id, s.user_id, s.method)
   AND s.expires_at > $3 AND (s.access_expires_at IS NULL OR s.access_expires_at > $3)
 `
 
@@ -119,6 +120,7 @@ type GetSessionByTokenRow struct {
 	CreatedAt   time.Time
 	LastSeenAt  time.Time
 	ConfirmedAt *time.Time
+	Method      string
 	Roles       []string
 	Permissions []string
 }
@@ -133,6 +135,7 @@ func (q *Queries) GetSessionByToken(ctx context.Context, arg GetSessionByTokenPa
 		&i.CreatedAt,
 		&i.LastSeenAt,
 		&i.ConfirmedAt,
+		&i.Method,
 		&i.Roles,
 		&i.Permissions,
 	)
@@ -169,11 +172,13 @@ func (q *Queries) GetSignIn(ctx context.Context, email string) (GetSignInRow, er
 
 const insertSession = `-- name: InsertSession :execrows
 INSERT INTO sessions (id, org_id, user_id, kind, name, created_at, last_seen_at, expires_at, confirmed_at,
-  token_hash, access_expires_at, refresh_family_hash, refresh_hash)
-SELECT $1::uuid, u.org_id, u.id, $2::text, $3::text, $4::timestamptz, $4::timestamptz, $5::timestamptz, $4::timestamptz,
-  $6::bytea, $7::timestamptz, $8::bytea, $9::bytea
+  token_hash, access_expires_at, refresh_family_hash, refresh_hash, method, phone_id)
+SELECT $1::uuid, u.org_id, u.id, $2::text, $3::text, $4::timestamptz, $4::timestamptz, $5::timestamptz, $6::timestamptz,
+  $7::bytea, $8::timestamptz, $9::bytea, $10::bytea,
+  $11::text, $12::uuid
 FROM users u
-WHERE u.org_id = $10 AND u.id = $11 AND u.active AND u.password_hash = $12::text
+WHERE u.org_id = $13 AND u.id = $14 AND u.active AND ($11::text <> 'password' OR u.password_hash = $15::text)
+  AND sign_in_allowed(u.org_id, u.id, $11::text)
 FOR SHARE
 `
 
@@ -183,17 +188,20 @@ type InsertSessionParams struct {
 	Name              string
 	Now               time.Time
 	ExpiresAt         time.Time
+	ConfirmedAt       *time.Time
 	TokenHash         []byte
 	AccessExpiresAt   *time.Time
 	RefreshFamilyHash []byte
 	RefreshHash       []byte
+	Method            string
+	PhoneID           *uuid.UUID
 	OrgID             uuid.UUID
 	UserID            uuid.UUID
-	PasswordHash      string
+	PasswordHash      *string
 }
 
-// Adds nothing if the user was deactivated or the password changed since it was
-// checked. The lock makes a change that is under way finish first.
+// Adds nothing if the user was deactivated, may no longer sign in this way, or has another
+// password than the one that was checked. The lock makes a change that is under way finish first.
 func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) (int64, error) {
 	result, err := q.db.Exec(ctx, insertSession,
 		arg.ID,
@@ -201,10 +209,13 @@ func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) (i
 		arg.Name,
 		arg.Now,
 		arg.ExpiresAt,
+		arg.ConfirmedAt,
 		arg.TokenHash,
 		arg.AccessExpiresAt,
 		arg.RefreshFamilyHash,
 		arg.RefreshHash,
+		arg.Method,
+		arg.PhoneID,
 		arg.OrgID,
 		arg.UserID,
 		arg.PasswordHash,
@@ -293,9 +304,9 @@ func (q *Queries) LockSession(ctx context.Context, arg LockSessionParams) (LockS
 }
 
 const lockSessionByRefreshFamily = `-- name: LockSessionByRefreshFamily :one
-SELECT s.id, s.org_id, s.user_id, s.refresh_hash
+SELECT s.id, s.org_id, s.user_id, s.refresh_hash, s.method
 FROM sessions s JOIN users u ON u.org_id = s.org_id AND u.id = s.user_id
-WHERE s.refresh_family_hash = $1 AND s.expires_at > $2 AND u.active
+WHERE s.refresh_family_hash = $1 AND s.expires_at > $2 AND u.active AND sign_in_allowed(s.org_id, s.user_id, s.method)
 FOR UPDATE OF s
 `
 
@@ -309,6 +320,7 @@ type LockSessionByRefreshFamilyRow struct {
 	OrgID       uuid.UUID
 	UserID      uuid.UUID
 	RefreshHash []byte
+	Method      string
 }
 
 func (q *Queries) LockSessionByRefreshFamily(ctx context.Context, arg LockSessionByRefreshFamilyParams) (LockSessionByRefreshFamilyRow, error) {
@@ -319,6 +331,7 @@ func (q *Queries) LockSessionByRefreshFamily(ctx context.Context, arg LockSessio
 		&i.OrgID,
 		&i.UserID,
 		&i.RefreshHash,
+		&i.Method,
 	)
 	return i, err
 }

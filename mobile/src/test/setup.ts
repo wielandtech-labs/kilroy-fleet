@@ -33,8 +33,10 @@ jest.mock('expo-crypto', () => {
   const { createHash, randomBytes } = jest.requireActual<typeof import('node:crypto')>('node:crypto')
   return {
     CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+    CryptoEncoding: { HEX: 'hex', BASE64: 'base64' },
     getRandomBytes: (count: number) => new Uint8Array(randomBytes(count)),
-    digestStringAsync: async (_algorithm: string, data: string) => createHash('sha256').update(data).digest('hex'),
+    digestStringAsync: async (_algorithm: string, data: string, { encoding = 'hex' }: { encoding?: 'hex' | 'base64' } = {}) =>
+      createHash('sha256').update(data).digest(encoding),
   }
 })
 
@@ -70,6 +72,8 @@ jest.mock('expo-sqlite', () => ({
     return connection
   }),
 }))
+
+jest.mock('expo-web-browser', () => ({ openAuthSessionAsync: jest.fn(async () => ({ type: 'cancel' })) }))
 
 jest.mock('expo-audio', () => ({
   setAudioModeAsync: jest.fn(async () => {}),

@@ -58,9 +58,10 @@ export async function savePhoto(id: string, cameraUri: string): Promise<SavedPho
   return { id, sha256 }
 }
 
-/** Sends a saved photo as the signed-in user. It is safe to send the same photo again. */
-export async function sendPhoto(session: Session, { id, sha256 }: SavedPhoto): Promise<void> {
+/** Sends a saved photo as the user who took it. It is safe to send the same photo again. */
+export async function sendPhoto(session: Session, { id, sha256 }: SavedPhoto, as: string): Promise<void> {
   await session.authorized((options) => uploadPhoto(id, photoFile(id), { sha256 }, options), {
     timeout: uploadTimeoutMs,
+    as,
   })
 }

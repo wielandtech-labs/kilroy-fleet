@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { QRCodeSVG } from 'qrcode.react'
 import { errorText } from '../api/errors.ts'
-import { useMeta } from '../session.ts'
+import { useIsAdmin, useMeta } from '../session.ts'
 import Page from '../shell/Page.tsx'
 import { t } from '../text/index.ts'
+import EnrolledPhones from './sign-in/EnrolledPhones.tsx'
 
 /** Shows the code that tells the driver app which server to use; see docs/CONTRACTS.md. */
 export default function Enroll() {
   const { data: meta, error, refetch } = useMeta()
+  const isAdmin = useIsAdmin()
   return (
     <Page title={t('enroll.title')}>
       {meta ? (
@@ -27,6 +29,7 @@ export default function Enroll() {
           <button type="button" onClick={() => void refetch()}>{t('try_again')}</button>
         </>
       ) : <output>{t('loading')}</output>}
+      {isAdmin && <EnrolledPhones />}
     </Page>
   )
 }

@@ -7,6 +7,8 @@ import (
 	"net/netip"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 const (
@@ -15,6 +17,11 @@ const (
 	// so it gets more.
 	accountLimit = 10
 	addressLimit = 50
+	// A PIN is short, so each code gets fewer attempts. Several drivers share a phone.
+	pinLimit   = 5
+	phoneLimit = 15
+	// Every start of a sign-in with a work account counts, because each is kept for a while.
+	startLimit = 200
 )
 
 // TooManyError refuses an attempt because too many others failed.
@@ -82,6 +89,10 @@ func (l *Limits) refund(key string) {
 }
 
 func accountKey(email string) string { return "account " + email }
+
+func pinKey(orgID uuid.UUID, code string) string { return "pin " + orgID.String() + " " + code }
+
+func phoneKey(id uuid.UUID) string { return "phone " + id.String() }
 
 // addressKey treats an IPv6 /64 as one address, because one customer usually gets at
 // least that many.

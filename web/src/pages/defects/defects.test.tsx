@@ -371,6 +371,19 @@ test('certifying shows the statement in full, asks for the password and resolves
   expect(localStorage).toHaveLength(0)
 })
 
+test('someone with a work account confirms there, and keeps the reason', async () => {
+  open('/defects/d1', certifier, { 'POST /api/v1/defects/d1/certifications': () => problem(403, 'work_account_confirmation_needed') })
+  await userEvent.click(await screen.findByRole('button', { name: 'Certify' }))
+  await userEvent.click(await screen.findByLabelText('No repair is needed'))
+  await userEvent.type(screen.getByLabelText('Why no repair is needed'), 'Only dirt')
+  await userEvent.click(screen.getByRole('button', { name: 'Sign' }))
+  const link = await screen.findByRole('link', { name: 'Confirm with your work account' })
+  expect(new URL(link.getAttribute('href')!, 'https://kilroy.example.com').search).toBe('?return_to=%2Fdefects%2Fd1&confirm=true')
+  expect(screen.queryByLabelText('Your password')).toBeNull()
+  expect(Object.values(localStorage)).toEqual([JSON.stringify({ reason: 'Only dirt' })])
+  localStorage.clear()
+})
+
 test('the status of the vehicle is read again after its defect changed', async () => {
   let current = detail()
   const vehicle = { id: 't1', unit_number: 'T-1', type_id: 'tractor', site_id: 'north', vin: null, serial_number: 'S', plate: null, meter_unit: 'mi', status: 'active', warnings: [], hold: null }
