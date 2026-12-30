@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# Everything here needs only Go, Node and Docker, and `make seed` and the tests on an emulator also Python.
+# Everything here needs only Go, Node and Docker, and `make seed`, `make test-self-hosting` and the tests on
+# an emulator also Python.
 # Tools run at pinned versions.
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 SQLC := go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.32.0
@@ -16,7 +17,7 @@ MOBILE_DEPS := mobile/node_modules/.package-lock.json
 ANDROID_APP := mobile/android/app/build/outputs/apk/release/app-release.apk
 FAKE_SCANNER_APP := mobile/android/app/build/outputs/fake-scanner/app.apk
 
-.PHONY: generate generate-db generate-api check check-generated check-licenses check-server check-web check-mobile fuzz test-integration test-browser test-android test-walkaround build build-android build-android-fake-scanner build-ios dev seed
+.PHONY: generate generate-db generate-api check check-generated check-licenses check-server check-web check-mobile fuzz test-integration test-browser test-self-hosting test-android test-walkaround build build-android build-android-fake-scanner build-ios image dev seed
 
 generate: generate-db generate-api
 
@@ -67,6 +68,12 @@ test-integration:
 test-browser: build
 	./scripts/test-browser.sh
 
+# Follows docs/SELF_HOSTING.md on this computer: installs, adds the sample fleet, backs up, destroys the
+# server, restores and compares. Then upgrades from the previous release. Needs ports 80 and 443.
+test-self-hosting:
+	python3 scripts/test_self_hosting.py restore
+	python3 scripts/test_self_hosting.py upgrade
+
 # Tries the app from build-android against a real server. Needs a running emulator with Android 13 or
 # older, whose image is not the one with the Play Store: the test adds a certificate to the system.
 test-android:
@@ -85,6 +92,10 @@ test-walkaround:
 build: $(WEB_DEPS)
 	cd web && npm run build
 	cd server && go build -trimpath -o bin/kilroy ./cmd/kilroy
+
+# Builds the container image for this computer.
+image:
+	docker build --file deploy/Dockerfile --tag kilroy .
 
 # Both build the driver app from app.json, in mobile/android or mobile/ios, which are not
 # in Git. No store account or signing key is needed: the results are only for testing.

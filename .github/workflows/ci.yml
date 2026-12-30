@@ -76,6 +76,17 @@ jobs:
         working-directory: web
       - run: make test-browser
 
+  # Installs with the commands of docs/SELF_HOSTING.md, then restores a backup and upgrades.
+  test-self-hosting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # to find the previous release
+      - run: make test-self-hosting
+
   # Compares with the branch that the change goes into, or on main with the state before the push.
   app-changed:
     runs-on: ubuntu-latest

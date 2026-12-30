@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivertype"
 )
 
 const (
@@ -52,6 +53,18 @@ func Every[T river.JobArgs](interval time.Duration, w river.Worker[T], args T) W
 			func() (river.JobArgs, *river.InsertOpts) { return args, nil },
 			&river.PeriodicJobOpts{RunOnStart: true},
 		))
+	}
+}
+
+// Watch calls done after every run of a job, with the job's kind and its error or nil.
+func Watch(done func(kind string, err error)) Worker {
+	return func(cfg *river.Config) {
+		cfg.Middleware = append(cfg.Middleware, river.WorkerMiddlewareFunc(
+			func(ctx context.Context, job *rivertype.JobRow, work func(context.Context) error) error {
+				err := work(ctx)
+				done(job.Kind, err)
+				return err
+			}))
 	}
 }
 

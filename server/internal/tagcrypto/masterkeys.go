@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -52,6 +54,20 @@ func ParseMasterKeys(text string) (MasterKeys, error) {
 		keys[uint8(version)] = hide(key)
 	}
 	return MasterKeys{keys}, nil
+}
+
+// Has reports whether there is a key with this version.
+func (m MasterKeys) Has(version uint8) bool { return m.keys[version] != nil }
+
+// Reveal returns the keys in the form that ParseMasterKeys reads, one on each line. It is only for
+// a backup whose owner asked for them.
+func (m MasterKeys) Reveal() string {
+	var text strings.Builder
+	for _, version := range slices.Sorted(maps.Keys(m.keys)) {
+		key := m.keys[version]()
+		fmt.Fprintf(&text, "%d:%x\n", version, key[:])
+	}
+	return text.String()
 }
 
 // Format keeps the keys out of all formatted output.
