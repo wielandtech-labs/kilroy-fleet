@@ -162,7 +162,7 @@ Reference: NXP application note AN12196.
 - Photos and records can arrive in any order. A record can name a photo that never arrives.
 - A photo that no record names is deleted 7 days after it was last sent. Sending it again starts the 7 days anew, or brings it back. A device therefore keeps a photo until the server has the record too, and sends the photos again if the record goes out days after them.
 - Everyone in the org can read a photo by its ID. IDs cannot be guessed, and are only in records.
-- A new column that holds photo IDs must be added to `ListUnusedPhotos` in `server/queries/photos.sql`. Records that name photos are saved under the org's lock, so that a photo is not deleted at the same moment.
+- A new column that holds photo IDs must be added to `ListUnusedPhotos` in `server/queries/photos.sql`, and to `CountRemovable` and `remove_expired_records` if the retention job removes its records. Records that name photos are saved under the org's lock, so that a photo is not deleted at the same moment.
 
 ## Expected inspections
 
@@ -296,6 +296,21 @@ Store signer, UTC time, the exact statement shown, and the SHA-256 of the signed
 - Each kind has its own statement with a version, starting at 1. The signer sends the version they saw, and is refused with `statement_changed` if it is not the latest. The certification keeps the text itself.
 - The signer needs `certify_repairs`, which no role includes. It also lets them read defects, but not change them in another way. They must have entered their password on the same device in the last 5 minutes. Signing in counts, refreshing a token does not. Otherwise the answer is `confirmation_needed`. With a work account, the provider must say in `auth_time` that they signed in there in the last 5 minutes, and the answer is `work_account_confirmation_needed`. Whoever signs in with a PIN cannot certify.
 - The hash shows a change to the record. It does not stop someone who can write to the database from replacing the hash too.
+
+## Retention
+
+- An org keeps everything, or keeps its records for a number of months in `orgs.keep_months`, from 4 to 600. Federal rules ask for three months, and the lowest whole number above that is 4.
+- The database function `removable_records` is the only place that decides what can go. The preview and the daily job both ask it. It finds nothing for a period below three months. A new table that refers to an inspection, a defect or a review needs a line there or in `remove_expired_records`.
+- The period starts on the day on which the driver completed the inspection, in the time zone of the inspection log. The record is kept through the same day of the month, some months later. If that month is too short, it is kept through the first day of the next one: November 30 and three months give March 1. It can go on the day after.
+- A phone's clock can be wrong. Three months must therefore also have passed since the record arrived.
+- An inspection stays while a defect that it reported is pending, or was certified or reported within the period, and while one of its tags has an open repair task on an active vehicle. It goes with its scans, verdicts, answers, signature and amendments.
+- A defect, with its history and certifications, stays until every inspection that reported it is gone. An inspection can go before a defect that others reported after it. The history then still names it in `inspection_id`, because certifications sign the history.
+- A review of the last report goes by its own day, once its report and the defects that it closed are gone. The entries for expected inspections go together with their inspections. Otherwise only the missed ones would be left.
+- A legal hold covers a vehicle, a range of days, or a vehicle in a range of days, and can be open at either end. Admins place and release it, each with a reason. It keeps a defect if it covers any day from the report to the latest event. It is not a hold on the vehicle, and does not change `vehicle_status`.
+- Keeping records for a shorter time than now needs the counts that the admin saw. If they are not exactly the present ones, nothing changes and the answer is `removal_not_confirmed`.
+- The job removes the records of one vehicle in one transaction, under the org's lock, and writes an audit entry with the counts. A run that fails halfway is simply run again. The server's role can delete these records only through `remove_expired_records`, which takes no IDs of records.
+- Photos that only removed records named are released in the same transaction, if they were last sent more than 7 days ago. The daily job for photos finds the others. The content is deleted afterwards from the list in `removed_photos`, so a failed run leaves none behind.
+- Audit entries are never removed, and neither are the counters of tags that were read. A read could otherwise be sent again.
 
 ## Design limits
 

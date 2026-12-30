@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"strconv"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
@@ -47,7 +48,11 @@ func TestOperationsHaveAccessRules(t *testing.T) {
 			query := url.Values{}
 			for _, p := range op.Parameters { // without the required ones, the answer is 400
 				if p.Value.In == "query" && p.Value.Required {
-					query.Set(p.Value.Name, "x")
+					value := "x"
+					if schema := p.Value.Schema.Value; schema.Type.Is(openapi3.TypeInteger) {
+						value = strconv.Itoa(int(*schema.Min))
+					}
+					query.Set(p.Value.Name, value)
 				}
 			}
 			target += "?" + query.Encode()

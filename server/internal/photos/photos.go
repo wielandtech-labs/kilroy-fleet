@@ -159,8 +159,8 @@ func (s Store) RemoveUnused(ctx context.Context) (int64, error) {
 }
 
 func (s Store) removeUnused(ctx context.Context, orgID uuid.UUID) (int64, error) {
-	q, now := db.New(s.Pool), s.Clock.Now()
-	unused := db.ListUnusedPhotosParams{OrgID: orgID, Before: now.Add(-keepUnused)}
+	q := db.New(s.Pool)
+	unused := db.ListUnusedPhotosParams{OrgID: orgID, Before: s.Clock.Now().Add(-keepUnused)}
 	var err error
 	if unused.Ids, err = q.ListUnusedPhotos(ctx, unused); err != nil {
 		return 0, err
@@ -174,11 +174,7 @@ func (s Store) removeUnused(ctx context.Context, orgID uuid.UUID) (int64, error)
 			if err := q.LockOrg(ctx, orgID); err != nil {
 				return err
 			}
-			ids, err := q.ListUnusedPhotos(ctx, unused)
-			if err != nil {
-				return err
-			}
-			count, err = q.RemovePhotos(ctx, db.RemovePhotosParams{OrgID: orgID, Ids: ids, Before: unused.Before, Now: now})
+			count, err = s.Release(ctx, q, orgID, unused.Ids)
 			return err
 		})
 		if err != nil {
@@ -187,9 +183,31 @@ func (s Store) removeUnused(ctx context.Context, orgID uuid.UUID) (int64, error)
 	}
 
 	// This also finds the content that an earlier run could not delete.
+	return count, s.DeleteReleased(ctx, orgID)
+}
+
+// Release removes those of the photos that no record names and that were last sent more than 7
+// days ago, and returns how many that were. The transaction of q must hold the org's lock. The
+// content stays in the storage until DeleteReleased, which works even after a crash.
+func (s Store) Release(ctx context.Context, q *db.Queries, orgID uuid.UUID, ids []uuid.UUID) (int64, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	now := s.Clock.Now()
+	before := now.Add(-keepUnused)
+	unused, err := q.ListUnusedPhotos(ctx, db.ListUnusedPhotosParams{OrgID: orgID, Before: before, Ids: ids})
+	if err != nil {
+		return 0, err
+	}
+	return q.RemovePhotos(ctx, db.RemovePhotosParams{OrgID: orgID, Ids: unused, Before: before, Now: now})
+}
+
+// DeleteReleased deletes the content of released photos from the storage.
+func (s Store) DeleteReleased(ctx context.Context, orgID uuid.UUID) error {
+	q := db.New(s.Pool)
 	objects, err := q.ListRemovedPhotos(ctx, orgID)
 	if err != nil {
-		return count, err
+		return err
 	}
 	var problems []error
 	for _, id := range objects {
@@ -204,7 +222,7 @@ func (s Store) removeUnused(ctx context.Context, orgID uuid.UUID) (int64, error)
 			break // the storage is probably out of reach
 		}
 	}
-	return count, errors.Join(problems...)
+	return errors.Join(problems...)
 }
 
 // Args starts the daily job that removes unused photos.

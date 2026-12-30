@@ -33,6 +33,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/notify"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/photos"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/photos/storage"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/retention"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/schedules"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/server"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/starters"
@@ -142,13 +143,13 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *s
 		return err
 	}
 	expected := schedules.Store{Pool: pool, Clock: clock.System{}}
+	pictures := photos.Store{Pool: pool, Clock: clock.System{}, Storage: content}
 	network := webhooks.Network{Allowed: cfg.WebhookNetworks}
 	client, err := jobs.New(pool, logger,
 		jobs.Every(24*time.Hour, schedules.Worker{Store: expected, Logger: logger}, schedules.Args{}),
 		jobs.Every(time.Minute, schedules.MissedWorker{Store: expected, Logger: logger}, schedules.MissedArgs{}),
-		jobs.Every(24*time.Hour, photos.Worker{
-			Store: photos.Store{Pool: pool, Clock: clock.System{}, Storage: content}, Logger: logger,
-		}, photos.Args{}),
+		jobs.Every(24*time.Hour, photos.Worker{Store: pictures, Logger: logger}, photos.Args{}),
+		jobs.Every(24*time.Hour, retention.Worker{Store: retention.Store{Pool: pool, Clock: clock.System{}, Photos: pictures}, Logger: logger}, retention.Args{}),
 		jobs.Work(notify.Dispatcher{Pool: pool, Clock: clock.System{}, Email: cfg.Mailer != nil}),
 		jobs.Work(notify.EmailWorker{Pool: pool, Clock: clock.System{}, Logger: logger, Mailer: cfg.Mailer, PublicURL: cfg.PublicURL}),
 		jobs.Work(webhooks.Worker{Pool: pool, Clock: clock.System{}, Network: network}),

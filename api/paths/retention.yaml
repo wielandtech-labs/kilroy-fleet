@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+settings:
+  get:
+    operationId: getRetention
+    summary: Get how long records are kept
+    description: >-
+      Admins only. Also says what the next run of the daily job would remove.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The setting.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/retention.yaml#/Retention
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  put:
+    operationId: saveRetention
+    summary: Change how long records are kept
+    description: >-
+      Admins only. Keeping records for a shorter time than now needs `confirmed`. Without it, or if
+      the counts are different by now, this fails with `removal_not_confirmed` and changes nothing.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/retention.yaml#/RetentionChange
+    responses:
+      "200":
+        description: The setting after the change.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/retention.yaml#/Retention
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+preview:
+  get:
+    operationId: previewRetention
+    summary: Count what another setting would remove
+    description: >-
+      Admins only. Changes nothing.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - name: keep_months
+        in: query
+        required: true
+        schema:
+          type: integer
+          minimum: 4
+          maximum: 600
+    responses:
+      "200":
+        description: What a run would remove now.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/retention.yaml#/RemovalCounts
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+holds:
+  get:
+    operationId: listLegalHolds
+    summary: List the legal holds
+    description: >-
+      Admins only. Includes those that were released. The latest comes first.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of legal holds.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/retention.yaml#/LegalHoldList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  post:
+    operationId: placeLegalHold
+    summary: Place a legal hold
+    description: >-
+      Admins only. The daily job leaves alone every record that it covers.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/retention.yaml#/NewLegalHold
+    responses:
+      "201":
+        description: The new legal hold.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/retention.yaml#/LegalHold
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+release_hold:
+  parameters:
+    - name: legal_hold_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  post:
+    operationId: releaseLegalHold
+    summary: Release a legal hold
+    description: >-
+      Admins only. The next run of the daily job can then remove the records. Fails with
+      `hold_released` if someone has already released it.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/retention.yaml#/LegalHoldRelease
+    responses:
+      "200":
+        description: The released legal hold.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/retention.yaml#/LegalHold
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

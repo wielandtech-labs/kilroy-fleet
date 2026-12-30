@@ -33,7 +33,7 @@ export default function InspectionPage() {
     return <Detail inspection={inspection.data} version={version.data} vehicle={vehicle} site={site} people={people.data} />
   }
   // An address with something else than an ID is a bad request.
-  if (hasCode(inspection.error, 'not_found') || hasCode(inspection.error, 'bad_request')) return <NotFound />
+  if (hasCode(inspection.error, 'not_found') || hasCode(inspection.error, 'bad_request')) return <NotFound text={t('not_found.record')} />
   const failed = [inspection, version, vehicles, sites, people].filter((query) => query.isError)
   return (
     <Page title={t('inspections.title')}>

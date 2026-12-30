@@ -84,7 +84,9 @@ func (s Store) recompute(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, ids []
 	q := db.New(tx)
 	for _, id := range ids {
 		inspection, err := q.GetInspection(ctx, db.GetInspectionParams{OrgID: orgID, ID: id})
-		if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue // the retention job removed it in the meantime
+		} else if err != nil {
 			return err
 		}
 		scans, err := q.ListZoneScans(ctx, db.ListZoneScansParams{OrgID: orgID, InspectionID: id})

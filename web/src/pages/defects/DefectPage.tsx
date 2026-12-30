@@ -41,7 +41,7 @@ export default function DefectPage() {
     return <Detail key={defectId} detail={detail.data} vehicle={vehicle} site={site} user={user} nameOf={names.nameOf} />
   }
   // An address with something else than an ID is a bad request.
-  if (hasCode(detail.error, 'not_found') || hasCode(detail.error, 'bad_request')) return <NotFound />
+  if (hasCode(detail.error, 'not_found') || hasCode(detail.error, 'bad_request')) return <NotFound text={t('not_found.record')} />
   const failed = [detail, vehicles, sites, names.query].filter((query) => query.isError)
   return (
     <Page title={t('defects.title')}>

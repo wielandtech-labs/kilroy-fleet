@@ -26,6 +26,14 @@ paths:
     $ref: paths/sign_in.yaml#/oidc_callback
   /api/v1/sign-in-settings:
     $ref: paths/sign_in.yaml#/settings
+  /api/v1/retention:
+    $ref: paths/retention.yaml#/settings
+  /api/v1/retention/preview:
+    $ref: paths/retention.yaml#/preview
+  /api/v1/legal-holds:
+    $ref: paths/retention.yaml#/holds
+  /api/v1/legal-holds/{legal_hold_id}/release:
+    $ref: paths/retention.yaml#/release_hold
   /api/v1/enrolled-phones:
     $ref: paths/sign_in.yaml#/phones
   /api/v1/enrolled-phones/{enrolled_phone_id}:
