@@ -155,7 +155,11 @@ func (s Store) CheckCertification(ctx context.Context, orgID, defectID, id uuid.
 	if i < 0 {
 		return Check{}, ErrNotFound
 	}
-	c := d.Certifications[i]
+	return d.Check(d.Certifications[i])
+}
+
+// Check compares the signature of one of the defect's certifications with the record.
+func (d Detail) Check(c Certification) (Check, error) {
 	record := d.signed(c)
 	hash, err := records.Hash(record)
 	return Check{hex.EncodeToString(hash[:]) == c.RecordSHA256, c.RecordSHA256, record}, err

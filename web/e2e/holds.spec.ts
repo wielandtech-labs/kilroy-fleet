@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Holds a vehicle that has no open defects any more, because defects.spec.ts repaired them.
+import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { checkPage, signIn, sizes } from './helpers.ts'
 
@@ -57,4 +58,40 @@ test('a manager assigns several defects at once, and the vehicle shows its histo
   await expect(page.getByRole('region', { name: 'Repair history' }).getByText('Sam the mechanic').first()).toBeVisible()
   await expect(page.getByRole('region', { name: 'Inspection history' }).getByRole('link').first()).toBeVisible()
   await checkPage(page, 'vehicle-history')
+})
+
+test('a manager exports the inspections of a vehicle as a PDF and as a CSV file', async ({ page, browser }) => {
+  test.setTimeout(120_000) // checkPage looks at each screen twice
+  await page.setViewportSize(sizes[1])
+  await page.goto('/vehicles')
+  await signIn(page, 'manager@example.com')
+  await page.getByRole('link', { name: 'T-104' }).click()
+  await expect(page.getByText('No exports')).toBeVisible()
+  const start = async (format: string, name?: string) => {
+    await page.getByRole('button', { name: 'Export inspections' }).click()
+    await page.getByRole('dialog').getByLabel(format).check()
+    if (name) await checkPage(page, name)
+    await page.getByRole('dialog').getByRole('button', { name: 'Export inspections' }).click()
+    await expect(page.getByRole('dialog')).toBeHidden()
+  }
+  const save = async (link: string) => {
+    const download = page.waitForEvent('download')
+    await page.getByRole('link', { name: link }).click()
+    return { name: (await download).suggestedFilename(), content: await readFile(await (await download).path()) }
+  }
+  await start('PDF', 'vehicle-export-dialog')
+  await start('CSV')
+  const pdf = await save('Download PDF') // once the server has made it
+  expect(pdf.name).toMatch(/^Inspections T-104 .*\.pdf$/)
+  expect(pdf.content.subarray(0, 5).toString()).toBe('%PDF-')
+  const csv = await save('Download CSV')
+  expect(csv.name).toMatch(/\.csv$/)
+  expect(csv.content.toString()).toContain('Left low beam is out')
+  await checkPage(page, 'vehicle-exports')
+
+  // The link alone is not enough.
+  const address = new URL((await page.getByRole('link', { name: 'Download PDF' }).getAttribute('href'))!, page.url()).href
+  const stranger = await browser.newContext()
+  expect((await stranger.request.get(address)).status()).toBe(401)
+  await stranger.close()
 })

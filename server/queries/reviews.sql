@@ -55,3 +55,9 @@ FROM report_reviews WHERE org_id = @org_id AND id = @id;
 
 -- name: ListReportReviewDefects :many
 SELECT defect_id, revision FROM report_review_defects WHERE org_id = @org_id AND review_id = @review_id ORDER BY defect_id;
+
+-- name: ListReviewsOfReport :many
+-- The vehicle is there because a phone names the report, and nothing checks that they belong together.
+SELECT id FROM report_reviews
+WHERE org_id = @org_id AND report_id = @report_id AND vehicle_id = @vehicle_id
+ORDER BY reviewed_at, id;

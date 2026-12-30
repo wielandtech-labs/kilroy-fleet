@@ -23,6 +23,7 @@ import { dateTime, siteTime } from '../../text/dates.ts'
 import { t } from '../../text/index.ts'
 import { statusesIn } from '../defects/defects.ts'
 import { NotFound } from '../NotFound.tsx'
+import Exports from './Exports.tsx'
 import { nameOf } from './Vehicles.tsx'
 
 /** One vehicle: whether it can be used and why not, its open defects, its holds and its history. */
@@ -80,7 +81,10 @@ function Details({ vehicle }: { vehicle: Vehicle }) {
       </div>
       <OpenDefects defects={defects} />
       <Holds vehicle={vehicle} />
-      <RoleGate roles={['manager']}><Inspections vehicle={vehicle} /></RoleGate>
+      <RoleGate roles={['manager']}>
+        <Inspections vehicle={vehicle} />
+        <Exports vehicle={vehicle} />
+      </RoleGate>
       <Repairs vehicle={vehicle} />
       {dialog && <HoldDialog vehicle={vehicle} release={dialog.release} onClose={() => setDialog(null)} />}
     </Page>

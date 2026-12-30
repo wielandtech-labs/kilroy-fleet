@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+collection:
+  get:
+    operationId: listExports
+    summary: List the exports that can be downloaded or are being made
+    description: >-
+      Managers and admins. Includes failed ones, and leaves out those that have expired. The
+      latest comes first.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - name: vehicle_id
+        in: query
+        description: Leave out other vehicles.
+        schema:
+          $ref: ../schemas/common.yaml#/Id
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of exports.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/exports.yaml#/ExportList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  post:
+    operationId: createExport
+    summary: Export the inspections of a vehicle
+    description: >-
+      Managers and admins. The file has every inspection of the vehicle that was submitted for
+      these days, with both days included and at most 366 of them. Missed inspections are not in
+      it. The server makes the file in the background, so read the list until the export is no
+      longer `pending`. Fails with `not_found` if the organization has no such vehicle.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/exports.yaml#/NewExport
+    responses:
+      "202":
+        description: The new export, which is `pending`.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/exports.yaml#/Export
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+file:
+  parameters:
+    - name: export_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  get:
+    operationId: downloadExport
+    summary: Download the file of an export
+    description: >-
+      Managers and admins of the organization that the export belongs to. This works for 24 hours
+      after the file was made, and then fails with `export_expired`. Fails with
+      `export_not_ready` if there is no file, or not yet. In a CSV file, a cell that a spreadsheet
+      would run as a formula starts with an extra `'`.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The file. CSV is in UTF-8 with a byte order mark so that Excel reads it correctly.
+        headers:
+          Content-Disposition:
+            required: true
+            schema:
+              type: string
+        content:
+          application/pdf:
+            schema:
+              type: string
+              format: binary
+          text/csv:
+            schema:
+              type: string
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+inspection:
+  parameters:
+    - name: inspection_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  get:
+    operationId: getInspectionPdf
+    summary: Get one inspection as a PDF
+    description: >-
+      Managers and admins. Has the inspection with its defects, certifications, driver reviews,
+      signatures, amendments and record hash. The same content always gives the same file.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The file.
+        headers:
+          Content-Disposition:
+            required: true
+            schema:
+              type: string
+        content:
+          application/pdf:
+            schema:
+              type: string
+              format: binary
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

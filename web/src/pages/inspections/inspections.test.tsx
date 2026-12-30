@@ -205,6 +205,11 @@ test('an inspection shows answers, photos, the signature and amendments', async 
   expect(within(screen.getByRole('main')).queryAllByRole('button')).toEqual([]) // nothing here can be changed
 })
 
+test('an inspection can be downloaded as a PDF', async () => {
+  open('/inspections/one', 'manager')
+  expect((await screen.findByRole('link', { name: 'Download PDF' })).getAttribute('href')).toBe('/api/v1/inspections/one/pdf')
+})
+
 test('an inspection without scans or amendments says so', async () => {
   const plain: Inspection = {
     ...inspection, verification_level: undefined, verdicts: [], unscanned_zone_ids: [], amendments: [], record: { ...inspection.record, scans: [] },

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, expect, test, vi } from 'vitest'
 import type { Role, Vehicle, VehicleHold } from '../../api/client.gen.ts'
@@ -34,6 +34,7 @@ function open(role: Role, now: Partial<Vehicle>, answers: Parameters<typeof fake
     'GET /api/v1/vehicles/truck/holds': list([]),
     'GET /api/v1/defects': list([]),
     'GET /api/v1/inspection-log': list([]),
+    'GET /api/v1/exports': list([]),
     ...answers,
   })
   window.history.pushState(null, '', '/vehicles/truck')
@@ -82,7 +83,52 @@ test('a mechanic sees the repairs but not the inspections', async () => {
   await screen.findByRole('heading', { name: 'Repair history' })
   await screen.findByText('No fixed defects yet')
   expect(screen.queryByRole('heading', { name: 'Inspection history' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Exports' })).toBeNull()
   expect(server.fetch.mock.calls.some(([url]) => url.startsWith('/api/v1/inspection-log'))).toBe(false)
+})
+
+test('a manager exports days, waits for the file and downloads it', async () => {
+  const made = {
+    id: 'x-1', vehicle_id: 'truck', format: 'csv', from_day: '2026-12-01', to_day: '2026-12-31', status: 'pending', requested_by: 'mia', requested_at: '2026-12-28T10:00:00Z',
+  }
+  let exports: object[] = [{ ...made, id: 'x-0', status: 'failed', expires_at: '2026-12-29T09:00:00Z' }]
+  const server = open('manager', {}, {
+    'GET /api/v1/exports': () => list(exports)(),
+    'POST /api/v1/exports': () => {
+      exports = [made, ...exports]
+      return Response.json(made, { status: 202 })
+    },
+  })
+  await screen.findByText(/^Try again\. If it fails again/)
+  await userEvent.click(screen.getByRole('button', { name: 'Export inspections' }))
+  const dialog = within(screen.getByRole('dialog'))
+  const submit = () => userEvent.click(dialog.getByRole('button', { name: 'Export inspections' }))
+  const setDays = (from: string, to: string) => {
+    fireEvent.change(dialog.getByLabelText('First day'), { target: { value: from } })
+    fireEvent.change(dialog.getByLabelText('Last day'), { target: { value: to } })
+  }
+  setDays('2026-12-31', '2026-12-01')
+  await submit()
+  await dialog.findByText('The last day is before the first.')
+  setDays('2025-12-01', '2026-12-02')
+  await dialog.findByText('An export can cover up to 366 days.')
+  setDays('', '2026-12-31')
+  await submit()
+  await dialog.findByText('Fill in this field.')
+  expect(server.fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+  setDays('2026-12-01', '2026-12-31')
+  await userEvent.click(dialog.getByLabelText(/^CSV/))
+  await submit()
+  await screen.findByText('The export of T-1 is being made. It appears under “Exports”.')
+  const sent = server.fetch.mock.calls.find(([, init]) => init?.method === 'POST')!
+  expect(JSON.parse(sent[1]!.body as string)).toEqual({ vehicle_id: 'truck', format: 'csv', from_day: '2026-12-01', to_day: '2026-12-31' })
+  await screen.findByText('Being made')
+
+  exports = [{ ...made, status: 'ready', inspections: 12, expires_at: '2026-12-29T10:00:00Z' }]
+  const link = await screen.findByRole('link', { name: 'Download CSV, Dec 1, 2026 to Dec 31, 2026' }, { timeout: 4000 })
+  expect(link.getAttribute('href')).toBe('/api/v1/exports/x-1/file')
+  expect(link.closest('tr')!.textContent).toMatch(/12.*Mia Chen, /)
+  expect(screen.queryByText('Being made')).toBeNull()
 })
 
 test('a manager places a hold with a reason and releases it with another', async () => {

@@ -20,13 +20,11 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/access"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/schedules"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/spreadsheet"
 )
 
 // columns are the headers of a CSV file, in the order they are exported.
 var columns = []string{"unit_number", "type", "site", "vin", "serial_number", "plate", "meter_unit"}
-
-// byteOrderMark tells Excel that a file is UTF-8.
-const byteOrderMark = "\ufeff"
 
 // Import says what importing a file did, or would do.
 type Import struct {
@@ -74,7 +72,7 @@ func (s Store) ExportVehicles(ctx context.Context, orgID uuid.UUID) ([]byte, err
 	slices.SortStableFunc(vehicles, func(a, b Vehicle) int { return cmp.Compare(key(a.UnitNumber), key(b.UnitNumber)) })
 
 	var file bytes.Buffer
-	file.WriteString(byteOrderMark)
+	file.WriteString(spreadsheet.ByteOrderMark)
 	w := csv.NewWriter(&file)
 	_ = w.Write(columns) // Flush reports any error, and a buffer has none
 	for _, v := range vehicles {
@@ -83,7 +81,7 @@ func (s Store) ExportVehicles(ctx context.Context, orgID uuid.UUID) ([]byte, err
 		}
 		cells := []string{v.UnitNumber, names[v.TypeID], names[v.SiteID], v.VIN, v.SerialNumber, v.Plate, v.MeterUnit}
 		for i, cell := range cells {
-			cells[i] = neutralize(cell)
+			cells[i] = spreadsheet.Neutralize(cell)
 		}
 		_ = w.Write(cells)
 	}
@@ -240,7 +238,7 @@ func readRows(file io.Reader) ([]row, error) {
 	if err != nil {
 		return nil, err
 	}
-	content = bytes.TrimPrefix(content, []byte(byteOrderMark))
+	content = bytes.TrimPrefix(content, []byte(spreadsheet.ByteOrderMark))
 	if !utf8.Valid(content) {
 		return nil, RowErrors{{invalidLine(content), "", "the text is not UTF-8; save the file as \"CSV UTF-8\""}}
 	}
@@ -322,27 +320,11 @@ func invalidLine(content []byte) int {
 	return 1
 }
 
-// neutralize puts an apostrophe before a cell that a spreadsheet would run as a formula.
-// It does the same to a cell that starts with an apostrophe, so that restore always gives
-// back the original.
-func neutralize(cell string) string {
-	if startsLikeFormula(cell) || strings.HasPrefix(cell, "'") {
-		return "'" + cell
-	}
-	return cell
-}
-
-// restore undoes neutralize. It leaves alone an apostrophe that neutralize would not add.
+// restore undoes spreadsheet.Neutralize. It leaves alone an apostrophe that Neutralize would not
+// add.
 func restore(cell string) string {
-	if rest, ok := strings.CutPrefix(cell, "'"); ok && neutralize(rest) != rest {
+	if rest, ok := strings.CutPrefix(cell, "'"); ok && spreadsheet.Neutralize(rest) != rest {
 		return rest
 	}
 	return cell
-}
-
-// startsLikeFormula also covers the wide forms, which some spreadsheets treat the same. Tabs
-// and line breaks are refused in every value, so they cannot come first.
-func startsLikeFormula(cell string) bool {
-	first, _ := utf8.DecodeRuneInString(cell)
-	return strings.ContainsRune("=+-@＝＋－＠", first)
 }

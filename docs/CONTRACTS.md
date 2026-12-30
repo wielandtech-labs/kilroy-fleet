@@ -248,6 +248,17 @@ An inspection's verification level is the weakest verdict among its required zon
 - Webhooks may only lead to public addresses over HTTPS, apart from the networks in `KILROY_WEBHOOK_ALLOWED_NETWORKS`. The address is checked with each connection, because a name can lead somewhere else later. Redirects are not followed.
 - Events and the log of their deliveries are deleted after 30 days. They are not part of the inspection record.
 
+## Exports
+
+- Managers and admins export: the PDF of one inspection at once, and the inspections of a vehicle over up to 366 days as one PDF or CSV file, which a job makes. Asking for such a file is in the audit log. `server/internal/exports/testdata` has samples.
+- An export shows what was recorded. It never says that a vehicle is safe or that anyone complied with a rule.
+- The same records always give the same bytes. A PDF therefore has no export time, only the time of its latest entry. Names, unit numbers, plates and sites are shown as they were at the time of each entry, which the audit log knows, so anything that can be renamed must log its values from before the change.
+- Each section of a PDF is marked "Federal report" or "Company policy". An inspection has federal sections only if it is a post-trip with the rule set `fmcsa_396` and at least one defect. Its zones, scans and answers are company policy all the same.
+- The days of an export are those of the inspection log. Missed inspections, photos, and defects that no inspection in these days reported are not in it, and the file for a vehicle says so.
+- A file can be downloaded for 24 hours, by the managers and admins of its org who are signed in. Its content is then deleted, and the record of it 30 days later.
+- A CSV cell that a spreadsheet could run as a formula gets a `'` in front. Every CSV file uses the package `spreadsheet` for that.
+- A new event, status, reason or flag needs a text in `server/internal/exports/en.json`.
+
 ## Signatures
 
 Store signer, UTC time, the exact statement shown, and the SHA-256 of the signed record serialized with RFC 8785 (JSON Canonicalization Scheme).
