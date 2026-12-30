@@ -53,8 +53,11 @@ They read their settings from environment variables:
 | `KILROY_SMTP_SECURITY` | `starttls` | `starttls`, `tls` for a server that encrypts from the start, usually on port 465, or `none` |
 | `KILROY_SMTP_USERNAME`, `KILROY_SMTP_PASSWORD` | none | Sign-in for the mail server, if it needs one. Not allowed with `none`, which would show the password to others |
 | `KILROY_WEBHOOK_ALLOWED_NETWORKS` | none | Private networks that webhooks may lead to, such as `10.20.0.0/16` |
+| `KILROY_OIDC_ALLOWED_NETWORKS` | none | Private networks where the sign-in provider for work accounts may be, such as `10.20.0.0/16` |
 
 Behind a reverse proxy, set `KILROY_TRUSTED_PROXIES`. Repeated wrong passwords from one address are blocked for up to 15 minutes, and without this setting everyone seems to share the proxy's address.
+
+An admin connects a provider for work accounts in the dashboard, under “Sign-in”. It must support OpenID Connect, use HTTPS, and say which email addresses are verified. To certify repairs, people who use a work account also need a provider that sends `auth_time`.
 
 A password link works once, for 24 hours. It opens a page of the dashboard, so `kilroy serve` must be running.
 

@@ -20,6 +20,9 @@ import (
 // a secure cookie that no other subdomain can set.
 const sessionCookie = "__Host-kilroy_session"
 
+// signInCookie ties a sign-in with a work account to the browser that started it.
+const signInCookie = "__Host-kilroy_sign_in"
+
 const maxBody = 1 << 20 // bytes
 
 // largeBodies holds the limits of the operations that take more than maxBody.
@@ -46,6 +49,22 @@ var rules = map[string]access.Rule{
 	"DELETE /api/v1/session":           access.SignedIn,
 	"POST /api/v1/app-session":         access.Public,
 	"POST /api/v1/app-session/refresh": access.Public,
+
+	// The browser opens these two pages itself.
+	"GET /api/v1/oidc/start":                access.Public,
+	"GET /api/v1/oidc/callback":             access.Public,
+	"POST /api/v1/app-session/work-account": access.Public,
+	"POST /api/v1/app-session/pin":          access.Public,
+
+	"GET /api/v1/sign-in-settings":                       adminOnly,
+	"PUT /api/v1/sign-in-settings":                       adminOnly,
+	"GET /api/v1/users/{user_id}/sign-in":                adminOnly,
+	"PUT /api/v1/users/{user_id}/pin":                    adminOnly,
+	"DELETE /api/v1/users/{user_id}/pin":                 adminOnly,
+	"DELETE /api/v1/users/{user_id}/work-account":        adminOnly,
+	"GET /api/v1/enrolled-phones":                        adminOnly,
+	"POST /api/v1/enrolled-phones":                       adminOnly,
+	"DELETE /api/v1/enrolled-phones/{enrolled_phone_id}": adminOnly,
 
 	"PUT /api/v1/password":                        access.SignedIn,
 	"POST /api/v1/password/confirm":               access.SignedIn,
@@ -171,7 +190,10 @@ var rules = map[string]access.Rule{
 	"POST /api/v1/starter-templates/import":                    adminOnly,
 }
 
-type userAgentKey struct{}
+type (
+	userAgentKey    struct{}
+	signInCookieKey struct{}
+)
 
 // authorize finds out who sent an API request and applies the operation's rule, before
 // the body is read.
@@ -187,6 +209,9 @@ func (s *Server) authorize(next http.Handler) http.Handler {
 			return
 		}
 		ctx := context.WithValue(r.Context(), userAgentKey{}, r.UserAgent())
+		if cookie, err := r.Cookie(signInCookie); err == nil {
+			ctx = context.WithValue(ctx, signInCookieKey{}, cookie.Value)
+		}
 
 		operation := r.Method + " " + chi.RouteContext(ctx).RoutePattern()
 		rule := rules[operation]

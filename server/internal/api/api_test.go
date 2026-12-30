@@ -32,7 +32,7 @@ func TestGetMeta(t *testing.T) {
 			"success",
 			api.GetMeta200JSONResponse{ServerVersion: "1.4.0", OrganizationName: "Example Freight", MinimumAppVersion: "1.2.0", PublicUrl: "https://kilroy.example.com"},
 			http.StatusOK, "application/json",
-			`{"minimum_app_version":"1.2.0","organization_name":"Example Freight","public_url":"https://kilroy.example.com","server_version":"1.4.0"}`,
+			`{"minimum_app_version":"1.2.0","organization_name":"Example Freight","public_url":"https://kilroy.example.com","server_version":"1.4.0","work_accounts":false}`,
 		},
 		{
 			"error",

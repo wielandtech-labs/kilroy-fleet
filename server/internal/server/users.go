@@ -103,6 +103,8 @@ func userProblem(err error) error {
 		return &problemError{status: http.StatusNotFound, code: "not_found", title: "Not found"}
 	case errors.Is(err, users.ErrEmailTaken):
 		return &problemError{status: http.StatusConflict, code: "email_taken", title: "Email address in use", detail: err.Error()}
+	case errors.Is(err, users.ErrEmergency):
+		return &problemError{status: http.StatusConflict, code: "emergency_admin", title: "Emergency admin", detail: err.Error()}
 	case errors.Is(err, users.ErrLastAdmin):
 		return &problemError{status: http.StatusConflict, code: "last_admin", title: "Last admin", detail: err.Error()}
 	}

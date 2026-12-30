@@ -18,15 +18,20 @@ import (
 
 const maxUserAgent = 200
 
-// SignIn signs a browser in to the dashboard.
-func (s *Server) SignIn(ctx context.Context, req api.SignInRequestObject) (api.SignInResponseObject, error) {
+// browserName returns what a browser says about itself, to recognize it in a list of devices.
+func browserName(ctx context.Context) string {
 	agent, _ := ctx.Value(userAgentKey{}).(string)
 	if len(agent) > maxUserAgent {
 		agent = agent[:maxUserAgent]
 	}
+	return strings.ToValidUTF8(agent, "")
+}
+
+// SignIn signs a browser in to the dashboard.
+func (s *Server) SignIn(ctx context.Context, req api.SignInRequestObject) (api.SignInResponseObject, error) {
 	token, user, err := s.auth().SignInBrowser(ctx, auth.Attempt{
 		Email: req.Body.Email, Password: req.Body.Password,
-		Device: strings.ToValidUTF8(agent, ""), Address: middleware.GetClientIPAddr(ctx),
+		Device: browserName(ctx), Address: middleware.GetClientIPAddr(ctx),
 	})
 	if err != nil {
 		return nil, authProblem(err)
@@ -60,8 +65,7 @@ func (s *Server) RefreshAppSession(ctx context.Context, req api.RefreshAppSessio
 
 // GetSession returns the signed-in user.
 func (s *Server) GetSession(ctx context.Context, _ api.GetSessionRequestObject) (api.GetSessionResponseObject, error) {
-	actor := actorFrom(ctx)
-	user, err := s.users().Get(ctx, actor.OrgID, actor.UserID)
+	user, err := s.auth().User(ctx, actorFrom(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -145,12 +149,13 @@ func (s *Server) RevokeDevice(ctx context.Context, req api.RevokeDeviceRequestOb
 }
 
 func (s *Server) auth() auth.Store {
-	return auth.Store{Pool: s.Pool, Clock: s.Clock, Logger: s.Logger, Limits: &s.limits}
+	return auth.Store{Pool: s.Pool, Clock: s.Clock, Logger: s.Logger, Limits: &s.limits, Providers: s.Providers, PublicURL: s.PublicURL}
 }
 
 func appSession(t auth.AppTokens, u users.User) api.AppSession {
 	return api.AppSession{
 		User: apiUser(u), AccessToken: t.Access, AccessTokenExpiresAt: t.AccessExpiresAt, RefreshToken: t.Refresh,
+		PinOfflineDays: t.PINOfflineDays,
 	}
 }
 
@@ -181,6 +186,24 @@ func authProblem(err error) error {
 		return &problemError{status: http.StatusNotFound, code: "not_found", title: "Not found"}
 	case errors.Is(err, auth.ErrUserInactive):
 		return &problemError{status: http.StatusConflict, code: "user_inactive", title: "User is deactivated"}
+	case errors.Is(err, auth.ErrWorkAccountRequired):
+		return &problemError{status: http.StatusForbidden, code: "work_account_required", title: "Use your work account", detail: err.Error()}
+	case errors.Is(err, auth.ErrPhoneNotEnrolled):
+		return &problemError{status: http.StatusForbidden, code: "phone_not_enrolled", title: "Phone not enrolled", detail: err.Error()}
+	case errors.Is(err, auth.ErrPINExpired):
+		return &problemError{status: http.StatusForbidden, code: "pin_expired", title: "PIN too old", detail: err.Error()}
+	case errors.Is(err, auth.ErrPINChangeNeeded):
+		return &problemError{status: http.StatusConflict, code: "pin_change_needed", title: "Choose a new PIN", detail: err.Error()}
+	case errors.Is(err, auth.ErrCodeTaken):
+		return &problemError{status: http.StatusConflict, code: "driver_code_taken", title: "Code in use", detail: err.Error()}
+	case errors.Is(err, auth.ErrNotDriver):
+		return &problemError{status: http.StatusConflict, code: "not_a_driver", title: "Not a driver", detail: err.Error()}
+	case errors.Is(err, auth.ErrPhoneNotFound):
+		return &problemError{status: http.StatusNotFound, code: "not_found", title: "Not found"}
+	case errors.Is(err, auth.ErrEmergencyAdmin):
+		return &problemError{status: http.StatusConflict, code: "emergency_admin", title: "Emergency admin", detail: err.Error()}
+	case errors.Is(err, auth.ErrProvider):
+		return &problemError{status: http.StatusUnprocessableEntity, code: "provider_unreachable", title: "Provider cannot be used", detail: err.Error()}
 	case errors.Is(err, auth.ErrResetLink):
 		return &problemError{status: http.StatusBadRequest, code: "invalid_reset_link", title: "Reset link does not work", detail: err.Error()}
 	}

@@ -139,7 +139,7 @@ test('sends the saved photo with its hash, also after new tokens', async () => {
   const route = `PUT /api/v1/photos/${id}`
   server.routes[route] = (_, token) => (token === 'access-2' ? json(204, null) : refuse(401, 'unauthenticated'))
   const fetch = jest.spyOn(globalThis, 'fetch')
-  await sendPhoto(session, saved)
+  await sendPhoto(session, saved, session.getState().account!.user.id)
   expect(server.count(route)).toBe(2)
 
   const [url, options = {}] = fetch.mock.calls.at(-1)!

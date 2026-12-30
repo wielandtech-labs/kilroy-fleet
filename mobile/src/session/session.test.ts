@@ -214,7 +214,7 @@ test('an old search that ends late does not replace the server to confirm', asyn
   answer(json(200, { ...meta, organization_name: 'Slow Freight' }))
   await expect(slow).resolves.toBe('stopped')
   await session.confirmServer()
-  expect(session.getState().server).toEqual({ url: kilroyUrl, organizationName: 'Example Freight' })
+  expect(session.getState().server).toEqual({ url: kilroyUrl, organizationName: 'Example Freight', workAccounts: false })
   await session.signIn('dana@example.com', 'correct horse')
 })
 

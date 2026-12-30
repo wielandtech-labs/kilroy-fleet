@@ -171,6 +171,7 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *s
 		Pool: pool, Jobs: client, Logger: logger, Clock: clock.System{}, Version: version,
 		PublicURL: cfg.PublicURL, TagKeys: cfg.TagKeys, Photos: content, TrustedProxies: cfg.TrustedProxies, Dashboard: pages,
 		Email: cfg.Mailer != nil, WebhookNetwork: network,
+		Providers: &auth.Providers{HTTP: webhooks.Network{Allowed: cfg.OIDCNetworks}.Client(true)},
 	}
 	return srv.Run(ctx, listener)
 }

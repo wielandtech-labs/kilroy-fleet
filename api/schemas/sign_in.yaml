@@ -1,0 +1,214 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+WorkAccountProvider:
+  type: object
+  description: The OpenID Connect provider that holds the organization's work accounts.
+  required: [issuer, client_id]
+  properties:
+    issuer:
+      type: string
+      maxLength: 500
+      description: The provider's issuer address, exactly as it writes it. It must start with https://.
+      example: https://login.example.com/realms/freight
+    client_id:
+      type: string
+      minLength: 1
+      maxLength: 500
+      example: kilroy-fleet
+
+SignInSettings:
+  type: object
+  required: [provider, redirect_uri, work_account_roles, emergency_admin_id, pin_offline_days]
+  properties:
+    provider:
+      nullable: true
+      description: Null if nobody can sign in with a work account. The client secret is never returned.
+      allOf:
+        - $ref: "#/WorkAccountProvider"
+    redirect_uri:
+      type: string
+      description: The address to allow at the provider.
+      example: https://kilroy.example.com/api/v1/oidc/callback
+    work_account_roles:
+      $ref: "#/WorkAccountRoles"
+    emergency_admin_id:
+      $ref: "#/EmergencyAdmin"
+    pin_offline_days:
+      $ref: "#/PinOfflineDays"
+
+WorkAccountRoles:
+  type: array
+  description: >-
+    Whoever holds one of these roles can only sign in with a work account. With `driver`, PINs
+    stop working too.
+  items:
+    $ref: enums.yaml#/Role
+
+EmergencyAdmin:
+  type: string
+  format: uuid
+  nullable: true
+  description: >-
+    The one admin whose password always works, in case the provider does not. Needed as soon as
+    a role requires a work account.
+
+PinOfflineDays:
+  type: integer
+  minimum: 0
+  maximum: 30
+  description: >-
+    How many days after signing in with a PIN a driver can sign in on the same phone without a
+    connection. With 0, signing in always needs one.
+
+SignInSettingsChange:
+  type: object
+  required: [provider, work_account_roles, emergency_admin_id, pin_offline_days]
+  properties:
+    provider:
+      nullable: true
+      allOf:
+        - $ref: "#/WorkAccountProviderChange"
+    work_account_roles:
+      $ref: "#/WorkAccountRoles"
+    emergency_admin_id:
+      $ref: "#/EmergencyAdmin"
+    pin_offline_days:
+      $ref: "#/PinOfflineDays"
+
+WorkAccountProviderChange:
+  type: object
+  required: [issuer, client_id]
+  properties:
+    issuer:
+      type: string
+      maxLength: 500
+    client_id:
+      type: string
+      minLength: 1
+      maxLength: 500
+    client_secret:
+      type: string
+      minLength: 1
+      maxLength: 1000
+      description: Leave it out to keep the current one, which works only if the issuer stays the same.
+
+UserSignIn:
+  type: object
+  description: The ways to sign in that a user has, apart from a password.
+  required: [driver_code, pin_status, work_account]
+  properties:
+    driver_code:
+      type: string
+      nullable: true
+      description: What the driver types together with the PIN. Null without a PIN.
+      example: D42
+    pin_status:
+      $ref: "#/PinStatus"
+    work_account:
+      type: boolean
+      description: Whether the user has signed in with a work account of the current provider, which is then linked to them.
+
+PinStatus:
+  type: string
+  description: >-
+    `temporary` until the driver has signed in and chosen their own PIN.
+  enum: [none, temporary, chosen]
+
+NewPin:
+  type: object
+  required: [driver_code]
+  properties:
+    driver_code:
+      type: string
+      minLength: 1
+      maxLength: 20
+      description: Letters, digits and hyphens. Unique in the organization, and stored in capitals.
+      example: D42
+
+TemporaryPin:
+  type: object
+  required: [driver_code, pin, expires_at]
+  properties:
+    driver_code:
+      type: string
+    pin:
+      type: string
+      description: Works for one sign-in, at which the driver chooses their own.
+    expires_at:
+      type: string
+      format: date-time
+
+EnrolledPhone:
+  type: object
+  description: A phone on which drivers can sign in with a PIN.
+  required: [id, name, enrolled_by, enrolled_at]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    name:
+      type: string
+    enrolled_by:
+      $ref: common.yaml#/Id
+    enrolled_at:
+      type: string
+      format: date-time
+
+EnrolledPhoneList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/EnrolledPhone"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+NewEnrolledPhone:
+  type: object
+  required: [name]
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 200
+      example: Yard phone 3
+
+PhoneEnrollment:
+  type: object
+  required: [phone, phone_secret]
+  properties:
+    phone:
+      $ref: "#/EnrolledPhone"
+    phone_secret:
+      type: string
+      description: Proves that a request comes from this phone. It cannot be shown again.
+
+PinCredentials:
+  type: object
+  required: [phone_secret, driver_code, pin]
+  properties:
+    phone_secret:
+      type: string
+    driver_code:
+      type: string
+    pin:
+      type: string
+      format: password
+    new_pin:
+      type: string
+      format: password
+      description: Replaces the PIN, with 6 to 10 digits. Needed if the PIN is temporary.
+
+WorkAccountCode:
+  type: object
+  required: [code, verifier, device_name]
+  properties:
+    code:
+      type: string
+    verifier:
+      type: string
+      description: The text whose hash the app sent as `app_challenge`.
+    device_name:
+      type: string
+      minLength: 1
+      maxLength: 200

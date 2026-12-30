@@ -10,6 +10,7 @@ import { useNotify } from '../../components/Notifications.tsx'
 import Pending from '../../components/Pending.tsx'
 import { deleteDraft, draftKey, readDraft, useDraft } from '../../drafts.ts'
 import { t } from '../../text/index.ts'
+import { workAccountUrl } from '../../workAccount.ts'
 import { defectKey, isOutdated, showDefect } from './defects.ts'
 import { hasUnrecordedWork } from './WorkForm.tsx'
 
@@ -76,7 +77,8 @@ export default function CertifyDialog({ defect, name, user, onClose, onSigned }:
   useEffect(() => { if (needsPassword) setFocus('password') }, [needsPassword, setFocus])
 
   const isWrong = hasCode(sign.error, 'invalid_credentials')
-  const isExplained = isWrong || hasCode(sign.error, 'confirmation_needed') || isOutdated(sign.error)
+  const needsWorkAccount = hasCode(sign.error, 'work_account_confirmation_needed')
+  const isExplained = isWrong || needsWorkAccount || hasCode(sign.error, 'confirmation_needed') || isOutdated(sign.error)
   return (
     <Dialog title={t('defect.certify_title', { name })} onClose={onClose}>
       {!statements.data ? <Pending error={statements.error} retry={statements.refetch} /> : (
@@ -111,6 +113,12 @@ export default function CertifyDialog({ defect, name, user, onClose, onSigned }:
               error={errors.password?.message ?? (isWrong ? t('defect.password_wrong') : undefined)}
               {...register('password', { required: t('form.required') })}
             />
+          )}
+          {needsWorkAccount && (
+            <div className="note" role="alert">
+              <p>{t('defect.work_account')}</p>
+              <p><a className="button" href={workAccountUrl(`/defects/${defect.id}`, true)}>{t('defect.work_account_confirm')}</a></p>
+            </div>
           )}
           <p className="hint">{t('defect.sign_as', { name: user.name })}</p>
         </Form>

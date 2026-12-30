@@ -19,10 +19,15 @@ func (s *Server) GetMeta(ctx context.Context, _ api.GetMetaRequestObject) (api.G
 	if err != nil {
 		return nil, err
 	}
+	workAccounts, err := s.auth().HasProvider(ctx)
+	if err != nil {
+		return nil, err
+	}
 	return api.GetMeta200JSONResponse{
 		ServerVersion:     s.Version,
 		OrganizationName:  name,
 		MinimumAppVersion: minimumAppVersion,
 		PublicUrl:         s.PublicURL,
+		WorkAccounts:      workAccounts,
 	}, nil
 }

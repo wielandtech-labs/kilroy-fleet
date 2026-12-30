@@ -1,0 +1,347 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+settings:
+  get:
+    operationId: getSignInSettings
+    summary: Get how people can sign in
+    description: >-
+      Admins only.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The settings.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/sign_in.yaml#/SignInSettings
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  put:
+    operationId: saveSignInSettings
+    summary: Change how people can sign in
+    description: >-
+      Admins only. Replaces all settings. People whose role now requires a work account are
+      signed out if they used a password or a PIN. Fails with `provider_unreachable` if a new
+      issuer does not describe itself as an OpenID Connect provider, and with
+      `emergency_admin` if a role requires a work account but the emergency admin is not an
+      active admin with a password.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/sign_in.yaml#/SignInSettingsChange
+    responses:
+      "200":
+        description: The settings after the change.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/sign_in.yaml#/SignInSettings
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+user:
+  parameters:
+    - name: user_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  get:
+    operationId: getUserSignIn
+    summary: Get a user's ways to sign in
+    description: >-
+      Admins only.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "200":
+        description: The user's ways to sign in.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/sign_in.yaml#/UserSignIn
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+pin:
+  parameters:
+    - name: user_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  put:
+    operationId: issuePin
+    summary: Give a driver a code and a temporary PIN
+    description: >-
+      Admins only. The PIN works for 7 days, until the driver signs in and chooses their own.
+      It replaces any earlier PIN at once, and ends the sessions that began with one. The
+      admin passes it on, because the server does not send it. Fails with `not_a_driver`,
+      `user_inactive`, or `driver_code_taken` if another user has the code.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/sign_in.yaml#/NewPin
+    responses:
+      "200":
+        description: The PIN, which cannot be shown again.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/sign_in.yaml#/TemporaryPin
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  delete:
+    operationId: removePin
+    summary: Take a driver's PIN away
+    description: >-
+      Admins only. Ends the sessions that began with it.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "204":
+        description: The user has no PIN.
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+work_account:
+  parameters:
+    - name: user_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  delete:
+    operationId: unlinkWorkAccount
+    summary: Unlink a user's work account
+    description: >-
+      Admins only. Ends the sessions that began with it. The next work account with the user's
+      verified email address is linked instead.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "204":
+        description: No work account is linked to the user.
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+phones:
+  get:
+    operationId: listEnrolledPhones
+    summary: List the phones on which drivers can use a PIN
+    description: >-
+      Admins only. The earliest come first.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of phones.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/sign_in.yaml#/EnrolledPhoneList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  post:
+    operationId: enrollPhone
+    summary: Let drivers sign in with a PIN on this phone
+    description: >-
+      Admins only. The driver app sends this from the phone itself, and keeps the secret.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/sign_in.yaml#/NewEnrolledPhone
+    responses:
+      "201":
+        description: The phone and its secret.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/sign_in.yaml#/PhoneEnrollment
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+phone:
+  parameters:
+    - name: enrolled_phone_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  delete:
+    operationId: removeEnrolledPhone
+    summary: Stop PIN sign-in on a phone
+    description: >-
+      Admins only. Ends every session that began with a PIN on the phone.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "204":
+        description: PINs do not work on the phone any more.
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+pin_session:
+  post:
+    operationId: signInPin
+    summary: Sign in to the driver app with a code and PIN
+    description: >-
+      Works only on a phone that an admin enrolled, and otherwise fails with
+      `phone_not_enrolled`. The session has the role `driver` and no other, whatever else the
+      user may do. Fails with `invalid_credentials`, whether the code or the PIN is wrong,
+      with `too_many_attempts` after repeated failures for a code or on a phone, with
+      `pin_change_needed` if the PIN is temporary and `new_pin` is missing, with `pin_expired`
+      if it is too old, and with `work_account_required` if drivers need a work account.
+    security: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/sign_in.yaml#/PinCredentials
+    responses:
+      "200":
+        description: Signed in.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/session.yaml#/AppSession
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+work_account_session:
+  post:
+    operationId: signInWorkAccount
+    summary: Finish signing in to the driver app with a work account
+    description: >-
+      Trades the code that the browser gave to the app. It works once, within 2 minutes. Fails
+      with `invalid_credentials`.
+    security: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/sign_in.yaml#/WorkAccountCode
+    responses:
+      "200":
+        description: Signed in.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/session.yaml#/AppSession
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+oidc_start:
+  get:
+    operationId: startWorkAccountSignIn
+    summary: Go to the provider to sign in with a work account
+    description: >-
+      A page to open in a browser, not to fetch. Problems lead back to the dashboard or the
+      app, with a `problem` in the address: `not_available`, `provider_unreachable`, `cancelled`,
+      `expired`, `failed`, `email_not_verified`, `no_account`, `not_confirmed` or
+      `too_many_attempts`.
+    security: []
+    parameters:
+      - name: return_to
+        in: query
+        description: The page of the dashboard to open afterwards, such as /defects.
+        schema:
+          type: string
+          maxLength: 2000
+      - name: confirm
+        in: query
+        description: Asks the person to sign in again even if the provider still knows them, which signing a certification needs.
+        schema:
+          type: boolean
+      - name: app_challenge
+        in: query
+        description: "For the driver app: the SHA-256 of a random text, in base64url without padding. The browser then opens the app with a `code`."
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{43}$
+    responses:
+      "302":
+        description: On to the provider.
+        headers:
+          Location:
+            required: true
+            schema:
+              type: string
+          Set-Cookie:
+            required: true
+            description: Ties the answer to this browser.
+            schema:
+              type: string
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+oidc_callback:
+  get:
+    operationId: finishWorkAccountSignIn
+    summary: Come back from the provider
+    description: >-
+      The provider sends the browser here. The first time, the work account is linked to the
+      user with the same email address, if the provider has verified it.
+    security: []
+    parameters:
+      - name: state
+        in: query
+        description: From the start of the sign-in.
+        schema:
+          type: string
+      - name: code
+        in: query
+        description: The provider's code.
+        schema:
+          type: string
+      - name: error
+        in: query
+        description: Why the provider refused.
+        schema:
+          type: string
+      - name: iss
+        in: query
+        description: "The provider's issuer address, which not every provider sends."
+        schema:
+          type: string
+    responses:
+      "302":
+        description: On to the dashboard or the app.
+        headers:
+          Location:
+            required: true
+            schema:
+              type: string
+          Set-Cookie:
+            required: true
+            description: "The dashboard's session, or nothing new."
+            schema:
+              type: string
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

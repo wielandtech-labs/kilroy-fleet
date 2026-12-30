@@ -40,6 +40,8 @@ type Config struct {
 	Mailer *notify.Mailer
 	// WebhookNetworks are the private networks that webhooks may lead to.
 	WebhookNetworks []netip.Prefix
+	// OIDCNetworks are the private networks where an OpenID Connect provider may be.
+	OIDCNetworks []netip.Prefix
 }
 
 // Photos says where photos are kept: in Folder, or in a bucket if S3 is not nil. Without
@@ -77,6 +79,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}{
 		{"KILROY_TRUSTED_PROXIES", "127.0.0.1/32,172.16.0.0/12", &cfg.TrustedProxies},
 		{"KILROY_WEBHOOK_ALLOWED_NETWORKS", "10.20.0.0/16,fd12:3456::/32", &cfg.WebhookNetworks},
+		{"KILROY_OIDC_ALLOWED_NETWORKS", "10.20.0.0/16,fd12:3456::/32", &cfg.OIDCNetworks},
 	} {
 		list := getenv(v.name)
 		if list == "" {

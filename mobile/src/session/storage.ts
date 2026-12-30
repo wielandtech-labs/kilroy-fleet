@@ -2,7 +2,10 @@
 import { File, Paths } from 'expo-file-system'
 import * as SecureStore from 'expo-secure-store'
 
-type Name = 'server' | 'account'
+/** Where the account of a driver who signed in with a PIN is. The keychain takes only small values, so each has its own. */
+export type DriverName = `driver.${string}`
+/** `phone` lists the drivers, and `pending` is a sign-in with a work account that has begun in the browser. */
+type Name = 'server' | 'account' | 'phone' | 'pending' | DriverName
 
 const options: SecureStore.SecureStoreOptions = {
   // Never in a backup, but readable while the phone is locked, so that sending can go on.
@@ -37,8 +40,8 @@ async function claimInstallation(): Promise<void> {
   const marker = new File(Paths.document, 'installed')
   if (marker.exists) return
   if (!unmarked) {
-    await SecureStore.deleteItemAsync('account', options)
-    await SecureStore.deleteItemAsync('server', options)
+    const drivers = (await load<{ drivers: DriverName[] }>('phone'))?.drivers ?? []
+    for (const name of [...drivers, 'phone', 'pending', 'account', 'server']) await SecureStore.deleteItemAsync(name, options)
     unmarked = true
   }
   try {

@@ -345,7 +345,8 @@ certifications:
       even admin. This is the only way to resolve a defect. The signature covers the defect and
       its history up to `revision`, and cannot be changed or removed. Fails with
       `confirmation_needed` if the user did not enter their password in the last 5 minutes;
-      confirm it and send this again. Fails with `statement_changed` if `statement_version` is
+      confirm it and send this again. Someone who uses a work account gets
+      `work_account_confirmation_needed` instead, and signs in there again. Fails with `statement_changed` if `statement_version` is
       not the latest, with `defect_not_pending` if the defect is resolved or closed, and with
       `defect_changed` if `revision` is not the latest.
     security:

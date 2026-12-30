@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/access"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/defects"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
@@ -148,6 +149,12 @@ func (s *Server) CertifyDefect(ctx context.Context, req api.CertifyDefectRequest
 	changed, err := s.defects().Certify(ctx, actorFrom(ctx), req.DefectId, b.Revision, defects.NewCertification{
 		Kind: b.Kind, StatementVersion: b.StatementVersion, Reason: orEmpty(b.Reason),
 	})
+	if errors.Is(err, defects.ErrNotConfirmed) && actorFrom(ctx).Method == access.MethodWorkAccount {
+		return nil, &problemError{
+			status: http.StatusForbidden, code: "work_account_confirmation_needed", title: "Sign in with your work account again",
+			detail: "Signing needs a sign-in at the provider in the last 5 minutes.",
+		}
+	}
 	if err != nil {
 		return nil, defectProblem(err)
 	}

@@ -16,6 +16,20 @@ paths:
     $ref: paths/session.yaml#/app
   /api/v1/app-session/refresh:
     $ref: paths/session.yaml#/refresh
+  /api/v1/app-session/pin:
+    $ref: paths/sign_in.yaml#/pin_session
+  /api/v1/app-session/work-account:
+    $ref: paths/sign_in.yaml#/work_account_session
+  /api/v1/oidc/start:
+    $ref: paths/sign_in.yaml#/oidc_start
+  /api/v1/oidc/callback:
+    $ref: paths/sign_in.yaml#/oidc_callback
+  /api/v1/sign-in-settings:
+    $ref: paths/sign_in.yaml#/settings
+  /api/v1/enrolled-phones:
+    $ref: paths/sign_in.yaml#/phones
+  /api/v1/enrolled-phones/{enrolled_phone_id}:
+    $ref: paths/sign_in.yaml#/phone
   /api/v1/password:
     $ref: paths/password.yaml#/own
   /api/v1/password/confirm:
@@ -32,6 +46,12 @@ paths:
     $ref: paths/users.yaml#/item
   /api/v1/users/{user_id}/password-reset:
     $ref: paths/password.yaml#/issue
+  /api/v1/users/{user_id}/sign-in:
+    $ref: paths/sign_in.yaml#/user
+  /api/v1/users/{user_id}/pin:
+    $ref: paths/sign_in.yaml#/pin
+  /api/v1/users/{user_id}/work-account:
+    $ref: paths/sign_in.yaml#/work_account
   /api/v1/users/{user_id}/alerts:
     $ref: paths/alerts.yaml#/item
   /api/v1/webhooks:

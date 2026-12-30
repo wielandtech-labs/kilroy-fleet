@@ -36,7 +36,7 @@ const signedIn: [string, ...string[]] = [
   'review',
   'outbox',
 ]
-const adminOnly = ['tag-pick', 'tag-vehicle', 'tag-zone']
+const adminOnly = ['tag-pick', 'tag-vehicle', 'tag-zone', 'set-up-pins']
 
 /** The screen that fits the state, and the ones that can be opened from it. */
 function screensFor(state: State): [string, ...string[]] {
@@ -76,6 +76,7 @@ function Screens() {
     'tag-pick': text('tagging.title'),
     'tag-vehicle': text('tagging.title'),
     'tag-zone': '',
+    'set-up-pins': text('set_up_pins.open'),
     update: text('product'),
   }
   const allowed = screensFor(state)

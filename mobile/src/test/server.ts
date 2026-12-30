@@ -19,6 +19,7 @@ export const meta: Meta = {
   organization_name: 'Example Freight',
   minimum_app_version: '0.0.0',
   public_url: kilroyUrl,
+  work_accounts: false,
 }
 
 const user = {

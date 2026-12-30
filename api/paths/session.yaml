@@ -5,8 +5,8 @@ browser:
     summary: Sign in to the dashboard
     description: >-
       Sets the session cookie. Fails with `invalid_credentials`, whether the account
-      or the password is wrong, and with `too_many_attempts` after repeated failures;
-      the `Retry-After` header then gives the seconds to wait. The session ends after
+      or the password is wrong, with `work_account_required` if the user's role needs a work account, and with
+      `too_many_attempts` after repeated failures; the `Retry-After` header then gives the seconds to wait. The session ends after
       24 hours without use, or 30 days after signing in.
     security: []
     requestBody:

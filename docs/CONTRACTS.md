@@ -88,6 +88,20 @@ Names and rules that more than one issue depends on. If an issue and this file d
 
 The QR code that connects a phone to a server holds only `public_url` from `/api/v1/meta`, as plain text, such as `https://kilroy.example.com`. It holds no secret and signs nobody in.
 
+## Signing in
+
+- A session began with a password, a work account or a PIN (`sessions.method`), and `sign_in_allowed` in the database says whether that is still enough. Every request asks it, so a changed role or setting counts at once.
+- A **work account** is one at the org's OpenID Connect provider. Each org has at most one provider, and the server uses the one of its first org. The sign-in uses the authorization code flow with PKCE, a state, a nonce, and a cookie that ties the answer to the browser that asked.
+- The first time, a work account is linked to the active user with the same email address, which the provider must call verified. After that only the provider's `sub` counts. Nobody is added automatically. An admin can unlink it.
+- The app starts the sign-in in the browser and gets back a code through `kilroy-fleet://work-account`. Another app could read that address, so the code works once, for 2 minutes, and only with the verifier that the app kept.
+- An admin can require a work account for some roles. Then one **emergency admin** must exist, an active admin whose password always works. Nobody can deactivate them or take their admin role before another one is chosen. If `driver` is one of the roles, PINs do not work either.
+- A **PIN** works only on an enrolled phone. An admin enrolls a phone by signing in on it, and the phone keeps a secret that goes along with every PIN. The enrollment code above has no part in this. Removing a phone ends the sessions that began with a PIN there.
+- A driver has a **driver code**, unique in the org, and a PIN of 6 to 10 digits. The admin gets a temporary PIN that works for 7 days, and the driver must choose their own when they first use it. So nobody else knows the PIN behind a signature. A new PIN ends the driver's sessions that began with the old one.
+- A session that began with a PIN holds only the role `driver` and no permission, whatever else the user may do.
+- Wrong PINs count for the driver code (5), the phone (15) and the address (50), each within 15 minutes.
+- Without an answer from the server, the phone itself accepts a PIN that the server accepted there before, for `pin_offline_days` after that. The org chooses 0 to 30 days, and 7 is the default. After 5 wrong tries it needs the server. This relies on the phone's clock and keychain. When the server refuses a PIN or ends the session, the phone stops accepting it.
+- The session of a driver with a PIN goes on when they sign out on the phone, so that the phone can send what they signed. Each record goes out in the session of the driver who signed it, never in that of whoever uses the phone.
+
 ## Secure tag verification (NTAG 424 DNA)
 
 Plain UID and counter mirroring, with the MAC input offset equal to the MAC offset, so the MAC covers an empty message.
@@ -133,7 +147,7 @@ Reference: NXP application note AN12196.
 
 - An inspection is sent as one signed record, with the phone's time at sync beside it. The server puts the record in one form: times in UTC and cut to microseconds, and every list in the order of its IDs. It returns the record in this form, and `record_sha256` in the signature is the hash of exactly that.
 - Two requests with one inspection ID are the same if their records have the same hash. The phone's time at sync differs between retries, so it does not count, and the server keeps the first one.
-- The signer is the signed-in user who sends the record.
+- The signer is the user in whose session the phone sends the record. On a shared phone, that can be another one than the driver who uses it now.
 - A record is finished when every component of its template version has an answer, and every defect has a note, and a photo ID if the template asks for a photo. Missing scans and photos that have not arrived yet do not matter.
 - The time an inspection was completed is the time of its signature, corrected as scan times are, but never later than when the server received it.
 - The template version must be for a vehicle type that the vehicle has or once had, because the type can change while a phone is offline. A retired vehicle and an older version are fine.
@@ -280,7 +294,7 @@ Store signer, UTC time, the exact statement shown, and the SHA-256 of the signed
 - The signed record is the certification, the defect's vehicle, component and time of report, and every event up to the revision that the signer saw. Later events are not part of it, so reopening does not break it.
 - A field added later to a defect event or to a certification is left out of the JSON when it is not set. Otherwise earlier hashes no longer match.
 - Each kind has its own statement with a version, starting at 1. The signer sends the version they saw, and is refused with `statement_changed` if it is not the latest. The certification keeps the text itself.
-- The signer needs `certify_repairs`, which no role includes. It also lets them read defects, but not change them in another way. They must have entered their password on the same device in the last 5 minutes. Signing in counts, refreshing a token does not. Otherwise the answer is `confirmation_needed`.
+- The signer needs `certify_repairs`, which no role includes. It also lets them read defects, but not change them in another way. They must have entered their password on the same device in the last 5 minutes. Signing in counts, refreshing a token does not. Otherwise the answer is `confirmation_needed`. With a work account, the provider must say in `auth_time` that they signed in there in the last 5 minutes, and the answer is `work_account_confirmation_needed`. Whoever signs in with a PIN cannot certify.
 - The hash shows a change to the record. It does not stop someone who can write to the database from replacing the hash too.
 
 ## Design limits

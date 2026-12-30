@@ -3,3 +3,23 @@
 //   sqlc v1.32.0
 
 package db
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type WorkAccountSignIn struct {
+	TokenHash    []byte
+	OrgID        uuid.UUID
+	ExpiresAt    time.Time
+	AppChallenge *string
+	BrowserHash  []byte
+	Issuer       *string
+	Nonce        *string
+	Verifier     *string
+	ReturnTo     *string
+	Confirm      bool
+	UserID       *uuid.UUID
+}

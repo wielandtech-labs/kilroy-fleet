@@ -52,8 +52,8 @@ func contains(networks []netip.Prefix, ip netip.Addr) bool {
 	return slices.ContainsFunc(networks, func(p netip.Prefix) bool { return p.Contains(ip) })
 }
 
-// Network decides which addresses webhooks may lead to: those on the public internet, and those
-// in the networks that the operator allows. This keeps an admin of an org from reaching other
+// Network decides which addresses that an admin typed the server may connect to: those on the
+// public internet, and those in the networks that the operator allows. This keeps an admin of an org from reaching other
 // programs near the server.
 type Network struct {
 	Allowed []netip.Prefix
@@ -67,7 +67,7 @@ func (n Network) may(ip netip.Addr, encrypted bool) bool {
 }
 
 // check returns why a webhook cannot have an address, if so. The name can lead somewhere else
-// later, so client checks again each time.
+// later, so Client checks again each time.
 func (n Network) check(ctx context.Context, address string) error {
 	u, err := url.Parse(address)
 	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || len(address) > maxURL {
@@ -91,10 +91,10 @@ func (n Network) check(ctx context.Context, address string) error {
 	return nil
 }
 
-// client returns an HTTP client that checks each address just before it connects, after the
+// Client returns an HTTP client that checks each address just before it connects, after the
 // name was looked up. It uses no proxy, which would connect without this check, and follows no
 // redirects.
-func (n Network) client(encrypted bool) *http.Client {
+func (n Network) Client(encrypted bool) *http.Client {
 	dialer := &net.Dialer{Control: func(_, address string, _ syscall.RawConn) error {
 		to, err := netip.ParseAddrPort(address)
 		if err != nil || !n.may(to.Addr(), encrypted) {

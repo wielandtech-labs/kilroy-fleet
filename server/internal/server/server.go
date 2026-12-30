@@ -58,6 +58,9 @@ type Server struct {
 	// WebhookNetwork decides where webhooks may lead.
 	WebhookNetwork webhooks.Network
 
+	// Providers are where people sign in with a work account.
+	Providers *auth.Providers
+
 	// Dashboard answers every GET outside the API that no other route does. Without one,
 	// those get 404.
 	Dashboard http.Handler

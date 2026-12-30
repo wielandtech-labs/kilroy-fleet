@@ -138,7 +138,7 @@ func (w Worker) send(ctx context.Context, d db.GetWebhookDeliveryRow, at time.Ti
 	req.Header.Set("Webhook-Id", d.EventID.String())
 	req.Header.Set("Webhook-Timestamp", timestamp)
 	req.Header.Set("Webhook-Signature", sign(d.Secret, d.EventID.String(), timestamp, d.Payload))
-	res, err := w.Network.client(strings.EqualFold(req.URL.Scheme, "https")).Do(req)
+	res, err := w.Network.Client(strings.EqualFold(req.URL.Scheme, "https")).Do(req)
 	if err != nil {
 		return nil, new(explain(err))
 	}

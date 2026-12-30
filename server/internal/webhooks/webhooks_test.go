@@ -105,13 +105,13 @@ func TestClientChecksWhereItConnects(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		res, err := n.client(encrypted).Do(req)
+		res, err := n.Client(encrypted).Do(req)
 		if err != nil {
 			return 0, err
 		}
 		return res.StatusCode, res.Body.Close()
 	}
-	if transport, ok := (Network{}).client(true).Transport.(*http.Transport); !ok || transport.Proxy != nil {
+	if transport, ok := (Network{}).Client(true).Transport.(*http.Transport); !ok || transport.Proxy != nil {
 		t.Error("the client can use a proxy, which would hide the address")
 	}
 	for _, encrypted := range []bool{true, false} {

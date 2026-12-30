@@ -33,11 +33,11 @@ export function PlaceProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * Screens that are not opened again. Assigning tags needs the server's latest data, and the admin
+ * Screens that are not opened again. Only admins see these. Assigning tags needs the server's latest data, and the admin
  * role may be gone. Opening a screen that is not allowed leads back to the home screen, which would
  * then open it again without end.
  */
-const notSaved = ['home', 'tag-pick', 'tag-vehicle', 'tag-zone']
+const notSaved = ['home', 'tag-pick', 'tag-vehicle', 'tag-zone', 'set-up-pins']
 
 interface NavigationState {
   routes: { name: string; params?: object }[]
