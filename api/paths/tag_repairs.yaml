@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+collection:
+  get:
+    operationId: listTagRepairTasks
+    summary: List the open tag repair tasks
+    description: >-
+      Managers and admins. A task opens when a driver reports that the tag of a zone is missing
+      or unreadable, and later reports about that zone join it. It closes when a tag is assigned
+      to the zone, or by hand. Tasks of retired vehicles are left out. The oldest records come
+      first.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of tasks.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/tag_repairs.yaml#/TagRepairTaskList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+close:
+  parameters:
+    - name: tag_repair_task_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  post:
+    operationId: closeTagRepairTask
+    summary: Close a tag repair task by hand
+    description: >-
+      Managers and admins. For a tag that turned out to work, or that needs no replacement.
+      Nothing changes if the task is already closed.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/tag_repairs.yaml#/TagRepairClosing
+    responses:
+      "204":
+        description: The task is closed.
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+unverified_zones:
+  get:
+    operationId: listUnverifiedZones
+    summary: Count the unverified zones of each vehicle
+    description: >-
+      Managers and admins. Covers the inspections that were completed in the last 30 days. Lists
+      the active vehicles with at least one zone to count.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of vehicles.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/tag_repairs.yaml#/UnverifiedZonesList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

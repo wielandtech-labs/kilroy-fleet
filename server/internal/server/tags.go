@@ -9,6 +9,7 @@ import (
 	"net/http"
 
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/inspections"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/labels"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/tags"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/users"
@@ -132,6 +133,50 @@ func (s *Server) PrintTagLabels(ctx context.Context, req api.PrintTagLabelsReque
 	return api.PrintTagLabels200ApplicationpdfResponse{Body: &file, ContentLength: int64(file.Len())}, nil
 }
 
+// ListTagRepairTasks returns one page of the actor's org. The cursor is the last task's ID.
+func (s *Server) ListTagRepairTasks(ctx context.Context, req api.ListTagRepairTasksRequestObject) (api.ListTagRepairTasksResponseObject, error) {
+	page, err := readPage(req.Params.Limit, req.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	found, err := s.tags().ListRepairTasks(ctx, actorFrom(ctx).OrgID, page.after, page.fetch())
+	if err != nil {
+		return nil, err
+	}
+	found, next := cut(page, found, func(t tags.RepairTask) string { return t.ID.String() })
+	return api.ListTagRepairTasks200JSONResponse{NextCursor: next, Items: each(found, func(t tags.RepairTask) api.TagRepairTask {
+		return api.TagRepairTask{
+			Id: t.ID, VehicleId: t.Place.VehicleID, ZoneId: t.Place.ZoneID, ZoneName: t.ZoneName, ReportCount: int(t.Reports),
+			FirstReportedAt: t.FirstReportedAt.UTC(), LastReportedAt: t.LastReportedAt.UTC(), LastReason: api.NoScanReason(t.LastReason),
+			LastInspectionId: t.LastInspection, PhotoIds: t.PhotoIDs,
+		}
+	})}, nil
+}
+
+// CloseTagRepairTask closes a task in the actor's org by hand.
+func (s *Server) CloseTagRepairTask(ctx context.Context, req api.CloseTagRepairTaskRequestObject) (api.CloseTagRepairTaskResponseObject, error) {
+	if err := s.tags().CloseRepairTask(ctx, actorFrom(ctx), req.TagRepairTaskId, req.Body.Reason); err != nil {
+		return nil, tagProblem(err)
+	}
+	return api.CloseTagRepairTask204Response{}, nil
+}
+
+// ListUnverifiedZones returns one page of the actor's org. The cursor is the last vehicle's ID.
+func (s *Server) ListUnverifiedZones(ctx context.Context, req api.ListUnverifiedZonesRequestObject) (api.ListUnverifiedZonesResponseObject, error) {
+	page, err := readPage(req.Params.Limit, req.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	found, err := s.inspections().UnverifiedZones(ctx, actorFrom(ctx).OrgID, page.after, page.fetch())
+	if err != nil {
+		return nil, err
+	}
+	found, next := cut(page, found, func(u inspections.UnverifiedZones) string { return u.VehicleID.String() })
+	return api.ListUnverifiedZones200JSONResponse{NextCursor: next, Items: each(found, func(u inspections.UnverifiedZones) api.UnverifiedZones {
+		return api.UnverifiedZones{VehicleId: u.VehicleID, ZoneCount: int(u.Zones), UnverifiedCount: int(u.Unverified)}
+	})}, nil
+}
+
 func (s *Server) tags() tags.Store { return tags.Store{Pool: s.Pool, Clock: s.Clock} }
 
 func apiTag(t tags.Tag) api.Tag {
@@ -165,7 +210,7 @@ func tagProblem(err error) error {
 		return &problemError{status: http.StatusConflict, code: code, title: title, detail: err.Error()}
 	}
 	switch {
-	case errors.Is(err, tags.ErrNotFound):
+	case errors.Is(err, tags.ErrNotFound), errors.Is(err, tags.ErrTaskNotFound):
 		return &problemError{status: http.StatusNotFound, code: "not_found", title: "Not found"}
 	case errors.Is(err, tags.ErrZoneHasTag):
 		return conflict("zone_has_tag", "Zone has a tag")

@@ -74,6 +74,16 @@ Names and rules that more than one issue depends on. If an issue and this file d
 - A tag can only go in a zone of the vehicle type's current templates. A zone needs a tag if one of these templates requires a scan there.
 - A current template is the latest published version for an inspection type that the vehicle type still has.
 
+## Tag repair tasks
+
+- A driver reports a problem with a tag by giving `tag_missing` or `tag_unreadable` as the reason for not scanning. The last scan of the zone in an inspection decides, because the driver can correct the reason or scan the tag after all. So an inspection holds at most one report for each zone.
+- A zone of a vehicle has at most one open task. The first report opens it, and later ones join it. The time of a report is the corrected scan time.
+- Putting a tag in the zone closes the task at that moment. A manager or admin can also close it by hand, with a reason. Retiring the tag, or moving it away, does not close it.
+- A phone can send a report long after it was made. The report then joins the task that was open at the time, even if that one is closed by now. If the zone got a tag after the report, without a task, the report opens none.
+- Reports and tasks are about the tag. They never change the tag's status, a defect or the vehicle's status.
+- The list leaves out tasks of retired vehicles, which cannot get a tag.
+- The share of unverified zones covers inspections completed in the last 30 days. Each zone that needed a scan counts once for each inspection. It is unverified if its best scan is, or if it has none. A zone with a `pending` scan does not count. The numbers are for vehicles, never for drivers.
+
 ## Enrollment code
 
 The QR code that connects a phone to a server holds only `public_url` from `/api/v1/meta`, as plain text, such as `https://kilroy.example.com`. It holds no secret and signs nobody in.

@@ -204,6 +204,9 @@ func (s Store) insert(ctx context.Context, tx pgx.Tx, q *db.Queries, actor acces
 	if err := s.insertScans(ctx, q, orgID, r, arrived); err != nil {
 		return err
 	}
+	if err := reportTags(ctx, q, orgID, r, arrived); err != nil {
+		return err
+	}
 	err = q.InsertSignature(ctx, db.InsertSignatureParams{
 		ID: r.Signature.Id, OrgID: orgID, InspectionID: r.Id, SignerID: r.Signature.SignerId,
 		SignedAt: r.Signature.SignedAt, Statement: r.Signature.Statement, RecordSha256: hash,

@@ -1567,6 +1567,38 @@ export interface TagPlace {
  */
 export type TagReason = string;
 
+export interface TagRepairClosing {
+  /**
+     * Why no new tag is needed.
+     * @minLength 1
+     * @maxLength 200
+     */
+  reason: string;
+}
+
+export interface TagRepairTask {
+  /** When a driver first reported it, corrected for the phone's clock. */
+  first_reported_at: string;
+  id: Id;
+  /** The inspection with the latest report. */
+  last_inspection_id: Id;
+  /** What the latest report says, which is `tag_missing` or `tag_unreadable`. */
+  last_reason: NoScanReason;
+  last_reported_at: string;
+  /** The photos of the latest report that has any. They can arrive later, or never. */
+  photo_ids: Id[];
+  /** How many inspections reported the problem. */
+  report_count: number;
+  vehicle_id: Id;
+  zone_id: Id;
+  zone_name: string;
+}
+
+export interface TagRepairTaskList {
+  items: TagRepairTask[];
+  next_cursor: NextCursor | null;
+}
+
 export interface TagReplacement {
   /** Take the new tag from the zone where it is now. */
   move?: boolean;
@@ -1694,6 +1726,19 @@ export interface UnusedDay {
 
 export interface UnusedDayList {
   items: UnusedDay[];
+  next_cursor: NextCursor | null;
+}
+
+export interface UnverifiedZones {
+  /** Those whose best scan has the verdict `unverified`, or that have no scan. A zone whose best scan is `rejected` is not among them. */
+  unverified_count: number;
+  vehicle_id: Id;
+  /** The zones that needed a scan, counted once for each inspection. A zone with a scan that is still `pending` does not count. */
+  zone_count: number;
+}
+
+export interface UnverifiedZonesList {
+  items: UnverifiedZones[];
   next_cursor: NextCursor | null;
 }
 
@@ -2110,6 +2155,17 @@ export type ListTagAssignmentsParams = {
   cursor?: CursorParameter;
 };
 
+export type ListTagRepairTasksParams = {
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
 export type ListTagsParams = {
   /** Leave out tags with another status. */
   status?: TagStatus;
@@ -2161,6 +2217,17 @@ export type GetTodayParams = {
 export type ListUnusedDaysParams = {
   /** Leave out other vehicles. */
   vehicle_id?: Id;
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
+export type ListUnverifiedZonesParams = {
   /**
    * The most items to return.
    * @minimum 1
@@ -4872,6 +4939,114 @@ export const printTagLabels = async (tagLabels: TagLabels, options?: RequestInit
 
 
 
+export type listTagRepairTasksResponse200 = {
+  data: TagRepairTaskList
+  status: 200
+}
+
+export type listTagRepairTasksResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listTagRepairTasksResponseSuccess = (listTagRepairTasksResponse200) & {
+  headers: Headers;
+};
+export type listTagRepairTasksResponseError = (listTagRepairTasksResponseDefault) & {
+  headers: Headers;
+};
+
+export type listTagRepairTasksResponse = (listTagRepairTasksResponseSuccess | listTagRepairTasksResponseError)
+
+export const getListTagRepairTasksUrl = (params?: ListTagRepairTasksParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/tag-repair-tasks?${stringifiedParams}` : `/api/v1/tag-repair-tasks`
+}
+
+/**
+ * Managers and admins. A task opens when a driver reports that the tag of a zone is missing or unreadable, and later reports about that zone join it. It closes when a tag is assigned to the zone, or by hand. Tasks of retired vehicles are left out. The oldest records come first.
+ * @summary List the open tag repair tasks
+ */
+export const listTagRepairTasks = async (params?: ListTagRepairTasksParams, options?: RequestInit): Promise<listTagRepairTasksResponse> => {
+
+  const res = await fetch(getListTagRepairTasksUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listTagRepairTasksResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listTagRepairTasksResponse
+}
+
+
+
+export type closeTagRepairTaskResponse204 = {
+  data: void
+  status: 204
+}
+
+export type closeTagRepairTaskResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type closeTagRepairTaskResponseSuccess = (closeTagRepairTaskResponse204) & {
+  headers: Headers;
+};
+export type closeTagRepairTaskResponseError = (closeTagRepairTaskResponseDefault) & {
+  headers: Headers;
+};
+
+export type closeTagRepairTaskResponse = (closeTagRepairTaskResponseSuccess | closeTagRepairTaskResponseError)
+
+export const getCloseTagRepairTaskUrl = (tagRepairTaskId: Id,) => {
+
+
+
+
+  return `/api/v1/tag-repair-tasks/${tagRepairTaskId}/close`
+}
+
+/**
+ * Managers and admins. For a tag that turned out to work, or that needs no replacement. Nothing changes if the task is already closed.
+ * @summary Close a tag repair task by hand
+ */
+export const closeTagRepairTask = async (tagRepairTaskId: Id,
+    tagRepairClosing: TagRepairClosing, options?: RequestInit): Promise<closeTagRepairTaskResponse> => {
+
+  const res = await fetch(getCloseTagRepairTaskUrl(tagRepairTaskId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', tagRepairClosing, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: closeTagRepairTaskResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as closeTagRepairTaskResponse
+}
+
+
+
 export type listTagsResponse200 = {
   data: TagList
   status: 200
@@ -5813,6 +5988,64 @@ export const deleteUnusedDay = async (unusedDayId: Id, options?: RequestInit): P
 
   const data: deleteUnusedDayResponse['data'] = body ? JSON.parse(body) : undefined
   return { data, status: res.status, headers: res.headers } as deleteUnusedDayResponse
+}
+
+
+
+export type listUnverifiedZonesResponse200 = {
+  data: UnverifiedZonesList
+  status: 200
+}
+
+export type listUnverifiedZonesResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listUnverifiedZonesResponseSuccess = (listUnverifiedZonesResponse200) & {
+  headers: Headers;
+};
+export type listUnverifiedZonesResponseError = (listUnverifiedZonesResponseDefault) & {
+  headers: Headers;
+};
+
+export type listUnverifiedZonesResponse = (listUnverifiedZonesResponseSuccess | listUnverifiedZonesResponseError)
+
+export const getListUnverifiedZonesUrl = (params?: ListUnverifiedZonesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/unverified-zones?${stringifiedParams}` : `/api/v1/unverified-zones`
+}
+
+/**
+ * Managers and admins. Covers the inspections that were completed in the last 30 days. Lists the active vehicles with at least one zone to count.
+ * @summary Count the unverified zones of each vehicle
+ */
+export const listUnverifiedZones = async (params?: ListUnverifiedZonesParams, options?: RequestInit): Promise<listUnverifiedZonesResponse> => {
+
+  const res = await fetch(getListUnverifiedZonesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listUnverifiedZonesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listUnverifiedZonesResponse
 }
 
 

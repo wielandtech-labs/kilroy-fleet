@@ -13,6 +13,7 @@ import Home from './pages/Home.tsx'
 import InspectionPage from './pages/inspections/InspectionPage.tsx'
 import Inspections from './pages/inspections/Inspections.tsx'
 import SpareTags from './pages/tags/SpareTags.tsx'
+import TagProblems from './pages/tags/TagProblems.tsx'
 import Tags from './pages/tags/Tags.tsx'
 import DraftPage from './pages/templates/DraftPage.tsx'
 import TemplatePage from './pages/templates/TemplatePage.tsx'
@@ -48,6 +49,7 @@ export const screens: Screen[] = [
   { path: '/vehicles/import', roles: [], element: <ImportVehicles /> },
   { path: '/vehicles/:vehicleId', roles: ['manager', 'mechanic'], element: <VehiclePage /> },
   { path: '/tags', roles: ['manager'], menu: t('nav.tags'), element: <Tags /> },
+  { path: '/tags/problems', roles: ['manager'], element: <TagProblems /> },
   { path: '/tags/spare', roles: [], element: <SpareTags /> },
   { path: '/vehicle-types', roles: ['manager'], menu: t('nav.vehicle_types'), element: <VehicleTypes /> },
   { path: '/templates', roles: ['manager'], menu: t('nav.templates'), element: <Templates /> },
