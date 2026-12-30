@@ -145,6 +145,7 @@ After a restore:
 - Everyone signs in again, on phones too. Work that a phone has not sent yet stays there, and is sent once its driver has signed in.
 - What reached the server after the backup is gone, such as inspections, repairs and changes to users. Phones do not send again what the old server had already accepted. If someone lost access after the backup, take it away again.
 - Inspections that were lost this way count as missed, and the server may send alerts about them.
+- The retention setting and the legal holds are those of the backup. If a legal hold was placed after it, or a longer period was set, that is lost. **The server removes expired records as soon as it starts**, so it can remove some of these before an admin places the legal hold again under **Record retention**. They are then only in the backup file. Keep a copy of that file elsewhere, because `backup.sh` deletes old ones.
 - Webhooks can get events that they had before, with the same ID. Emails that were waiting at the time of the backup are not sent.
 
 ## Upgrade
