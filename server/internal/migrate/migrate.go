@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -67,6 +69,21 @@ func Pending(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
 		delete(needed, v)
 	}
 	return len(needed) > 0, nil
+}
+
+// Version returns the latest migration that a database has.
+func Version(ctx context.Context, tx pgx.Tx) (version int64, err error) {
+	err = tx.QueryRow(ctx, "SELECT max(version_id) FROM goose_db_version WHERE is_applied").Scan(&version)
+	return version, err
+}
+
+// Newest returns the latest migration that this server knows.
+func Newest() (int64, error) {
+	known, err := versions()
+	if err != nil {
+		return 0, err
+	}
+	return slices.Max(slices.Collect(maps.Keys(known))), nil
 }
 
 func versions() (map[int64]bool, error) {

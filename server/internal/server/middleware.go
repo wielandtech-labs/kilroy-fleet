@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"runtime/debug"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/google/uuid"
 
@@ -26,6 +27,9 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		wrapped := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 
 		defer func() {
+			if route := chi.RouteContext(r.Context()); s.Metrics != nil && route != nil {
+				s.Metrics.Request(r.Method+" "+route.RoutePattern(), wrapped.Status())
+			}
 			level := slog.LevelInfo
 			if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
 				level = slog.LevelDebug // polled every few seconds

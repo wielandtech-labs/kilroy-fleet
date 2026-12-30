@@ -9,7 +9,8 @@ import time
 import urllib.parse
 
 # The server that the scripts talk to, and the first admin that they expect there.
-SERVER = urllib.parse.urlsplit("http://" + os.environ.get("KILROY_LISTEN_ADDR", "127.0.0.1:8080"))
+SERVER = urllib.parse.urlsplit(os.environ.get("KILROY_SERVER_URL") or "http://" + os.environ.get("KILROY_LISTEN_ADDR", "127.0.0.1:8080"))
+CONNECTION = http.client.HTTPSConnection if SERVER.scheme == "https" else http.client.HTTPConnection
 ADMIN_EMAIL = "dana@example.com"
 # Of every user that the scripts add. It is public, so it is only for tests and development.
 PASSWORD = "correct-horse-battery"
@@ -26,8 +27,8 @@ class Api:
             self.user_id = session["user"]["id"]
 
     def call(self, method: str, path: str, body: object = None, content_type: str = "application/json"):
-        data = body if isinstance(body, str) else json.dumps(body)
-        connection = http.client.HTTPConnection(SERVER.netloc, timeout=60)
+        data = body if isinstance(body, str | bytes) else json.dumps(body)
+        connection = CONNECTION(SERVER.netloc, timeout=60)
         connection.request(method, "/api/v1" + path, data, {**self.headers, "Content-Type": content_type})
         response = connection.getresponse()
         content = response.read()

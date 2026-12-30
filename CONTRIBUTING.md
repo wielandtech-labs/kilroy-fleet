@@ -7,6 +7,7 @@ You need Go, Node, Docker, Git and `make`. The Makefile fetches every other tool
 | `make check` | Generated-code check, license headers, lint, types and unit tests |
 | `make test-integration` | Server tests against a real Postgres in a container |
 | `make test-browser` | Dashboard tests in Chromium, against the built server and a Postgres container. Run `npm ci` and `npx playwright install chromium` in `web/` once |
+| `make test-self-hosting` | Runs the commands of the [self-hosting guide](docs/SELF_HOSTING.md) in containers. Needs Python, and ports 80 and 443. It refuses to start if this computer already has a Compose project named `kilroy` |
 | `make build` | Builds `server/bin/kilroy` with the dashboard inside |
 | `make build-android`, `make build-ios` | Build the driver app for testing, without signing keys. The first needs the Android SDK and Java 17, the second a Mac with Xcode and CocoaPods |
 | `make generate` | Rebuilds generated code |
@@ -22,6 +23,12 @@ You need Go, Node, Docker, Git and `make`. The Makefile fetches every other tool
 - In an integration test, `testdb.New(t)` returns a migrated database that only that test uses.
 - Tests of the S3 storage run against a gateway in a container, which answers like S3.
 - Take the time from a `clock.Clock`. The linter rejects `time.Now` outside `server/internal/clock`.
+
+- The guide in `docs/SELF_HOSTING.md` is a test. Each block of commands says above it whether CI runs it.
+
+## Release
+
+Push a tag such as `v1.2.3` on a commit of `main`. GitHub then tests the upgrade from the previous release, publishes the signed image, and adds a release page. After the very first release, make the package public in its settings on GitHub.
 
 ## Dashboard code
 

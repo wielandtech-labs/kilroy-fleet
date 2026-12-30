@@ -168,6 +168,15 @@ func TestParseMasterKeys(t *testing.T) {
 	keys := masterKeys(t, "\n1:"+masterHex+"\r\n255:"+strings.ToUpper(otherHex)+"\n")
 	for _, version := range []uint8{1, 255} {
 		tagKey(t, keys, version, testOrg, testUID, 0)
+		if !keys.Has(version) || keys.Has(version-1) {
+			t.Errorf("Has() is wrong around version %d", version)
+		}
+	}
+	if got, want := keys.Reveal(), "1:"+masterHex+"\n255:"+otherHex+"\n"; !strings.EqualFold(got, want) {
+		t.Error("Reveal() does not give back the keys")
+	}
+	if _, err := ParseMasterKeys(keys.Reveal()); err != nil {
+		t.Errorf("the revealed keys cannot be read: %v", err)
 	}
 
 	for name, text := range map[string]string{
