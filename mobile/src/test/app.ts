@@ -30,6 +30,7 @@ export async function openFront() {
   await press('Start an inspection')
   await press('T-1, No open defects')
   await press('Start Pre-trip')
+  await press('Start the inspection')
   await press('Front, Not done')
 }
 
