@@ -2522,6 +2522,59 @@ type TagPlace struct {
 // Example: Fell off in the wash
 type TagReason = string
 
+// TagRepairClosing defines model for TagRepairClosing.
+type TagRepairClosing struct {
+	// Reason Why no new tag is needed.
+	//
+	// Example: Cleaned it, and it scans again
+	Reason string `json:"reason"`
+}
+
+// TagRepairTask defines model for TagRepairTask.
+type TagRepairTask struct {
+	// FirstReportedAt When a driver first reported it, corrected for the phone's clock.
+	FirstReportedAt time.Time `json:"first_reported_at"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// LastInspectionId The inspection with the latest report.
+	LastInspectionId Id `json:"last_inspection_id"`
+
+	// LastReason What the latest report says, which is `tag_missing` or `tag_unreadable`.
+	LastReason     NoScanReason `json:"last_reason"`
+	LastReportedAt time.Time    `json:"last_reported_at"`
+
+	// PhotoIds The photos of the latest report that has any. They can arrive later, or never.
+	PhotoIds []Id `json:"photo_ids"`
+
+	// ReportCount How many inspections reported the problem.
+	ReportCount int `json:"report_count"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id `json:"vehicle_id"`
+
+	// ZoneId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	ZoneId Id `json:"zone_id"`
+
+	// ZoneName Example: Front
+	ZoneName string `json:"zone_name"`
+}
+
+// TagRepairTaskList defines model for TagRepairTaskList.
+type TagRepairTaskList struct {
+	Items []TagRepairTask `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
 // TagReplacement defines model for TagReplacement.
 type TagReplacement struct {
 	// Move Take the new tag from the zone where it is now.
@@ -2838,6 +2891,28 @@ type UnusedDay struct {
 // UnusedDayList defines model for UnusedDayList.
 type UnusedDayList struct {
 	Items []UnusedDay `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// UnverifiedZones defines model for UnverifiedZones.
+type UnverifiedZones struct {
+	// UnverifiedCount Those whose best scan has the verdict `unverified`, or that have no scan. A zone whose best scan is `rejected` is not among them.
+	UnverifiedCount int `json:"unverified_count"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id `json:"vehicle_id"`
+
+	// ZoneCount The zones that needed a scan, counted once for each inspection. A zone with a scan that is still `pending` does not count.
+	ZoneCount int `json:"zone_count"`
+}
+
+// UnverifiedZonesList defines model for UnverifiedZonesList.
+type UnverifiedZonesList struct {
+	Items []UnverifiedZones `json:"items"`
 
 	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
 	NextCursor *NextCursor `json:"next_cursor"`
@@ -3544,6 +3619,15 @@ type ListTagAssignmentsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListTagRepairTasksParams defines parameters for ListTagRepairTasks.
+type ListTagRepairTasksParams struct {
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListTagsParams defines parameters for ListTags.
 type ListTagsParams struct {
 	// Status Leave out tags with another status.
@@ -3597,6 +3681,15 @@ type ListUnusedDaysParams struct {
 	// VehicleId Leave out other vehicles.
 	VehicleId *Id `form:"vehicle_id,omitempty" json:"vehicle_id,omitempty"`
 
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListUnverifiedZonesParams defines parameters for ListUnverifiedZones.
+type ListUnverifiedZonesParams struct {
 	// Limit The most items to return.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -3747,6 +3840,9 @@ type ImportStarterTemplatesJSONRequestBody = StarterImport
 
 // PrintTagLabelsJSONRequestBody defines body for PrintTagLabels for application/json ContentType.
 type PrintTagLabelsJSONRequestBody = TagLabels
+
+// CloseTagRepairTaskJSONRequestBody defines body for CloseTagRepairTask for application/json ContentType.
+type CloseTagRepairTaskJSONRequestBody = TagRepairClosing
 
 // CreateTagsJSONRequestBody defines body for CreateTags for application/json ContentType.
 type CreateTagsJSONRequestBody = NewTags
@@ -3972,6 +4068,12 @@ type ServerInterface interface {
 	// PrintTagLabels Make a PDF of labels
 	// (POST /api/v1/tag-labels)
 	PrintTagLabels(w http.ResponseWriter, r *http.Request)
+	// ListTagRepairTasks List the open tag repair tasks
+	// (GET /api/v1/tag-repair-tasks)
+	ListTagRepairTasks(w http.ResponseWriter, r *http.Request, params ListTagRepairTasksParams)
+	// CloseTagRepairTask Close a tag repair task by hand
+	// (POST /api/v1/tag-repair-tasks/{tag_repair_task_id}/close)
+	CloseTagRepairTask(w http.ResponseWriter, r *http.Request, tagRepairTaskId Id)
 	// ListTags List the organization's tags
 	// (GET /api/v1/tags)
 	ListTags(w http.ResponseWriter, r *http.Request, params ListTagsParams)
@@ -4026,6 +4128,9 @@ type ServerInterface interface {
 	// DeleteUnusedDay Expect a vehicle to be used after all
 	// (DELETE /api/v1/unused-days/{unused_day_id})
 	DeleteUnusedDay(w http.ResponseWriter, r *http.Request, unusedDayId Id)
+	// ListUnverifiedZones Count the unverified zones of each vehicle
+	// (GET /api/v1/unverified-zones)
+	ListUnverifiedZones(w http.ResponseWriter, r *http.Request, params ListUnverifiedZonesParams)
 	// ListUsers List the organization's users
 	// (GET /api/v1/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -4430,6 +4535,18 @@ func (_ Unimplemented) PrintTagLabels(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListTagRepairTasks List the open tag repair tasks
+// (GET /api/v1/tag-repair-tasks)
+func (_ Unimplemented) ListTagRepairTasks(w http.ResponseWriter, r *http.Request, params ListTagRepairTasksParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CloseTagRepairTask Close a tag repair task by hand
+// (POST /api/v1/tag-repair-tasks/{tag_repair_task_id}/close)
+func (_ Unimplemented) CloseTagRepairTask(w http.ResponseWriter, r *http.Request, tagRepairTaskId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListTags List the organization's tags
 // (GET /api/v1/tags)
 func (_ Unimplemented) ListTags(w http.ResponseWriter, r *http.Request, params ListTagsParams) {
@@ -4535,6 +4652,12 @@ func (_ Unimplemented) CreateUnusedDay(w http.ResponseWriter, r *http.Request) {
 // DeleteUnusedDay Expect a vehicle to be used after all
 // (DELETE /api/v1/unused-days/{unused_day_id})
 func (_ Unimplemented) DeleteUnusedDay(w http.ResponseWriter, r *http.Request, unusedDayId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListUnverifiedZones Count the unverified zones of each vehicle
+// (GET /api/v1/unverified-zones)
+func (_ Unimplemented) ListUnverifiedZones(w http.ResponseWriter, r *http.Request, params ListUnverifiedZonesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -6739,6 +6862,78 @@ func (siw *ServerInterfaceWrapper) PrintTagLabels(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListTagRepairTasks operation middleware
+func (siw *ServerInterfaceWrapper) ListTagRepairTasks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTagRepairTasksParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTagRepairTasks(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CloseTagRepairTask operation middleware
+func (siw *ServerInterfaceWrapper) CloseTagRepairTask(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tag_repair_task_id" -------------
+	var tagRepairTaskId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tag_repair_task_id", chi.URLParam(r, "tag_repair_task_id"), &tagRepairTaskId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tag_repair_task_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CloseTagRepairTask(w, r, tagRepairTaskId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTags operation middleware
 func (siw *ServerInterfaceWrapper) ListTags(w http.ResponseWriter, r *http.Request) {
 
@@ -7315,6 +7510,52 @@ func (siw *ServerInterfaceWrapper) DeleteUnusedDay(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteUnusedDay(w, r, unusedDayId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListUnverifiedZones operation middleware
+func (siw *ServerInterfaceWrapper) ListUnverifiedZones(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListUnverifiedZonesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListUnverifiedZones(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8427,6 +8668,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v1/tag-labels", wrapper.PrintTagLabels)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/tag-repair-tasks", wrapper.ListTagRepairTasks)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/tag-repair-tasks/{tag_repair_task_id}/close", wrapper.CloseTagRepairTask)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/tags", wrapper.ListTags)
 	})
 	r.Group(func(r chi.Router) {
@@ -8479,6 +8726,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/unused-days/{unused_day_id}", wrapper.DeleteUnusedDay)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/unverified-zones", wrapper.ListUnverifiedZones)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/users", wrapper.ListUsers)
@@ -10721,6 +10971,79 @@ func (response PrintTagLabelsdefaultApplicationProblemPlusJSONResponse) VisitPri
 	return err
 }
 
+type ListTagRepairTasksRequestObject struct {
+	Params ListTagRepairTasksParams
+}
+
+type ListTagRepairTasksResponseObject interface {
+	VisitListTagRepairTasksResponse(w http.ResponseWriter) error
+}
+
+type ListTagRepairTasks200JSONResponse TagRepairTaskList
+
+func (response ListTagRepairTasks200JSONResponse) VisitListTagRepairTasksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTagRepairTasksdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListTagRepairTasksdefaultApplicationProblemPlusJSONResponse) VisitListTagRepairTasksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloseTagRepairTaskRequestObject struct {
+	TagRepairTaskId Id `json:"tag_repair_task_id"`
+	Body            *CloseTagRepairTaskJSONRequestBody
+}
+
+type CloseTagRepairTaskResponseObject interface {
+	VisitCloseTagRepairTaskResponse(w http.ResponseWriter) error
+}
+
+type CloseTagRepairTask204Response struct {
+}
+
+func (response CloseTagRepairTask204Response) VisitCloseTagRepairTaskResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type CloseTagRepairTaskdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CloseTagRepairTaskdefaultApplicationProblemPlusJSONResponse) VisitCloseTagRepairTaskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTagsRequestObject struct {
 	Params ListTagsParams
 }
@@ -11425,6 +11748,45 @@ type DeleteUnusedDaydefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DeleteUnusedDaydefaultApplicationProblemPlusJSONResponse) VisitDeleteUnusedDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUnverifiedZonesRequestObject struct {
+	Params ListUnverifiedZonesParams
+}
+
+type ListUnverifiedZonesResponseObject interface {
+	VisitListUnverifiedZonesResponse(w http.ResponseWriter) error
+}
+
+type ListUnverifiedZones200JSONResponse UnverifiedZonesList
+
+func (response ListUnverifiedZones200JSONResponse) VisitListUnverifiedZonesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUnverifiedZonesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListUnverifiedZonesdefaultApplicationProblemPlusJSONResponse) VisitListUnverifiedZonesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -12681,6 +13043,12 @@ type StrictServerInterface interface {
 	// PrintTagLabels Make a PDF of labels
 	// (POST /api/v1/tag-labels)
 	PrintTagLabels(ctx context.Context, request PrintTagLabelsRequestObject) (PrintTagLabelsResponseObject, error)
+	// ListTagRepairTasks List the open tag repair tasks
+	// (GET /api/v1/tag-repair-tasks)
+	ListTagRepairTasks(ctx context.Context, request ListTagRepairTasksRequestObject) (ListTagRepairTasksResponseObject, error)
+	// CloseTagRepairTask Close a tag repair task by hand
+	// (POST /api/v1/tag-repair-tasks/{tag_repair_task_id}/close)
+	CloseTagRepairTask(ctx context.Context, request CloseTagRepairTaskRequestObject) (CloseTagRepairTaskResponseObject, error)
 	// ListTags List the organization's tags
 	// (GET /api/v1/tags)
 	ListTags(ctx context.Context, request ListTagsRequestObject) (ListTagsResponseObject, error)
@@ -12735,6 +13103,9 @@ type StrictServerInterface interface {
 	// DeleteUnusedDay Expect a vehicle to be used after all
 	// (DELETE /api/v1/unused-days/{unused_day_id})
 	DeleteUnusedDay(ctx context.Context, request DeleteUnusedDayRequestObject) (DeleteUnusedDayResponseObject, error)
+	// ListUnverifiedZones Count the unverified zones of each vehicle
+	// (GET /api/v1/unverified-zones)
+	ListUnverifiedZones(ctx context.Context, request ListUnverifiedZonesRequestObject) (ListUnverifiedZonesResponseObject, error)
 	// ListUsers List the organization's users
 	// (GET /api/v1/users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -14378,6 +14749,65 @@ func (sh *strictHandler) PrintTagLabels(w http.ResponseWriter, r *http.Request) 
 	}
 }
 
+// ListTagRepairTasks operation middleware
+func (sh *strictHandler) ListTagRepairTasks(w http.ResponseWriter, r *http.Request, params ListTagRepairTasksParams) {
+	var request ListTagRepairTasksRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTagRepairTasks(ctx, request.(ListTagRepairTasksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTagRepairTasks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTagRepairTasksResponseObject); ok {
+		if err := validResponse.VisitListTagRepairTasksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CloseTagRepairTask operation middleware
+func (sh *strictHandler) CloseTagRepairTask(w http.ResponseWriter, r *http.Request, tagRepairTaskId Id) {
+	var request CloseTagRepairTaskRequestObject
+
+	request.TagRepairTaskId = tagRepairTaskId
+
+	var body CloseTagRepairTaskJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CloseTagRepairTask(ctx, request.(CloseTagRepairTaskRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CloseTagRepairTask")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CloseTagRepairTaskResponseObject); ok {
+		if err := validResponse.VisitCloseTagRepairTaskResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListTags operation middleware
 func (sh *strictHandler) ListTags(w http.ResponseWriter, r *http.Request, params ListTagsParams) {
 	var request ListTagsRequestObject
@@ -14894,6 +15324,32 @@ func (sh *strictHandler) DeleteUnusedDay(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteUnusedDayResponseObject); ok {
 		if err := validResponse.VisitDeleteUnusedDayResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListUnverifiedZones operation middleware
+func (sh *strictHandler) ListUnverifiedZones(w http.ResponseWriter, r *http.Request, params ListUnverifiedZonesParams) {
+	var request ListUnverifiedZonesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListUnverifiedZones(ctx, request.(ListUnverifiedZonesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListUnverifiedZones")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListUnverifiedZonesResponseObject); ok {
+		if err := validResponse.VisitListUnverifiedZonesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

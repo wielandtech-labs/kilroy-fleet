@@ -217,3 +217,31 @@ SELECT EXISTS (
   SELECT FROM audit_entries
   WHERE org_id = @org_id AND target_kind = 'vehicle' AND target_id = @vehicle_id AND before->>'type_id' = (@type_id::uuid)::text
 );
+
+-- name: CountUnverifiedZones :many
+-- For each active vehicle, the zones that needed a scan in its inspections since a time, and
+-- how many of them were unverified. Follows the same rules as verdict.Level, but leaves out
+-- zones with a scan that is still pending. Vehicles without such zones are left out.
+SELECT i.vehicle_id, count(*) AS zones, count(*) FILTER (WHERE best.rank = 2) AS unverified
+FROM vehicles v
+  JOIN inspections i ON i.org_id = v.org_id AND i.vehicle_id = v.id
+  JOIN template_versions t ON t.org_id = i.org_id AND t.id = i.template_version_id
+  CROSS JOIN LATERAL (
+    -- The best scan of each zone. A zone without scans is unverified.
+    SELECT coalesce(max(array_position(ARRAY['rejected', 'unverified', 'basic', 'strong'], latest.verdict)), 2) AS rank,
+      bool_or(z.id IS NOT NULL AND latest.verdict IS NULL) AS is_pending
+    FROM jsonb_array_elements(t.content->'zones') zone
+      LEFT JOIN zone_scans z ON z.org_id = i.org_id AND z.inspection_id = i.id AND z.zone_id = (zone->>'id')::uuid
+      LEFT JOIN LATERAL (
+        SELECT sv.verdict FROM scan_verdicts sv
+        WHERE sv.org_id = z.org_id AND sv.scan_id = z.id
+        ORDER BY sv.number DESC
+        LIMIT 1
+      ) latest ON true
+    WHERE (zone->>'requires_scan')::boolean
+    GROUP BY zone->>'id'
+  ) best
+WHERE v.org_id = @org_id AND v.status = 'active' AND v.id > @after_id AND i.completed_at >= @from_time AND NOT best.is_pending
+GROUP BY i.vehicle_id
+ORDER BY i.vehicle_id
+LIMIT @max_rows;

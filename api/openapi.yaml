@@ -94,6 +94,12 @@ paths:
     $ref: paths/photos.yaml#/item
   /api/v1/vehicle-zones:
     $ref: paths/tags.yaml#/zones
+  /api/v1/tag-repair-tasks:
+    $ref: paths/tag_repairs.yaml#/collection
+  /api/v1/tag-repair-tasks/{tag_repair_task_id}/close:
+    $ref: paths/tag_repairs.yaml#/close
+  /api/v1/unverified-zones:
+    $ref: paths/tag_repairs.yaml#/unverified_zones
   /api/v1/inspections:
     $ref: paths/inspections.yaml#/collection
   /api/v1/inspections/{inspection_id}:

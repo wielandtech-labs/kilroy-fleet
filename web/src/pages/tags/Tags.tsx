@@ -96,12 +96,13 @@ export default function Tags() {
   return (
     <Page
       title={t('tags.title')}
-      actions={isAdmin && (
+      actions={
         <div className="buttons">
-          <Link className="button" to="/tags/spare">{t('spare.title')}</Link>
-          {rows && <button type="button" onClick={() => setOpen({ dialog: 'print' })}>{t('tags.print')}</button>}
+          <Link className="button" to="/tags/problems">{t('tag_problems.title')}</Link>
+          {isAdmin && <Link className="button" to="/tags/spare">{t('spare.title')}</Link>}
+          {isAdmin && rows && <button type="button" onClick={() => setOpen({ dialog: 'print' })}>{t('tags.print')}</button>}
         </div>
-      )}
+      }
     >
       {withoutZones > 0 && <p className="note">{t('tags.without_zones', { count: withoutZones })}</p>}
       <Filters

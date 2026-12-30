@@ -19,8 +19,10 @@ export default defineConfig({
     // Adds a vehicle type, which the tests before it do not expect.
     { name: 'templates', testMatch: 'templates.spec.ts', dependencies: ['tags'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     { name: 'inspections', testMatch: 'inspections.spec.ts', dependencies: ['templates'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
+    // Replaces the tag that inspections.spec.ts reports.
+    { name: 'tag-problems', testMatch: 'tag-problems.spec.ts', dependencies: ['inspections'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     // Repairs the defect that inspections.spec.ts reports.
-    { name: 'defects', testMatch: 'defects.spec.ts', dependencies: ['inspections'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
+    { name: 'defects', testMatch: 'defects.spec.ts', dependencies: ['tag-problems'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     // Reports defects that stay, which the tests before it do not expect.
     { name: 'holds', testMatch: 'holds.spec.ts', dependencies: ['defects'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     // Counts what the tests before it left.

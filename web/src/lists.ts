@@ -4,7 +4,7 @@
 // and the screens show names where the records hold IDs.
 import { useQuery } from '@tanstack/react-query'
 import {
-  getTemplateVersion, listPeople, listSites, listTags, listTemplateDrafts, listTemplateVersions, listUsers, listVehicles, listVehicleTypes, listVehicleZones,
+  getTemplateVersion, listPeople, listSites, listTagRepairTasks, listTags, listTemplateDrafts, listTemplateVersions, listUsers, listVehicles, listVehicleTypes, listVehicleZones,
   type NextCursor, type Site,
 } from './api/client.gen.ts'
 import { call } from './api/errors.ts'
@@ -86,6 +86,15 @@ export function usePeople(enabled = true) {
 
 export function useVehicleZones() {
   return useQuery({ queryKey: [...tagsKey, 'zones'], queryFn: () => readAll((cursor) => call(listVehicleZones({ limit, cursor }))) })
+}
+
+/** The tags that drivers could not scan and nobody has dealt with yet, the first reported first. */
+export function useTagRepairTasks() {
+  return useQuery({
+    queryKey: [...tagsKey, 'repairs'],
+    queryFn: async () => (await readAll((cursor) => call(listTagRepairTasks({ limit, cursor }))))
+      .sort((a, b) => Date.parse(a.first_reported_at) - Date.parse(b.first_reported_at)),
+  })
 }
 
 /** The tags that are in no zone and can still be used. */
