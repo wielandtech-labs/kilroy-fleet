@@ -74,6 +74,16 @@ Names and rules that more than one issue depends on. If an issue and this file d
 - A tag can only go in a zone of the vehicle type's current templates. A zone needs a tag if one of these templates requires a scan there.
 - A current template is the latest published version for an inspection type that the vehicle type still has.
 
+## Tag repair tasks
+
+- A driver reports a problem with a tag by giving `tag_missing` or `tag_unreadable` as the reason for not scanning. The last scan of the zone in an inspection decides, because the driver can correct the reason or scan the tag after all. So an inspection holds at most one report for each zone.
+- A zone of a vehicle has at most one open task. The first report opens it, and later ones join it. The time of a report is the corrected scan time.
+- Putting a tag in the zone closes the task at that moment. A manager or admin can also close it by hand, with a reason. Retiring the tag, or moving it away, does not close it.
+- A phone can send a report long after it was made. The report then joins the task that was open at the time, even if that one is closed by now. If the zone got a tag after the report, without a task, the report opens none.
+- Reports and tasks are about the tag. They never change the tag's status, a defect or the vehicle's status.
+- The list leaves out tasks of retired vehicles, which cannot get a tag.
+- The share of unverified zones covers inspections completed in the last 30 days. Each zone that needed a scan counts once for each inspection. It is unverified if its best scan is, or if it has none. A zone with a `pending` scan does not count. The numbers are for vehicles, never for drivers.
+
 ## Enrollment code
 
 The QR code that connects a phone to a server holds only `public_url` from `/api/v1/meta`, as plain text, such as `https://kilroy.example.com`. It holds no secret and signs nobody in.
@@ -261,6 +271,17 @@ An inspection's verification level is the weakest verdict among its required zon
 - Missed inspections of one site and deadline share one event. It waits until no vehicle has time left for that deadline, and leaves out what arrived by then. There is never a second one for the same site and deadline.
 - Webhooks may only lead to public addresses over HTTPS, apart from the networks in `KILROY_WEBHOOK_ALLOWED_NETWORKS`. The address is checked with each connection, because a name can lead somewhere else later. Redirects are not followed.
 - Events and the log of their deliveries are deleted after 30 days. They are not part of the inspection record.
+
+## Exports
+
+- Managers and admins export: the PDF of one inspection at once, and the inspections of a vehicle over up to 366 days as one PDF or CSV file, which a job makes. Asking for such a file is in the audit log. `server/internal/exports/testdata` has samples.
+- An export shows what was recorded. It never says that a vehicle is safe or that anyone complied with a rule.
+- The same records always give the same bytes. A PDF therefore has no export time, only the time of its latest entry. Names, unit numbers, plates and sites are shown as they were at the time of each entry, which the audit log knows, so anything that can be renamed must log its values from before the change.
+- Each section of a PDF is marked "Federal report" or "Company policy". An inspection has federal sections only if it is a post-trip with the rule set `fmcsa_396` and at least one defect. Its zones, scans and answers are company policy all the same.
+- The days of an export are those of the inspection log. Missed inspections, photos, and defects that no inspection in these days reported are not in it, and the file for a vehicle says so.
+- A file can be downloaded for 24 hours, by the managers and admins of its org who are signed in. Its content is then deleted, and the record of it 30 days later.
+- A CSV cell that a spreadsheet could run as a formula gets a `'` in front. Every CSV file uses the package `spreadsheet` for that.
+- A new event, status, reason or flag needs a text in `server/internal/exports/en.json`.
 
 ## Signatures
 

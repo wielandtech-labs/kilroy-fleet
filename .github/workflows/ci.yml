@@ -143,3 +143,15 @@ jobs:
           cache-dependency-path: server/go.sum
       - run: sudo chmod 666 /dev/kvm && ./scripts/start-emulator.sh
       - run: make test-android
+      - run: JAVA_HOME="$JAVA_HOME_17_X64" make build-android-fake-scanner
+        env:
+          GRADLE_OPTS: -Dorg.gradle.caching=true
+      - run: make test-walkaround
+      # Screenshots, the server's log and the phone's log.
+      - if: ${{ failure() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: android-test-results
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7

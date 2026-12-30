@@ -235,6 +235,11 @@ func (s Store) Get(ctx context.Context, orgID, id uuid.UUID) (Detail, error) {
 	return found, err
 }
 
+// Read is Get for a caller with its own transaction.
+func Read(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Detail, error) {
+	return detail(ctx, q, orgID, id)
+}
+
 // reading runs queries that all see the same moment.
 func (s Store) reading(ctx context.Context, do func(*db.Queries) error) error {
 	return pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {

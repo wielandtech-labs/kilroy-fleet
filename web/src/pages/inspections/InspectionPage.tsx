@@ -2,7 +2,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useParams } from 'react-router'
 import {
-  getInspection, InspectionResult,
+  getGetInspectionPdfUrl, getInspection, InspectionResult,
   type Inspection, type InspectionAnswer, type Person, type ScanVerdictDetail, type Site, type TemplateVersion, type TemplateZone, type Vehicle, type ZoneScan,
 } from '../../api/client.gen.ts'
 import { call, hasCode } from '../../api/errors.ts'
@@ -60,7 +60,10 @@ function Detail({ inspection, version, vehicle, site, people }: Props) {
   return (
     <Page
       title={t('inspection.name', { unit: vehicle.unit_number, inspection: inspectionName })}
-      actions={<Link to={{ pathname: '/inspections', search: state?.filters }}>{t('inspection.back')}</Link>}
+      actions={<div className="buttons">
+        <Link to={{ pathname: '/inspections', search: state?.filters }}>{t('inspection.back')}</Link>
+        <a className="button" href={getGetInspectionPdfUrl(record.id)} download>{t('inspection.pdf')}</a>
+      </div>}
     >
       <div className="card">
         <dl className="details">

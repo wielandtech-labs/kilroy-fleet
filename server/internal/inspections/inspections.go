@@ -55,10 +55,12 @@ type Inspection struct {
 	ReceivedAt     time.Time
 	CompletedAt    time.Time        // when it was signed, corrected for the phone's clock
 	TimeZone       string           // which decides the day that it belongs to
+	WasExpected    bool             // or else the time zone is that of the vehicle's site now
 	Level          *api.ScanVerdict // nil if the template needs no scans
 	Verdicts       []api.ScanVerdictDetail
 	Unscanned      []uuid.UUID
 	Amendments     []Amendment
+	Tracked        map[uuid.UUID]uuid.UUID // the defect that each reported one became or was added to
 }
 
 // Amendment is a correction to an inspection.
@@ -202,6 +204,9 @@ func (s Store) insert(ctx context.Context, tx pgx.Tx, q *db.Queries, actor acces
 		return err
 	}
 	if err := s.insertScans(ctx, q, orgID, r, arrived); err != nil {
+		return err
+	}
+	if err := reportTags(ctx, q, orgID, r, arrived); err != nil {
 		return err
 	}
 	err = q.InsertSignature(ctx, db.InsertSignatureParams{
@@ -355,21 +360,42 @@ func get(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Inspection, e
 		}
 		judged[i] = verdict.ZoneVerdict{ZoneID: scan.ZoneID, Verdict: verdicts[i].Verdict}
 	}
+	tracked := map[uuid.UUID]uuid.UUID{}
 	for i, a := range answers {
 		r.Answers[i] = api.InspectionAnswer{Id: a.ID, ComponentId: a.ComponentID, Result: api.AnswerResult(a.Result)}
 		if a.DefectID != nil && a.DefectNote != nil {
 			r.Answers[i].Defect = &api.ReportedDefect{Id: *a.DefectID, Note: *a.DefectNote, PhotoIds: a.DefectPhotoIds, ExistingDefectId: a.ExistingDefectID}
+			tracked[*a.DefectID] = *a.TrackedDefectID // a defect always has one
 		}
 	}
 	found := Inspection{
 		Record: r, RecordSHA256: hex.EncodeToString(row.RecordSha256), InspectionType: api.InspectionType(version.InspectionType),
-		PhoneTime: row.PhoneTimeAtSync, ReceivedAt: row.ReceivedAt, CompletedAt: row.CompletedAt, TimeZone: timeZone,
+		PhoneTime: row.PhoneTimeAtSync, ReceivedAt: row.ReceivedAt, CompletedAt: row.CompletedAt,
+		TimeZone: timeZone.TimeZone, WasExpected: timeZone.IsExpected, Tracked: tracked,
 		Level: verdict.Level(requiredZones(content), judged), Verdicts: verdicts, Unscanned: unscanned(r, content), Amendments: make([]Amendment, len(amendments)),
 	}
 	for i, a := range amendments {
 		found.Amendments[i] = Amendment(a)
 	}
 	return found, nil
+}
+
+// Template is the version that an inspection used.
+type Template struct {
+	TypeID  uuid.UUID
+	Number  int32
+	RuleSet api.RuleSet
+	Content templates.Content
+}
+
+// Read returns one inspection of an org with its template, for a caller with its own transaction.
+func Read(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Inspection, Template, error) {
+	found, err := get(ctx, q, orgID, id)
+	if err != nil {
+		return Inspection{}, Template{}, err
+	}
+	version, content, err := getTemplate(ctx, q, orgID, found.Record.TemplateVersionId)
+	return found, Template{version.TypeID, version.Number, api.RuleSet(version.RuleSet), content}, err
 }
 
 func apiScan(row db.ListZoneScansRow) api.ZoneScan {

@@ -125,11 +125,21 @@ var rules = map[string]access.Rule{
 	"POST /api/v1/tag-labels":            adminOnly,
 	"GET /api/v1/vehicle-zones":          managers,
 
+	"GET /api/v1/tag-repair-tasks":                             managers,
+	"POST /api/v1/tag-repair-tasks/{tag_repair_task_id}/close": managers,
+	"GET /api/v1/unverified-zones":                             managers,
+
 	// Drivers read only the inspections that they signed.
 	"GET /api/v1/inspections":                             access.Role(api.RoleManager, api.RoleDriver),
 	"GET /api/v1/inspections/{inspection_id}":             access.Role(api.RoleManager, api.RoleDriver),
 	"PUT /api/v1/inspections/{inspection_id}":             access.Role(api.RoleDriver),
 	"POST /api/v1/inspections/{inspection_id}/amendments": access.Role(api.RoleManager, api.RoleDriver),
+
+	// These show certifications and reviews too, which drivers cannot read.
+	"GET /api/v1/inspections/{inspection_id}/pdf": managers,
+	"GET /api/v1/exports":                         managers,
+	"POST /api/v1/exports":                        managers,
+	"GET /api/v1/exports/{export_id}/file":        managers,
 
 	"GET /api/v1/inspection-log": managers,
 	"GET /api/v1/today":          managers,

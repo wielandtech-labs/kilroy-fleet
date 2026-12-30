@@ -58,7 +58,10 @@ type Assignment struct {
 }
 
 // Place is a zone of a vehicle.
-type Place struct{ VehicleID, ZoneID uuid.UUID }
+type Place struct {
+	VehicleID uuid.UUID `json:"vehicle_id"`
+	ZoneID    uuid.UUID `json:"zone_id"`
+}
 
 // Filter limits a list of assignments. Nil lets everything through.
 type Filter struct {
@@ -321,7 +324,10 @@ func (s Store) put(ctx context.Context, tx pgx.Tx, q *db.Queries, actor access.A
 	if err := q.SetTagStatus(ctx, db.SetTagStatusParams{Status: string(t.Status), OrgID: actor.OrgID, ID: t.ID}); err != nil {
 		return Tag{}, err
 	}
-	return t, s.log(ctx, tx, actor, "assigned", t.ID, at, before, t.audited())
+	if err := s.log(ctx, tx, actor, "assigned", t.ID, at, before, t.audited()); err != nil {
+		return Tag{}, err
+	}
+	return t, closeRepaired(ctx, tx, q, actor, to, t.ID, at)
 }
 
 // retire returns the tag after the change. The new tag is the one that replaces it, if any.

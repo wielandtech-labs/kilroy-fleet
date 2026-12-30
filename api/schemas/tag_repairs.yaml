@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+TagRepairTask:
+  type: object
+  required:
+    - id
+    - vehicle_id
+    - zone_id
+    - zone_name
+    - report_count
+    - first_reported_at
+    - last_reported_at
+    - last_reason
+    - last_inspection_id
+    - photo_ids
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    vehicle_id:
+      $ref: common.yaml#/Id
+    zone_id:
+      $ref: common.yaml#/Id
+    zone_name:
+      type: string
+      example: Front
+    report_count:
+      type: integer
+      description: How many inspections reported the problem.
+    first_reported_at:
+      type: string
+      format: date-time
+      description: When a driver first reported it, corrected for the phone's clock.
+    last_reported_at:
+      type: string
+      format: date-time
+    last_reason:
+      allOf:
+        - $ref: inspections.yaml#/NoScanReason
+      description: What the latest report says, which is `tag_missing` or `tag_unreadable`.
+    last_inspection_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: The inspection with the latest report.
+    photo_ids:
+      type: array
+      description: The photos of the latest report that has any. They can arrive later, or never.
+      items:
+        $ref: common.yaml#/Id
+
+TagRepairTaskList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/TagRepairTask"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+TagRepairClosing:
+  type: object
+  required: [reason]
+  properties:
+    reason:
+      type: string
+      minLength: 1
+      maxLength: 200
+      description: Why no new tag is needed.
+      example: Cleaned it, and it scans again
+
+UnverifiedZones:
+  type: object
+  required: [vehicle_id, zone_count, unverified_count]
+  properties:
+    vehicle_id:
+      $ref: common.yaml#/Id
+    zone_count:
+      type: integer
+      description: >-
+        The zones that needed a scan, counted once for each inspection. A zone with a scan that is
+        still `pending` does not count.
+    unverified_count:
+      type: integer
+      description: >-
+        Those whose best scan has the verdict `unverified`, or that have no scan. A zone whose best
+        scan is `rejected` is not among them.
+
+UnverifiedZonesList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/UnverifiedZones"
+    next_cursor:
+      $ref: common.yaml#/NextCursor

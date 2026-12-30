@@ -26,7 +26,8 @@ export interface ZoneScannerProps {
 /**
  * A way to read the tag of a zone. It only says what it read, and not whether the tag is the right
  * one, so that the screens work the same for each kind of tag. Nothing else makes a `TagReading`:
- * a link or a text that was typed must never count as a scan.
+ * a link or a text that was typed must never count as a scan. The one exception, fake-scanner/, is only
+ * in the app for the end-to-end test.
  */
 export type ZoneScanner = ComponentType<ZoneScannerProps>
 

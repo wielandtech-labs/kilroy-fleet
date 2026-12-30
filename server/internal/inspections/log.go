@@ -5,6 +5,7 @@ package inspections
 import (
 	"context"
 	"errors"
+	"math"
 	"slices"
 	"time"
 
@@ -79,6 +80,17 @@ func (s Store) Log(ctx context.Context, orgID uuid.UUID, f LogFilter, after uuid
 		return slices.Compare(b.ID[:], a.ID[:]) // as Postgres does
 	})
 	return found[:min(len(found), int(limit))], err
+}
+
+// SubmittedIDs returns the inspections in a log, the first one first, for a caller with its own
+// transaction.
+func SubmittedIDs(ctx context.Context, q *db.Queries, orgID uuid.UUID, f LogFilter) ([]uuid.UUID, error) {
+	entries, err := submitted(ctx, q, orgID, f, nil, uuid.Nil, math.MaxInt32)
+	ids := make([]uuid.UUID, len(entries))
+	for i, e := range entries {
+		ids[len(ids)-1-i] = e.ID
+	}
+	return ids, err
 }
 
 // loggedAt returns the time of an entry. An inspection that was missed when the client read the

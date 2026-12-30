@@ -8,6 +8,13 @@ export function calendarDay(day: string): string {
   return dayFormat.format(new Date(`${day}T00:00:00Z`))
 }
 
+const shortDayFormat = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' })
+
+/** Shows a calendar day in short, such as Dec 28, 2026. */
+export function shortDay(day: string): string {
+  return shortDayFormat.format(new Date(`${day}T00:00:00Z`))
+}
+
 /** Shows a time from the server in the time zone of the browser. */
 export function dateTime(time: string): string {
   return format.format(new Date(time))

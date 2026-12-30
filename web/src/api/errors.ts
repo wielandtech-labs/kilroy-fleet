@@ -24,7 +24,7 @@ interface Answer {
   data: unknown
   headers: Headers
 }
-type Success<R extends Answer> = Extract<R, { status: 200 | 201 | 204 }>['data']
+type Success<R extends Answer> = Extract<R, { status: 200 | 201 | 202 | 204 }>['data']
 
 /** Returns the data of a call to the generated client, or throws an ApiError. */
 export async function call<R extends Answer>(request: Promise<R>): Promise<Success<R>> {

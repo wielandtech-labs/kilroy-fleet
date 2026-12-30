@@ -114,14 +114,26 @@ paths:
     $ref: paths/photos.yaml#/item
   /api/v1/vehicle-zones:
     $ref: paths/tags.yaml#/zones
+  /api/v1/tag-repair-tasks:
+    $ref: paths/tag_repairs.yaml#/collection
+  /api/v1/tag-repair-tasks/{tag_repair_task_id}/close:
+    $ref: paths/tag_repairs.yaml#/close
+  /api/v1/unverified-zones:
+    $ref: paths/tag_repairs.yaml#/unverified_zones
   /api/v1/inspections:
     $ref: paths/inspections.yaml#/collection
   /api/v1/inspections/{inspection_id}:
     $ref: paths/inspections.yaml#/item
   /api/v1/inspections/{inspection_id}/amendments:
     $ref: paths/inspections.yaml#/amendments
+  /api/v1/inspections/{inspection_id}/pdf:
+    $ref: paths/exports.yaml#/inspection
   /api/v1/inspection-log:
     $ref: paths/inspections.yaml#/log
+  /api/v1/exports:
+    $ref: paths/exports.yaml#/collection
+  /api/v1/exports/{export_id}/file:
+    $ref: paths/exports.yaml#/file
   /api/v1/today:
     $ref: paths/today.yaml
   /api/v1/defects:

@@ -12,6 +12,73 @@ import (
 	"github.com/google/uuid"
 )
 
+const countUnverifiedZones = `-- name: CountUnverifiedZones :many
+SELECT i.vehicle_id, count(*) AS zones, count(*) FILTER (WHERE best.rank = 2) AS unverified
+FROM vehicles v
+  JOIN inspections i ON i.org_id = v.org_id AND i.vehicle_id = v.id
+  JOIN template_versions t ON t.org_id = i.org_id AND t.id = i.template_version_id
+  CROSS JOIN LATERAL (
+    -- The best scan of each zone. A zone without scans is unverified.
+    SELECT coalesce(max(array_position(ARRAY['rejected', 'unverified', 'basic', 'strong'], latest.verdict)), 2) AS rank,
+      bool_or(z.id IS NOT NULL AND latest.verdict IS NULL) AS is_pending
+    FROM jsonb_array_elements(t.content->'zones') zone
+      LEFT JOIN zone_scans z ON z.org_id = i.org_id AND z.inspection_id = i.id AND z.zone_id = (zone->>'id')::uuid
+      LEFT JOIN LATERAL (
+        SELECT sv.verdict FROM scan_verdicts sv
+        WHERE sv.org_id = z.org_id AND sv.scan_id = z.id
+        ORDER BY sv.number DESC
+        LIMIT 1
+      ) latest ON true
+    WHERE (zone->>'requires_scan')::boolean
+    GROUP BY zone->>'id'
+  ) best
+WHERE v.org_id = $1 AND v.status = 'active' AND v.id > $2 AND i.completed_at >= $3 AND NOT best.is_pending
+GROUP BY i.vehicle_id
+ORDER BY i.vehicle_id
+LIMIT $4
+`
+
+type CountUnverifiedZonesParams struct {
+	OrgID    uuid.UUID
+	AfterID  uuid.UUID
+	FromTime time.Time
+	MaxRows  int32
+}
+
+type CountUnverifiedZonesRow struct {
+	VehicleID  uuid.UUID
+	Zones      int64
+	Unverified int64
+}
+
+// For each active vehicle, the zones that needed a scan in its inspections since a time, and
+// how many of them were unverified. Follows the same rules as verdict.Level, but leaves out
+// zones with a scan that is still pending. Vehicles without such zones are left out.
+func (q *Queries) CountUnverifiedZones(ctx context.Context, arg CountUnverifiedZonesParams) ([]CountUnverifiedZonesRow, error) {
+	rows, err := q.db.Query(ctx, countUnverifiedZones,
+		arg.OrgID,
+		arg.AfterID,
+		arg.FromTime,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountUnverifiedZonesRow
+	for rows.Next() {
+		var i CountUnverifiedZonesRow
+		if err := rows.Scan(&i.VehicleID, &i.Zones, &i.Unverified); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getInspection = `-- name: GetInspection :one
 SELECT i.id, i.walkaround_id, i.vehicle_id, i.template_version_id, i.phone_time_at_sync, i.received_at, i.completed_at,
   s.id AS signature_id, s.signer_id, s.signed_at, s.statement, s.record_sha256
@@ -197,18 +264,19 @@ func (q *Queries) InsertWalkaround(ctx context.Context, arg InsertWalkaroundPara
 }
 
 const inspectionTimeZone = `-- name: InspectionTimeZone :one
-SELECT coalesce((
-  SELECT x.time_zone FROM expected_inspections x
-  WHERE x.org_id = i.org_id AND x.vehicle_id = i.vehicle_id AND x.inspection_type = t.inspection_type
-    AND x.day BETWEEN (i.completed_at AT TIME ZONE 'UTC')::date - 1 AND (i.completed_at AT TIME ZONE 'UTC')::date + 1
-    AND x.day = (i.completed_at AT TIME ZONE x.time_zone)::date
-  ORDER BY x.day
-  LIMIT 1
-), s.time_zone)::text AS time_zone
+SELECT coalesce(e.time_zone, s.time_zone)::text AS time_zone, (e.time_zone IS NOT NULL)::boolean AS is_expected
 FROM inspections i
   JOIN template_versions t ON t.org_id = i.org_id AND t.id = i.template_version_id
   JOIN vehicles v ON v.org_id = i.org_id AND v.id = i.vehicle_id
   JOIN sites s ON s.org_id = v.org_id AND s.id = v.site_id
+  LEFT JOIN LATERAL (
+    SELECT x.time_zone FROM expected_inspections x
+    WHERE x.org_id = i.org_id AND x.vehicle_id = i.vehicle_id AND x.inspection_type = t.inspection_type
+      AND x.day BETWEEN (i.completed_at AT TIME ZONE 'UTC')::date - 1 AND (i.completed_at AT TIME ZONE 'UTC')::date + 1
+      AND x.day = (i.completed_at AT TIME ZONE x.time_zone)::date
+    ORDER BY x.day
+    LIMIT 1
+  ) e ON true
 WHERE i.org_id = $1 AND i.id = $2
 `
 
@@ -217,12 +285,18 @@ type InspectionTimeZoneParams struct {
 	ID    uuid.UUID
 }
 
-// The same as in ListInspectionLog.
-func (q *Queries) InspectionTimeZone(ctx context.Context, arg InspectionTimeZoneParams) (string, error) {
+type InspectionTimeZoneRow struct {
+	TimeZone   string
+	IsExpected bool
+}
+
+// The same as in ListInspectionLog, and whether it comes from an expected inspection. If not, it
+// changes when the vehicle or its site does.
+func (q *Queries) InspectionTimeZone(ctx context.Context, arg InspectionTimeZoneParams) (InspectionTimeZoneRow, error) {
 	row := q.db.QueryRow(ctx, inspectionTimeZone, arg.OrgID, arg.ID)
-	var time_zone string
-	err := row.Scan(&time_zone)
-	return time_zone, err
+	var i InspectionTimeZoneRow
+	err := row.Scan(&i.TimeZone, &i.IsExpected)
+	return i, err
 }
 
 const listAmendments = `-- name: ListAmendments :many
@@ -269,7 +343,7 @@ func (q *Queries) ListAmendments(ctx context.Context, arg ListAmendmentsParams) 
 }
 
 const listAnswers = `-- name: ListAnswers :many
-SELECT id, component_id, result, defect_id, defect_note, defect_photo_ids, existing_defect_id FROM answers
+SELECT id, component_id, result, defect_id, defect_note, defect_photo_ids, existing_defect_id, tracked_defect_id FROM answers
 WHERE org_id = $1 AND inspection_id = $2
 ORDER BY id
 `
@@ -287,6 +361,7 @@ type ListAnswersRow struct {
 	DefectNote       *string
 	DefectPhotoIds   []uuid.UUID
 	ExistingDefectID *uuid.UUID
+	TrackedDefectID  *uuid.UUID
 }
 
 func (q *Queries) ListAnswers(ctx context.Context, arg ListAnswersParams) ([]ListAnswersRow, error) {
@@ -306,6 +381,7 @@ func (q *Queries) ListAnswers(ctx context.Context, arg ListAnswersParams) ([]Lis
 			&i.DefectNote,
 			&i.DefectPhotoIds,
 			&i.ExistingDefectID,
+			&i.TrackedDefectID,
 		); err != nil {
 			return nil, err
 		}

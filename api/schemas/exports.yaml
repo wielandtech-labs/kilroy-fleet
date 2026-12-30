@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+ExportFormat:
+  type: string
+  description: >-
+    `pdf` has every record in full. `csv` has one row for each answer, for spreadsheets.
+  enum: [pdf, csv]
+
+ExportStatus:
+  type: string
+  description: >-
+    An export is `pending` until the server has made its file. It is then `ready`, or `failed`
+    if the server could not make it.
+  enum: [pending, ready, failed]
+
+NewExport:
+  type: object
+  required: [vehicle_id, format, from_day, to_day]
+  properties:
+    vehicle_id:
+      $ref: common.yaml#/Id
+    format:
+      $ref: "#/ExportFormat"
+    from_day:
+      $ref: schedules.yaml#/Day
+    to_day:
+      $ref: schedules.yaml#/Day
+
+Export:
+  type: object
+  required: [id, vehicle_id, format, from_day, to_day, status, requested_by, requested_at]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    vehicle_id:
+      $ref: common.yaml#/Id
+    format:
+      $ref: "#/ExportFormat"
+    from_day:
+      $ref: schedules.yaml#/Day
+    to_day:
+      $ref: schedules.yaml#/Day
+    status:
+      $ref: "#/ExportStatus"
+    requested_by:
+      $ref: common.yaml#/Id
+    requested_at:
+      type: string
+      format: date-time
+    inspections:
+      type: integer
+      description: How many inspections the file has. Left out unless the export is `ready`.
+    expires_at:
+      type: string
+      format: date-time
+      description: >-
+        When the export leaves the list and its file is deleted. Left out while the export is
+        `pending`.
+
+ExportList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/Export"
+    next_cursor:
+      $ref: common.yaml#/NextCursor

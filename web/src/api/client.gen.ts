@@ -556,6 +556,49 @@ export interface ExpectedInspectionList {
   next_cursor: NextCursor | null;
 }
 
+/**
+ * `pdf` has every record in full. `csv` has one row for each answer, for spreadsheets.
+ */
+export type ExportFormat = typeof ExportFormat[keyof typeof ExportFormat];
+
+
+export const ExportFormat = {
+  pdf: 'pdf',
+  csv: 'csv',
+} as const;
+
+/**
+ * An export is `pending` until the server has made its file. It is then `ready`, or `failed` if the server could not make it.
+ */
+export type ExportStatus = typeof ExportStatus[keyof typeof ExportStatus];
+
+
+export const ExportStatus = {
+  pending: 'pending',
+  ready: 'ready',
+  failed: 'failed',
+} as const;
+
+export interface Export {
+  /** When the export leaves the list and its file is deleted. Left out while the export is `pending`. */
+  expires_at?: string;
+  format: ExportFormat;
+  from_day: Day;
+  id: Id;
+  /** How many inspections the file has. Left out unless the export is `ready`. */
+  inspections?: number;
+  requested_at: string;
+  requested_by: Id;
+  status: ExportStatus;
+  to_day: Day;
+  vehicle_id: Id;
+}
+
+export interface ExportList {
+  items: Export[];
+  next_cursor: NextCursor | null;
+}
+
 export type FmcsaItem = typeof FmcsaItem[keyof typeof FmcsaItem];
 
 
@@ -943,6 +986,13 @@ export interface NewExcuse {
      * @maxLength 200
      */
   reason: string;
+}
+
+export interface NewExport {
+  format: ExportFormat;
+  from_day: Day;
+  to_day: Day;
+  vehicle_id: Id;
 }
 
 /**
@@ -1696,6 +1746,38 @@ export interface TagPlace {
  */
 export type TagReason = string;
 
+export interface TagRepairClosing {
+  /**
+     * Why no new tag is needed.
+     * @minLength 1
+     * @maxLength 200
+     */
+  reason: string;
+}
+
+export interface TagRepairTask {
+  /** When a driver first reported it, corrected for the phone's clock. */
+  first_reported_at: string;
+  id: Id;
+  /** The inspection with the latest report. */
+  last_inspection_id: Id;
+  /** What the latest report says, which is `tag_missing` or `tag_unreadable`. */
+  last_reason: NoScanReason;
+  last_reported_at: string;
+  /** The photos of the latest report that has any. They can arrive later, or never. */
+  photo_ids: Id[];
+  /** How many inspections reported the problem. */
+  report_count: number;
+  vehicle_id: Id;
+  zone_id: Id;
+  zone_name: string;
+}
+
+export interface TagRepairTaskList {
+  items: TagRepairTask[];
+  next_cursor: NextCursor | null;
+}
+
 export interface TagReplacement {
   /** Take the new tag from the zone where it is now. */
   move?: boolean;
@@ -1830,6 +1912,19 @@ export interface UnusedDay {
 
 export interface UnusedDayList {
   items: UnusedDay[];
+  next_cursor: NextCursor | null;
+}
+
+export interface UnverifiedZones {
+  /** Those whose best scan has the verdict `unverified`, or that have no scan. A zone whose best scan is `rejected` is not among them. */
+  unverified_count: number;
+  vehicle_id: Id;
+  /** The zones that needed a scan, counted once for each inspection. A zone with a scan that is still `pending` does not count. */
+  zone_count: number;
+}
+
+export interface UnverifiedZonesList {
+  items: UnverifiedZones[];
   next_cursor: NextCursor | null;
 }
 
@@ -2146,6 +2241,19 @@ export type ListExpectedInspectionsParams = {
   cursor?: CursorParameter;
 };
 
+export type ListExportsParams = {
+  /** Leave out other vehicles. */
+  vehicle_id?: Id;
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
 export type ListInspectionLogParams = {
   /** Leave out vehicles that are at another site now. */
   site_id?: Id;
@@ -2308,6 +2416,17 @@ export type ListTagAssignmentsParams = {
   cursor?: CursorParameter;
 };
 
+export type ListTagRepairTasksParams = {
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
 export type ListTagsParams = {
   /** Leave out tags with another status. */
   status?: TagStatus;
@@ -2359,6 +2478,17 @@ export type GetTodayParams = {
 export type ListUnusedDaysParams = {
   /** Leave out other vehicles. */
   vehicle_id?: Id;
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
+export type ListUnverifiedZonesParams = {
   /**
    * The most items to return.
    * @minimum 1
@@ -3787,6 +3917,168 @@ export const excuseExpectedInspection = async (expectedInspectionId: Id,
 
 
 
+export type listExportsResponse200 = {
+  data: ExportList
+  status: 200
+}
+
+export type listExportsResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listExportsResponseSuccess = (listExportsResponse200) & {
+  headers: Headers;
+};
+export type listExportsResponseError = (listExportsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listExportsResponse = (listExportsResponseSuccess | listExportsResponseError)
+
+export const getListExportsUrl = (params?: ListExportsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/exports?${stringifiedParams}` : `/api/v1/exports`
+}
+
+/**
+ * Managers and admins. Includes failed ones, and leaves out those that have expired. The latest comes first.
+ * @summary List the exports that can be downloaded or are being made
+ */
+export const listExports = async (params?: ListExportsParams, options?: RequestInit): Promise<listExportsResponse> => {
+
+  const res = await fetch(getListExportsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listExportsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listExportsResponse
+}
+
+
+
+export type createExportResponse202 = {
+  data: Export
+  status: 202
+}
+
+export type createExportResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 202>
+}
+
+export type createExportResponseSuccess = (createExportResponse202) & {
+  headers: Headers;
+};
+export type createExportResponseError = (createExportResponseDefault) & {
+  headers: Headers;
+};
+
+export type createExportResponse = (createExportResponseSuccess | createExportResponseError)
+
+export const getCreateExportUrl = () => {
+
+
+
+
+  return `/api/v1/exports`
+}
+
+/**
+ * Managers and admins. The file has every inspection of the vehicle that was submitted for these days, with both days included and at most 366 of them. Missed inspections are not in it. The server makes the file in the background, so read the list until the export is no longer `pending`. Fails with `not_found` if the organization has no such vehicle.
+ * @summary Export the inspections of a vehicle
+ */
+export const createExport = async (newExport: NewExport, options?: RequestInit): Promise<createExportResponse> => {
+
+  const res = await fetch(getCreateExportUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newExport, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createExportResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createExportResponse
+}
+
+
+
+export type downloadExportResponse200ApplicationPdf = {
+  data: Blob
+  status: 200
+}
+
+export type downloadExportResponse200TextCsv = {
+  data: string
+  status: 200
+}
+
+export type downloadExportResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type downloadExportResponseSuccess = (downloadExportResponse200ApplicationPdf | downloadExportResponse200TextCsv) & {
+  headers: Headers;
+};
+export type downloadExportResponseError = (downloadExportResponseDefault) & {
+  headers: Headers;
+};
+
+export type downloadExportResponse = (downloadExportResponseSuccess | downloadExportResponseError)
+
+export const getDownloadExportUrl = (exportId: Id,) => {
+
+
+
+
+  return `/api/v1/exports/${exportId}/file`
+}
+
+/**
+ * Managers and admins of the organization that the export belongs to. This works for 24 hours after the file was made, and then fails with `export_expired`. Fails with `export_not_ready` if there is no file, or not yet. In a CSV file, a cell that a spreadsheet would run as a formula starts with an extra `'`.
+ * @summary Download the file of an export
+ */
+export const downloadExport = async (exportId: Id, options?: RequestInit): Promise<downloadExportResponse> => {
+
+  const res = await fetch(getDownloadExportUrl(exportId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: downloadExportResponse['data'] = body as downloadExportResponse['data']
+  return { data, status: res.status, headers: res.headers } as downloadExportResponse
+}
+
+
+
 export type listInspectionLogResponse200 = {
   data: InspectionLog
   status: 200
@@ -4057,6 +4349,56 @@ export const amendInspection = async (inspectionId: Id,
 
   const data: amendInspectionResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as amendInspectionResponse
+}
+
+
+
+export type getInspectionPdfResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type getInspectionPdfResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getInspectionPdfResponseSuccess = (getInspectionPdfResponse200) & {
+  headers: Headers;
+};
+export type getInspectionPdfResponseError = (getInspectionPdfResponseDefault) & {
+  headers: Headers;
+};
+
+export type getInspectionPdfResponse = (getInspectionPdfResponseSuccess | getInspectionPdfResponseError)
+
+export const getGetInspectionPdfUrl = (inspectionId: Id,) => {
+
+
+
+
+  return `/api/v1/inspections/${inspectionId}/pdf`
+}
+
+/**
+ * Managers and admins. Has the inspection with its defects, certifications, driver reviews, signatures, amendments and record hash. The same content always gives the same file.
+ * @summary Get one inspection as a PDF
+ */
+export const getInspectionPdf = async (inspectionId: Id, options?: RequestInit): Promise<getInspectionPdfResponse> => {
+
+  const res = await fetch(getGetInspectionPdfUrl(inspectionId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: getInspectionPdfResponse['data'] = body as getInspectionPdfResponse['data']
+  return { data, status: res.status, headers: res.headers } as getInspectionPdfResponse
 }
 
 
@@ -5538,6 +5880,114 @@ export const printTagLabels = async (tagLabels: TagLabels, options?: RequestInit
 
 
 
+export type listTagRepairTasksResponse200 = {
+  data: TagRepairTaskList
+  status: 200
+}
+
+export type listTagRepairTasksResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listTagRepairTasksResponseSuccess = (listTagRepairTasksResponse200) & {
+  headers: Headers;
+};
+export type listTagRepairTasksResponseError = (listTagRepairTasksResponseDefault) & {
+  headers: Headers;
+};
+
+export type listTagRepairTasksResponse = (listTagRepairTasksResponseSuccess | listTagRepairTasksResponseError)
+
+export const getListTagRepairTasksUrl = (params?: ListTagRepairTasksParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/tag-repair-tasks?${stringifiedParams}` : `/api/v1/tag-repair-tasks`
+}
+
+/**
+ * Managers and admins. A task opens when a driver reports that the tag of a zone is missing or unreadable, and later reports about that zone join it. It closes when a tag is assigned to the zone, or by hand. Tasks of retired vehicles are left out. The oldest records come first.
+ * @summary List the open tag repair tasks
+ */
+export const listTagRepairTasks = async (params?: ListTagRepairTasksParams, options?: RequestInit): Promise<listTagRepairTasksResponse> => {
+
+  const res = await fetch(getListTagRepairTasksUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listTagRepairTasksResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listTagRepairTasksResponse
+}
+
+
+
+export type closeTagRepairTaskResponse204 = {
+  data: void
+  status: 204
+}
+
+export type closeTagRepairTaskResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type closeTagRepairTaskResponseSuccess = (closeTagRepairTaskResponse204) & {
+  headers: Headers;
+};
+export type closeTagRepairTaskResponseError = (closeTagRepairTaskResponseDefault) & {
+  headers: Headers;
+};
+
+export type closeTagRepairTaskResponse = (closeTagRepairTaskResponseSuccess | closeTagRepairTaskResponseError)
+
+export const getCloseTagRepairTaskUrl = (tagRepairTaskId: Id,) => {
+
+
+
+
+  return `/api/v1/tag-repair-tasks/${tagRepairTaskId}/close`
+}
+
+/**
+ * Managers and admins. For a tag that turned out to work, or that needs no replacement. Nothing changes if the task is already closed.
+ * @summary Close a tag repair task by hand
+ */
+export const closeTagRepairTask = async (tagRepairTaskId: Id,
+    tagRepairClosing: TagRepairClosing, options?: RequestInit): Promise<closeTagRepairTaskResponse> => {
+
+  const res = await fetch(getCloseTagRepairTaskUrl(tagRepairTaskId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', tagRepairClosing, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: closeTagRepairTaskResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as closeTagRepairTaskResponse
+}
+
+
+
 export type listTagsResponse200 = {
   data: TagList
   status: 200
@@ -6479,6 +6929,64 @@ export const deleteUnusedDay = async (unusedDayId: Id, options?: RequestInit): P
 
   const data: deleteUnusedDayResponse['data'] = body ? JSON.parse(body) : undefined
   return { data, status: res.status, headers: res.headers } as deleteUnusedDayResponse
+}
+
+
+
+export type listUnverifiedZonesResponse200 = {
+  data: UnverifiedZonesList
+  status: 200
+}
+
+export type listUnverifiedZonesResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listUnverifiedZonesResponseSuccess = (listUnverifiedZonesResponse200) & {
+  headers: Headers;
+};
+export type listUnverifiedZonesResponseError = (listUnverifiedZonesResponseDefault) & {
+  headers: Headers;
+};
+
+export type listUnverifiedZonesResponse = (listUnverifiedZonesResponseSuccess | listUnverifiedZonesResponseError)
+
+export const getListUnverifiedZonesUrl = (params?: ListUnverifiedZonesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/unverified-zones?${stringifiedParams}` : `/api/v1/unverified-zones`
+}
+
+/**
+ * Managers and admins. Covers the inspections that were completed in the last 30 days. Lists the active vehicles with at least one zone to count.
+ * @summary Count the unverified zones of each vehicle
+ */
+export const listUnverifiedZones = async (params?: ListUnverifiedZonesParams, options?: RequestInit): Promise<listUnverifiedZonesResponse> => {
+
+  const res = await fetch(getListUnverifiedZonesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listUnverifiedZonesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listUnverifiedZonesResponse
 }
 
 

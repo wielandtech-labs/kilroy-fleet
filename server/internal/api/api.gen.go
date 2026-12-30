@@ -278,6 +278,45 @@ func (e ExpectedStatus) Valid() bool {
 	}
 }
 
+// Defines values for ExportFormat.
+const (
+	ExportFormatCsv ExportFormat = "csv"
+	ExportFormatPdf ExportFormat = "pdf"
+)
+
+// Valid indicates whether the value is a known member of the ExportFormat enum.
+func (e ExportFormat) Valid() bool {
+	switch e {
+	case ExportFormatCsv:
+		return true
+	case ExportFormatPdf:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportStatus.
+const (
+	ExportStatusFailed  ExportStatus = "failed"
+	ExportStatusPending ExportStatus = "pending"
+	ExportStatusReady   ExportStatus = "ready"
+)
+
+// Valid indicates whether the value is a known member of the ExportStatus enum.
+func (e ExportStatus) Valid() bool {
+	switch e {
+	case ExportStatusFailed:
+		return true
+	case ExportStatusPending:
+		return true
+	case ExportStatusReady:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FmcsaItem.
 const (
 	FmcsaItemCouplingDevices    FmcsaItem = "coupling_devices"
@@ -1300,6 +1339,61 @@ type ExpectedInspectionList struct {
 // ExpectedStatus defines model for ExpectedStatus.
 type ExpectedStatus string
 
+// Export defines model for Export.
+type Export struct {
+	// ExpiresAt When the export leaves the list and its file is deleted. Left out while the export is `pending`.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// Format `pdf` has every record in full. `csv` has one row for each answer, for spreadsheets.
+	Format ExportFormat `json:"format"`
+
+	// FromDay A calendar day in the site's time zone.
+	//
+	// Example: 2027-01-01
+	FromDay Day `json:"from_day"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// Inspections How many inspections the file has. Left out unless the export is `ready`.
+	Inspections *int      `json:"inspections,omitempty"`
+	RequestedAt time.Time `json:"requested_at"`
+
+	// RequestedBy A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	RequestedBy Id `json:"requested_by"`
+
+	// Status An export is `pending` until the server has made its file. It is then `ready`, or `failed` if the server could not make it.
+	Status ExportStatus `json:"status"`
+
+	// ToDay A calendar day in the site's time zone.
+	//
+	// Example: 2027-01-01
+	ToDay Day `json:"to_day"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id `json:"vehicle_id"`
+}
+
+// ExportFormat `pdf` has every record in full. `csv` has one row for each answer, for spreadsheets.
+type ExportFormat string
+
+// ExportList defines model for ExportList.
+type ExportList struct {
+	Items []Export `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// ExportStatus An export is `pending` until the server has made its file. It is then `ready`, or `failed` if the server could not make it.
+type ExportStatus string
+
 // FmcsaItem defines model for FmcsaItem.
 type FmcsaItem string
 
@@ -1706,6 +1800,27 @@ type NewEnrolledPhone struct {
 type NewExcuse struct {
 	// Reason Example: The truck was in the shop
 	Reason string `json:"reason"`
+}
+
+// NewExport defines model for NewExport.
+type NewExport struct {
+	// Format `pdf` has every record in full. `csv` has one row for each answer, for spreadsheets.
+	Format ExportFormat `json:"format"`
+
+	// FromDay A calendar day in the site's time zone.
+	//
+	// Example: 2027-01-01
+	FromDay Day `json:"from_day"`
+
+	// ToDay A calendar day in the site's time zone.
+	//
+	// Example: 2027-01-01
+	ToDay Day `json:"to_day"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id `json:"vehicle_id"`
 }
 
 // NewPassword defines model for NewPassword.
@@ -2533,6 +2648,59 @@ type TagPlace struct {
 // Example: Fell off in the wash
 type TagReason = string
 
+// TagRepairClosing defines model for TagRepairClosing.
+type TagRepairClosing struct {
+	// Reason Why no new tag is needed.
+	//
+	// Example: Cleaned it, and it scans again
+	Reason string `json:"reason"`
+}
+
+// TagRepairTask defines model for TagRepairTask.
+type TagRepairTask struct {
+	// FirstReportedAt When a driver first reported it, corrected for the phone's clock.
+	FirstReportedAt time.Time `json:"first_reported_at"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// LastInspectionId The inspection with the latest report.
+	LastInspectionId Id `json:"last_inspection_id"`
+
+	// LastReason What the latest report says, which is `tag_missing` or `tag_unreadable`.
+	LastReason     NoScanReason `json:"last_reason"`
+	LastReportedAt time.Time    `json:"last_reported_at"`
+
+	// PhotoIds The photos of the latest report that has any. They can arrive later, or never.
+	PhotoIds []Id `json:"photo_ids"`
+
+	// ReportCount How many inspections reported the problem.
+	ReportCount int `json:"report_count"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id `json:"vehicle_id"`
+
+	// ZoneId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	ZoneId Id `json:"zone_id"`
+
+	// ZoneName Example: Front
+	ZoneName string `json:"zone_name"`
+}
+
+// TagRepairTaskList defines model for TagRepairTaskList.
+type TagRepairTaskList struct {
+	Items []TagRepairTask `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
 // TagReplacement defines model for TagReplacement.
 type TagReplacement struct {
 	// Move Take the new tag from the zone where it is now.
@@ -2858,6 +3026,28 @@ type UnusedDay struct {
 // UnusedDayList defines model for UnusedDayList.
 type UnusedDayList struct {
 	Items []UnusedDay `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// UnverifiedZones defines model for UnverifiedZones.
+type UnverifiedZones struct {
+	// UnverifiedCount Those whose best scan has the verdict `unverified`, or that have no scan. A zone whose best scan is `rejected` is not among them.
+	UnverifiedCount int `json:"unverified_count"`
+
+	// VehicleId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	VehicleId Id `json:"vehicle_id"`
+
+	// ZoneCount The zones that needed a scan, counted once for each inspection. A zone with a scan that is still `pending` does not count.
+	ZoneCount int `json:"zone_count"`
+}
+
+// UnverifiedZonesList defines model for UnverifiedZonesList.
+type UnverifiedZonesList struct {
+	Items []UnverifiedZones `json:"items"`
 
 	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
 	NextCursor *NextCursor `json:"next_cursor"`
@@ -3466,6 +3656,18 @@ type ListExpectedInspectionsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListExportsParams defines parameters for ListExports.
+type ListExportsParams struct {
+	// VehicleId Leave out other vehicles.
+	VehicleId *Id `form:"vehicle_id,omitempty" json:"vehicle_id,omitempty"`
+
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListInspectionLogParams defines parameters for ListInspectionLog.
 type ListInspectionLogParams struct {
 	// SiteId Leave out vehicles that are at another site now.
@@ -3634,6 +3836,15 @@ type ListTagAssignmentsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListTagRepairTasksParams defines parameters for ListTagRepairTasks.
+type ListTagRepairTasksParams struct {
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListTagsParams defines parameters for ListTags.
 type ListTagsParams struct {
 	// Status Leave out tags with another status.
@@ -3687,6 +3898,15 @@ type ListUnusedDaysParams struct {
 	// VehicleId Leave out other vehicles.
 	VehicleId *Id `form:"vehicle_id,omitempty" json:"vehicle_id,omitempty"`
 
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListUnverifiedZonesParams defines parameters for ListUnverifiedZones.
+type ListUnverifiedZonesParams struct {
 	// Limit The most items to return.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -3805,6 +4025,9 @@ type EnrollPhoneJSONRequestBody = NewEnrolledPhone
 // ExcuseExpectedInspectionJSONRequestBody defines body for ExcuseExpectedInspection for application/json ContentType.
 type ExcuseExpectedInspectionJSONRequestBody = NewExcuse
 
+// CreateExportJSONRequestBody defines body for CreateExport for application/json ContentType.
+type CreateExportJSONRequestBody = NewExport
+
 // SubmitInspectionJSONRequestBody defines body for SubmitInspection for application/json ContentType.
 type SubmitInspectionJSONRequestBody = InspectionSubmission
 
@@ -3846,6 +4069,9 @@ type ImportStarterTemplatesJSONRequestBody = StarterImport
 
 // PrintTagLabelsJSONRequestBody defines body for PrintTagLabels for application/json ContentType.
 type PrintTagLabelsJSONRequestBody = TagLabels
+
+// CloseTagRepairTaskJSONRequestBody defines body for CloseTagRepairTask for application/json ContentType.
+type CloseTagRepairTaskJSONRequestBody = TagRepairClosing
 
 // CreateTagsJSONRequestBody defines body for CreateTags for application/json ContentType.
 type CreateTagsJSONRequestBody = NewTags
@@ -3990,6 +4216,15 @@ type ServerInterface interface {
 	// ExcuseExpectedInspection Excuse an expected inspection
 	// (POST /api/v1/expected-inspections/{expected_inspection_id}/excuse)
 	ExcuseExpectedInspection(w http.ResponseWriter, r *http.Request, expectedInspectionId Id)
+	// ListExports List the exports that can be downloaded or are being made
+	// (GET /api/v1/exports)
+	ListExports(w http.ResponseWriter, r *http.Request, params ListExportsParams)
+	// CreateExport Export the inspections of a vehicle
+	// (POST /api/v1/exports)
+	CreateExport(w http.ResponseWriter, r *http.Request)
+	// DownloadExport Download the file of an export
+	// (GET /api/v1/exports/{export_id}/file)
+	DownloadExport(w http.ResponseWriter, r *http.Request, exportId Id)
 	// ListInspectionLog List submitted and missed inspections together
 	// (GET /api/v1/inspection-log)
 	ListInspectionLog(w http.ResponseWriter, r *http.Request, params ListInspectionLogParams)
@@ -4005,6 +4240,9 @@ type ServerInterface interface {
 	// AmendInspection Add a correction to a submitted inspection
 	// (POST /api/v1/inspections/{inspection_id}/amendments)
 	AmendInspection(w http.ResponseWriter, r *http.Request, inspectionId Id)
+	// GetInspectionPdf Get one inspection as a PDF
+	// (GET /api/v1/inspections/{inspection_id}/pdf)
+	GetInspectionPdf(w http.ResponseWriter, r *http.Request, inspectionId Id)
 	// GetMeta Describe this server
 	// (GET /api/v1/meta)
 	GetMeta(w http.ResponseWriter, r *http.Request)
@@ -4089,6 +4327,12 @@ type ServerInterface interface {
 	// PrintTagLabels Make a PDF of labels
 	// (POST /api/v1/tag-labels)
 	PrintTagLabels(w http.ResponseWriter, r *http.Request)
+	// ListTagRepairTasks List the open tag repair tasks
+	// (GET /api/v1/tag-repair-tasks)
+	ListTagRepairTasks(w http.ResponseWriter, r *http.Request, params ListTagRepairTasksParams)
+	// CloseTagRepairTask Close a tag repair task by hand
+	// (POST /api/v1/tag-repair-tasks/{tag_repair_task_id}/close)
+	CloseTagRepairTask(w http.ResponseWriter, r *http.Request, tagRepairTaskId Id)
 	// ListTags List the organization's tags
 	// (GET /api/v1/tags)
 	ListTags(w http.ResponseWriter, r *http.Request, params ListTagsParams)
@@ -4143,6 +4387,9 @@ type ServerInterface interface {
 	// DeleteUnusedDay Expect a vehicle to be used after all
 	// (DELETE /api/v1/unused-days/{unused_day_id})
 	DeleteUnusedDay(w http.ResponseWriter, r *http.Request, unusedDayId Id)
+	// ListUnverifiedZones Count the unverified zones of each vehicle
+	// (GET /api/v1/unverified-zones)
+	ListUnverifiedZones(w http.ResponseWriter, r *http.Request, params ListUnverifiedZonesParams)
 	// ListUsers List the organization's users
 	// (GET /api/v1/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -4391,6 +4638,24 @@ func (_ Unimplemented) ExcuseExpectedInspection(w http.ResponseWriter, r *http.R
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListExports List the exports that can be downloaded or are being made
+// (GET /api/v1/exports)
+func (_ Unimplemented) ListExports(w http.ResponseWriter, r *http.Request, params ListExportsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateExport Export the inspections of a vehicle
+// (POST /api/v1/exports)
+func (_ Unimplemented) CreateExport(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DownloadExport Download the file of an export
+// (GET /api/v1/exports/{export_id}/file)
+func (_ Unimplemented) DownloadExport(w http.ResponseWriter, r *http.Request, exportId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListInspectionLog List submitted and missed inspections together
 // (GET /api/v1/inspection-log)
 func (_ Unimplemented) ListInspectionLog(w http.ResponseWriter, r *http.Request, params ListInspectionLogParams) {
@@ -4418,6 +4683,12 @@ func (_ Unimplemented) SubmitInspection(w http.ResponseWriter, r *http.Request, 
 // AmendInspection Add a correction to a submitted inspection
 // (POST /api/v1/inspections/{inspection_id}/amendments)
 func (_ Unimplemented) AmendInspection(w http.ResponseWriter, r *http.Request, inspectionId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetInspectionPdf Get one inspection as a PDF
+// (GET /api/v1/inspections/{inspection_id}/pdf)
+func (_ Unimplemented) GetInspectionPdf(w http.ResponseWriter, r *http.Request, inspectionId Id) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4589,6 +4860,18 @@ func (_ Unimplemented) PrintTagLabels(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListTagRepairTasks List the open tag repair tasks
+// (GET /api/v1/tag-repair-tasks)
+func (_ Unimplemented) ListTagRepairTasks(w http.ResponseWriter, r *http.Request, params ListTagRepairTasksParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CloseTagRepairTask Close a tag repair task by hand
+// (POST /api/v1/tag-repair-tasks/{tag_repair_task_id}/close)
+func (_ Unimplemented) CloseTagRepairTask(w http.ResponseWriter, r *http.Request, tagRepairTaskId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListTags List the organization's tags
 // (GET /api/v1/tags)
 func (_ Unimplemented) ListTags(w http.ResponseWriter, r *http.Request, params ListTagsParams) {
@@ -4694,6 +4977,12 @@ func (_ Unimplemented) CreateUnusedDay(w http.ResponseWriter, r *http.Request) {
 // DeleteUnusedDay Expect a vehicle to be used after all
 // (DELETE /api/v1/unused-days/{unused_day_id})
 func (_ Unimplemented) DeleteUnusedDay(w http.ResponseWriter, r *http.Request, unusedDayId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListUnverifiedZones Count the unverified zones of each vehicle
+// (GET /api/v1/unverified-zones)
+func (_ Unimplemented) ListUnverifiedZones(w http.ResponseWriter, r *http.Request, params ListUnverifiedZonesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -5840,6 +6129,105 @@ func (siw *ServerInterfaceWrapper) ExcuseExpectedInspection(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// ListExports operation middleware
+func (siw *ServerInterfaceWrapper) ListExports(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListExportsParams
+
+	// ------------- Optional query parameter "vehicle_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "vehicle_id", r.URL.Query(), &params.VehicleId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "vehicle_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "vehicle_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListExports(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateExport operation middleware
+func (siw *ServerInterfaceWrapper) CreateExport(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateExport(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DownloadExport operation middleware
+func (siw *ServerInterfaceWrapper) DownloadExport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "export_id" -------------
+	var exportId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "export_id", chi.URLParam(r, "export_id"), &exportId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "export_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DownloadExport(w, r, exportId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListInspectionLog operation middleware
 func (siw *ServerInterfaceWrapper) ListInspectionLog(w http.ResponseWriter, r *http.Request) {
 
@@ -6196,6 +6584,32 @@ func (siw *ServerInterfaceWrapper) AmendInspection(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AmendInspection(w, r, inspectionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetInspectionPdf operation middleware
+func (siw *ServerInterfaceWrapper) GetInspectionPdf(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "inspection_id" -------------
+	var inspectionId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "inspection_id", chi.URLParam(r, "inspection_id"), &inspectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "inspection_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetInspectionPdf(w, r, inspectionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7070,6 +7484,78 @@ func (siw *ServerInterfaceWrapper) PrintTagLabels(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListTagRepairTasks operation middleware
+func (siw *ServerInterfaceWrapper) ListTagRepairTasks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTagRepairTasksParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTagRepairTasks(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CloseTagRepairTask operation middleware
+func (siw *ServerInterfaceWrapper) CloseTagRepairTask(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tag_repair_task_id" -------------
+	var tagRepairTaskId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tag_repair_task_id", chi.URLParam(r, "tag_repair_task_id"), &tagRepairTaskId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tag_repair_task_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CloseTagRepairTask(w, r, tagRepairTaskId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTags operation middleware
 func (siw *ServerInterfaceWrapper) ListTags(w http.ResponseWriter, r *http.Request) {
 
@@ -7646,6 +8132,52 @@ func (siw *ServerInterfaceWrapper) DeleteUnusedDay(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteUnusedDay(w, r, unusedDayId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListUnverifiedZones operation middleware
+func (siw *ServerInterfaceWrapper) ListUnverifiedZones(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListUnverifiedZonesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListUnverifiedZones(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8778,6 +9310,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v1/expected-inspections/{expected_inspection_id}/excuse", wrapper.ExcuseExpectedInspection)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/exports", wrapper.ListExports)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/exports", wrapper.CreateExport)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/exports/{export_id}/file", wrapper.DownloadExport)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/inspection-log", wrapper.ListInspectionLog)
 	})
 	r.Group(func(r chi.Router) {
@@ -8791,6 +9332,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/inspections/{inspection_id}/amendments", wrapper.AmendInspection)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/inspections/{inspection_id}/pdf", wrapper.GetInspectionPdf)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/meta", wrapper.GetMeta)
@@ -8877,6 +9421,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v1/tag-labels", wrapper.PrintTagLabels)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/tag-repair-tasks", wrapper.ListTagRepairTasks)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/tag-repair-tasks/{tag_repair_task_id}/close", wrapper.CloseTagRepairTask)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/tags", wrapper.ListTags)
 	})
 	r.Group(func(r chi.Router) {
@@ -8929,6 +9479,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/unused-days/{unused_day_id}", wrapper.DeleteUnusedDay)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/unverified-zones", wrapper.ListUnverifiedZones)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/users", wrapper.ListUsers)
@@ -9993,6 +10546,169 @@ func (response ExcuseExpectedInspectiondefaultApplicationProblemPlusJSONResponse
 	return err
 }
 
+type ListExportsRequestObject struct {
+	Params ListExportsParams
+}
+
+type ListExportsResponseObject interface {
+	VisitListExportsResponse(w http.ResponseWriter) error
+}
+
+type ListExports200JSONResponse ExportList
+
+func (response ListExports200JSONResponse) VisitListExportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListExportsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListExportsdefaultApplicationProblemPlusJSONResponse) VisitListExportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExportRequestObject struct {
+	Body *CreateExportJSONRequestBody
+}
+
+type CreateExportResponseObject interface {
+	VisitCreateExportResponse(w http.ResponseWriter) error
+}
+
+type CreateExport202JSONResponse Export
+
+func (response CreateExport202JSONResponse) VisitCreateExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateExportdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateExportdefaultApplicationProblemPlusJSONResponse) VisitCreateExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DownloadExportRequestObject struct {
+	ExportId Id `json:"export_id"`
+}
+
+type DownloadExportResponseObject interface {
+	VisitDownloadExportResponse(w http.ResponseWriter) error
+}
+
+type DownloadExport200ResponseHeaders struct {
+	ContentDisposition string
+}
+
+type DownloadExport200ApplicationpdfResponse struct {
+	Body          io.Reader
+	Headers       DownloadExport200ResponseHeaders
+	ContentLength int64
+}
+
+func (response DownloadExport200ApplicationpdfResponse) VisitDownloadExportResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/pdf")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+		}
+		w.Header().Set("Content-Disposition", v)
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type DownloadExport200TextcsvResponse struct {
+	Body          io.Reader
+	Headers       DownloadExport200ResponseHeaders
+	ContentLength int64
+}
+
+func (response DownloadExport200TextcsvResponse) VisitDownloadExportResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+		}
+		w.Header().Set("Content-Disposition", v)
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type DownloadExportdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DownloadExportdefaultApplicationProblemPlusJSONResponse) VisitDownloadExportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListInspectionLogRequestObject struct {
 	Params ListInspectionLogParams
 }
@@ -10193,6 +10909,63 @@ type AmendInspectiondefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response AmendInspectiondefaultApplicationProblemPlusJSONResponse) VisitAmendInspectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInspectionPdfRequestObject struct {
+	InspectionId Id `json:"inspection_id"`
+}
+
+type GetInspectionPdfResponseObject interface {
+	VisitGetInspectionPdfResponse(w http.ResponseWriter) error
+}
+
+type GetInspectionPdf200ResponseHeaders struct {
+	ContentDisposition string
+}
+
+type GetInspectionPdf200ApplicationpdfResponse struct {
+	Body          io.Reader
+	Headers       GetInspectionPdf200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetInspectionPdf200ApplicationpdfResponse) VisitGetInspectionPdfResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/pdf")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	{
+		v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+		}
+		w.Header().Set("Content-Disposition", v)
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetInspectionPdfdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetInspectionPdfdefaultApplicationProblemPlusJSONResponse) VisitGetInspectionPdfResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -11335,6 +12108,79 @@ func (response PrintTagLabelsdefaultApplicationProblemPlusJSONResponse) VisitPri
 	return err
 }
 
+type ListTagRepairTasksRequestObject struct {
+	Params ListTagRepairTasksParams
+}
+
+type ListTagRepairTasksResponseObject interface {
+	VisitListTagRepairTasksResponse(w http.ResponseWriter) error
+}
+
+type ListTagRepairTasks200JSONResponse TagRepairTaskList
+
+func (response ListTagRepairTasks200JSONResponse) VisitListTagRepairTasksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTagRepairTasksdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListTagRepairTasksdefaultApplicationProblemPlusJSONResponse) VisitListTagRepairTasksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloseTagRepairTaskRequestObject struct {
+	TagRepairTaskId Id `json:"tag_repair_task_id"`
+	Body            *CloseTagRepairTaskJSONRequestBody
+}
+
+type CloseTagRepairTaskResponseObject interface {
+	VisitCloseTagRepairTaskResponse(w http.ResponseWriter) error
+}
+
+type CloseTagRepairTask204Response struct {
+}
+
+func (response CloseTagRepairTask204Response) VisitCloseTagRepairTaskResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type CloseTagRepairTaskdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CloseTagRepairTaskdefaultApplicationProblemPlusJSONResponse) VisitCloseTagRepairTaskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTagsRequestObject struct {
 	Params ListTagsParams
 }
@@ -12039,6 +12885,45 @@ type DeleteUnusedDaydefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DeleteUnusedDaydefaultApplicationProblemPlusJSONResponse) VisitDeleteUnusedDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUnverifiedZonesRequestObject struct {
+	Params ListUnverifiedZonesParams
+}
+
+type ListUnverifiedZonesResponseObject interface {
+	VisitListUnverifiedZonesResponse(w http.ResponseWriter) error
+}
+
+type ListUnverifiedZones200JSONResponse UnverifiedZonesList
+
+func (response ListUnverifiedZones200JSONResponse) VisitListUnverifiedZonesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUnverifiedZonesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListUnverifiedZonesdefaultApplicationProblemPlusJSONResponse) VisitListUnverifiedZonesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -13356,6 +14241,15 @@ type StrictServerInterface interface {
 	// ExcuseExpectedInspection Excuse an expected inspection
 	// (POST /api/v1/expected-inspections/{expected_inspection_id}/excuse)
 	ExcuseExpectedInspection(ctx context.Context, request ExcuseExpectedInspectionRequestObject) (ExcuseExpectedInspectionResponseObject, error)
+	// ListExports List the exports that can be downloaded or are being made
+	// (GET /api/v1/exports)
+	ListExports(ctx context.Context, request ListExportsRequestObject) (ListExportsResponseObject, error)
+	// CreateExport Export the inspections of a vehicle
+	// (POST /api/v1/exports)
+	CreateExport(ctx context.Context, request CreateExportRequestObject) (CreateExportResponseObject, error)
+	// DownloadExport Download the file of an export
+	// (GET /api/v1/exports/{export_id}/file)
+	DownloadExport(ctx context.Context, request DownloadExportRequestObject) (DownloadExportResponseObject, error)
 	// ListInspectionLog List submitted and missed inspections together
 	// (GET /api/v1/inspection-log)
 	ListInspectionLog(ctx context.Context, request ListInspectionLogRequestObject) (ListInspectionLogResponseObject, error)
@@ -13371,6 +14265,9 @@ type StrictServerInterface interface {
 	// AmendInspection Add a correction to a submitted inspection
 	// (POST /api/v1/inspections/{inspection_id}/amendments)
 	AmendInspection(ctx context.Context, request AmendInspectionRequestObject) (AmendInspectionResponseObject, error)
+	// GetInspectionPdf Get one inspection as a PDF
+	// (GET /api/v1/inspections/{inspection_id}/pdf)
+	GetInspectionPdf(ctx context.Context, request GetInspectionPdfRequestObject) (GetInspectionPdfResponseObject, error)
 	// GetMeta Describe this server
 	// (GET /api/v1/meta)
 	GetMeta(ctx context.Context, request GetMetaRequestObject) (GetMetaResponseObject, error)
@@ -13455,6 +14352,12 @@ type StrictServerInterface interface {
 	// PrintTagLabels Make a PDF of labels
 	// (POST /api/v1/tag-labels)
 	PrintTagLabels(ctx context.Context, request PrintTagLabelsRequestObject) (PrintTagLabelsResponseObject, error)
+	// ListTagRepairTasks List the open tag repair tasks
+	// (GET /api/v1/tag-repair-tasks)
+	ListTagRepairTasks(ctx context.Context, request ListTagRepairTasksRequestObject) (ListTagRepairTasksResponseObject, error)
+	// CloseTagRepairTask Close a tag repair task by hand
+	// (POST /api/v1/tag-repair-tasks/{tag_repair_task_id}/close)
+	CloseTagRepairTask(ctx context.Context, request CloseTagRepairTaskRequestObject) (CloseTagRepairTaskResponseObject, error)
 	// ListTags List the organization's tags
 	// (GET /api/v1/tags)
 	ListTags(ctx context.Context, request ListTagsRequestObject) (ListTagsResponseObject, error)
@@ -13509,6 +14412,9 @@ type StrictServerInterface interface {
 	// DeleteUnusedDay Expect a vehicle to be used after all
 	// (DELETE /api/v1/unused-days/{unused_day_id})
 	DeleteUnusedDay(ctx context.Context, request DeleteUnusedDayRequestObject) (DeleteUnusedDayResponseObject, error)
+	// ListUnverifiedZones Count the unverified zones of each vehicle
+	// (GET /api/v1/unverified-zones)
+	ListUnverifiedZones(ctx context.Context, request ListUnverifiedZonesRequestObject) (ListUnverifiedZonesResponseObject, error)
 	// ListUsers List the organization's users
 	// (GET /api/v1/users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -14374,6 +15280,89 @@ func (sh *strictHandler) ExcuseExpectedInspection(w http.ResponseWriter, r *http
 	}
 }
 
+// ListExports operation middleware
+func (sh *strictHandler) ListExports(w http.ResponseWriter, r *http.Request, params ListExportsParams) {
+	var request ListExportsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListExports(ctx, request.(ListExportsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListExports")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListExportsResponseObject); ok {
+		if err := validResponse.VisitListExportsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateExport operation middleware
+func (sh *strictHandler) CreateExport(w http.ResponseWriter, r *http.Request) {
+	var request CreateExportRequestObject
+
+	var body CreateExportJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateExport(ctx, request.(CreateExportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateExport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateExportResponseObject); ok {
+		if err := validResponse.VisitCreateExportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DownloadExport operation middleware
+func (sh *strictHandler) DownloadExport(w http.ResponseWriter, r *http.Request, exportId Id) {
+	var request DownloadExportRequestObject
+
+	request.ExportId = exportId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DownloadExport(ctx, request.(DownloadExportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DownloadExport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DownloadExportResponseObject); ok {
+		if err := validResponse.VisitDownloadExportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListInspectionLog operation middleware
 func (sh *strictHandler) ListInspectionLog(w http.ResponseWriter, r *http.Request, params ListInspectionLogParams) {
 	var request ListInspectionLogRequestObject
@@ -14511,6 +15500,32 @@ func (sh *strictHandler) AmendInspection(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AmendInspectionResponseObject); ok {
 		if err := validResponse.VisitAmendInspectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetInspectionPdf operation middleware
+func (sh *strictHandler) GetInspectionPdf(w http.ResponseWriter, r *http.Request, inspectionId Id) {
+	var request GetInspectionPdfRequestObject
+
+	request.InspectionId = inspectionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetInspectionPdf(ctx, request.(GetInspectionPdfRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetInspectionPdf")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetInspectionPdfResponseObject); ok {
+		if err := validResponse.VisitGetInspectionPdfResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -15307,6 +16322,65 @@ func (sh *strictHandler) PrintTagLabels(w http.ResponseWriter, r *http.Request) 
 	}
 }
 
+// ListTagRepairTasks operation middleware
+func (sh *strictHandler) ListTagRepairTasks(w http.ResponseWriter, r *http.Request, params ListTagRepairTasksParams) {
+	var request ListTagRepairTasksRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTagRepairTasks(ctx, request.(ListTagRepairTasksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTagRepairTasks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTagRepairTasksResponseObject); ok {
+		if err := validResponse.VisitListTagRepairTasksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CloseTagRepairTask operation middleware
+func (sh *strictHandler) CloseTagRepairTask(w http.ResponseWriter, r *http.Request, tagRepairTaskId Id) {
+	var request CloseTagRepairTaskRequestObject
+
+	request.TagRepairTaskId = tagRepairTaskId
+
+	var body CloseTagRepairTaskJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CloseTagRepairTask(ctx, request.(CloseTagRepairTaskRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CloseTagRepairTask")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CloseTagRepairTaskResponseObject); ok {
+		if err := validResponse.VisitCloseTagRepairTaskResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListTags operation middleware
 func (sh *strictHandler) ListTags(w http.ResponseWriter, r *http.Request, params ListTagsParams) {
 	var request ListTagsRequestObject
@@ -15823,6 +16897,32 @@ func (sh *strictHandler) DeleteUnusedDay(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteUnusedDayResponseObject); ok {
 		if err := validResponse.VisitDeleteUnusedDayResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListUnverifiedZones operation middleware
+func (sh *strictHandler) ListUnverifiedZones(w http.ResponseWriter, r *http.Request, params ListUnverifiedZonesParams) {
+	var request ListUnverifiedZonesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListUnverifiedZones(ctx, request.(ListUnverifiedZonesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListUnverifiedZones")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListUnverifiedZonesResponseObject); ok {
+		if err := validResponse.VisitListUnverifiedZonesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
