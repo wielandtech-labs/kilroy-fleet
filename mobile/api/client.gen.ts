@@ -537,6 +537,49 @@ export interface ExpectedInspectionList {
   next_cursor: NextCursor | null;
 }
 
+/**
+ * `pdf` has every record in full. `csv` has one row for each answer, for spreadsheets.
+ */
+export type ExportFormat = typeof ExportFormat[keyof typeof ExportFormat];
+
+
+export const ExportFormat = {
+  pdf: 'pdf',
+  csv: 'csv',
+} as const;
+
+/**
+ * An export is `pending` until the server has made its file. It is then `ready`, or `failed` if the server could not make it.
+ */
+export type ExportStatus = typeof ExportStatus[keyof typeof ExportStatus];
+
+
+export const ExportStatus = {
+  pending: 'pending',
+  ready: 'ready',
+  failed: 'failed',
+} as const;
+
+export interface Export {
+  /** When the export leaves the list and its file is deleted. Left out while the export is `pending`. */
+  expires_at?: string;
+  format: ExportFormat;
+  from_day: Day;
+  id: Id;
+  /** How many inspections the file has. Left out unless the export is `ready`. */
+  inspections?: number;
+  requested_at: string;
+  requested_by: Id;
+  status: ExportStatus;
+  to_day: Day;
+  vehicle_id: Id;
+}
+
+export interface ExportList {
+  items: Export[];
+  next_cursor: NextCursor | null;
+}
+
 export type FmcsaItem = typeof FmcsaItem[keyof typeof FmcsaItem];
 
 
@@ -914,6 +957,13 @@ export interface NewExcuse {
      * @maxLength 200
      */
   reason: string;
+}
+
+export interface NewExport {
+  format: ExportFormat;
+  from_day: Day;
+  to_day: Day;
+  vehicle_id: Id;
 }
 
 /**
@@ -1968,6 +2018,19 @@ export type ListExpectedInspectionsParams = {
   vehicle_id?: Id;
   /** Leave out those with another status. */
   status?: ExpectedStatus;
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
+export type ListExportsParams = {
+  /** Leave out other vehicles. */
+  vehicle_id?: Id;
   /**
    * The most items to return.
    * @minimum 1
@@ -3337,6 +3400,168 @@ export const excuseExpectedInspection = async (expectedInspectionId: Id,
 
 
 
+export type listExportsResponse200 = {
+  data: ExportList
+  status: 200
+}
+
+export type listExportsResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listExportsResponseSuccess = (listExportsResponse200) & {
+  headers: Headers;
+};
+export type listExportsResponseError = (listExportsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listExportsResponse = (listExportsResponseSuccess | listExportsResponseError)
+
+export const getListExportsUrl = (params?: ListExportsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${getServerUrl()}/api/v1/exports?${stringifiedParams}` : `${getServerUrl()}/api/v1/exports`
+}
+
+/**
+ * Managers and admins. Includes failed ones, and leaves out those that have expired. The latest comes first.
+ * @summary List the exports that can be downloaded or are being made
+ */
+export const listExports = async (params?: ListExportsParams, options?: RequestInit): Promise<listExportsResponse> => {
+
+  const res = await fetch(getListExportsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listExportsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listExportsResponse
+}
+
+
+
+export type createExportResponse202 = {
+  data: Export
+  status: 202
+}
+
+export type createExportResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 202>
+}
+
+export type createExportResponseSuccess = (createExportResponse202) & {
+  headers: Headers;
+};
+export type createExportResponseError = (createExportResponseDefault) & {
+  headers: Headers;
+};
+
+export type createExportResponse = (createExportResponseSuccess | createExportResponseError)
+
+export const getCreateExportUrl = () => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/exports`
+}
+
+/**
+ * Managers and admins. The file has every inspection of the vehicle that was submitted for these days, with both days included and at most 366 of them. Missed inspections are not in it. The server makes the file in the background, so read the list until the export is no longer `pending`. Fails with `not_found` if the organization has no such vehicle.
+ * @summary Export the inspections of a vehicle
+ */
+export const createExport = async (newExport: NewExport, options?: RequestInit): Promise<createExportResponse> => {
+
+  const res = await fetch(getCreateExportUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newExport, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createExportResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createExportResponse
+}
+
+
+
+export type downloadExportResponse200ApplicationPdf = {
+  data: Blob
+  status: 200
+}
+
+export type downloadExportResponse200TextCsv = {
+  data: string
+  status: 200
+}
+
+export type downloadExportResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type downloadExportResponseSuccess = (downloadExportResponse200ApplicationPdf | downloadExportResponse200TextCsv) & {
+  headers: Headers;
+};
+export type downloadExportResponseError = (downloadExportResponseDefault) & {
+  headers: Headers;
+};
+
+export type downloadExportResponse = (downloadExportResponseSuccess | downloadExportResponseError)
+
+export const getDownloadExportUrl = (exportId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/exports/${exportId}/file`
+}
+
+/**
+ * Managers and admins of the organization that the export belongs to. This works for 24 hours after the file was made, and then fails with `export_expired`. Fails with `export_not_ready` if there is no file, or not yet. In a CSV file, a cell that a spreadsheet would run as a formula starts with an extra `'`.
+ * @summary Download the file of an export
+ */
+export const downloadExport = async (exportId: Id, options?: RequestInit): Promise<downloadExportResponse> => {
+
+  const res = await fetch(getDownloadExportUrl(exportId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: downloadExportResponse['data'] = body as downloadExportResponse['data']
+  return { data, status: res.status, headers: res.headers } as downloadExportResponse
+}
+
+
+
 export type listInspectionLogResponse200 = {
   data: InspectionLog
   status: 200
@@ -3607,6 +3832,56 @@ export const amendInspection = async (inspectionId: Id,
 
   const data: amendInspectionResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as amendInspectionResponse
+}
+
+
+
+export type getInspectionPdfResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type getInspectionPdfResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getInspectionPdfResponseSuccess = (getInspectionPdfResponse200) & {
+  headers: Headers;
+};
+export type getInspectionPdfResponseError = (getInspectionPdfResponseDefault) & {
+  headers: Headers;
+};
+
+export type getInspectionPdfResponse = (getInspectionPdfResponseSuccess | getInspectionPdfResponseError)
+
+export const getGetInspectionPdfUrl = (inspectionId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/inspections/${inspectionId}/pdf`
+}
+
+/**
+ * Managers and admins. Has the inspection with its defects, certifications, driver reviews, signatures, amendments and record hash. The same content always gives the same file.
+ * @summary Get one inspection as a PDF
+ */
+export const getInspectionPdf = async (inspectionId: Id, options?: RequestInit): Promise<getInspectionPdfResponse> => {
+
+  const res = await fetch(getGetInspectionPdfUrl(inspectionId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: getInspectionPdfResponse['data'] = body as getInspectionPdfResponse['data']
+  return { data, status: res.status, headers: res.headers } as getInspectionPdfResponse
 }
 
 

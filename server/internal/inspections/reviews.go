@@ -272,6 +272,21 @@ func getReview(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (ReportR
 	}, nil
 }
 
+// ReviewsOf returns the signed reviews of an inspection, the first one first.
+func ReviewsOf(ctx context.Context, q *db.Queries, orgID uuid.UUID, i Inspection) ([]ReportReview, error) {
+	ids, err := q.ListReviewsOfReport(ctx, db.ListReviewsOfReportParams{OrgID: orgID, ReportID: i.Record.Id, VehicleID: i.Record.VehicleId})
+	if err != nil {
+		return nil, err
+	}
+	found := make([]ReportReview, len(ids))
+	for n, id := range ids {
+		if found[n], err = getReview(ctx, q, orgID, id); err != nil {
+			return nil, err
+		}
+	}
+	return found, nil
+}
+
 // normalReview does for reviews what normal does for inspections.
 func normalReview(r api.ReportReviewRecord) (api.ReportReviewRecord, error) {
 	fail := func(text string) (api.ReportReviewRecord, error) {

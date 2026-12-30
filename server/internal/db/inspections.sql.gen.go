@@ -197,18 +197,19 @@ func (q *Queries) InsertWalkaround(ctx context.Context, arg InsertWalkaroundPara
 }
 
 const inspectionTimeZone = `-- name: InspectionTimeZone :one
-SELECT coalesce((
-  SELECT x.time_zone FROM expected_inspections x
-  WHERE x.org_id = i.org_id AND x.vehicle_id = i.vehicle_id AND x.inspection_type = t.inspection_type
-    AND x.day BETWEEN (i.completed_at AT TIME ZONE 'UTC')::date - 1 AND (i.completed_at AT TIME ZONE 'UTC')::date + 1
-    AND x.day = (i.completed_at AT TIME ZONE x.time_zone)::date
-  ORDER BY x.day
-  LIMIT 1
-), s.time_zone)::text AS time_zone
+SELECT coalesce(e.time_zone, s.time_zone)::text AS time_zone, (e.time_zone IS NOT NULL)::boolean AS is_expected
 FROM inspections i
   JOIN template_versions t ON t.org_id = i.org_id AND t.id = i.template_version_id
   JOIN vehicles v ON v.org_id = i.org_id AND v.id = i.vehicle_id
   JOIN sites s ON s.org_id = v.org_id AND s.id = v.site_id
+  LEFT JOIN LATERAL (
+    SELECT x.time_zone FROM expected_inspections x
+    WHERE x.org_id = i.org_id AND x.vehicle_id = i.vehicle_id AND x.inspection_type = t.inspection_type
+      AND x.day BETWEEN (i.completed_at AT TIME ZONE 'UTC')::date - 1 AND (i.completed_at AT TIME ZONE 'UTC')::date + 1
+      AND x.day = (i.completed_at AT TIME ZONE x.time_zone)::date
+    ORDER BY x.day
+    LIMIT 1
+  ) e ON true
 WHERE i.org_id = $1 AND i.id = $2
 `
 
@@ -217,12 +218,18 @@ type InspectionTimeZoneParams struct {
 	ID    uuid.UUID
 }
 
-// The same as in ListInspectionLog.
-func (q *Queries) InspectionTimeZone(ctx context.Context, arg InspectionTimeZoneParams) (string, error) {
+type InspectionTimeZoneRow struct {
+	TimeZone   string
+	IsExpected bool
+}
+
+// The same as in ListInspectionLog, and whether it comes from an expected inspection. If not, it
+// changes when the vehicle or its site does.
+func (q *Queries) InspectionTimeZone(ctx context.Context, arg InspectionTimeZoneParams) (InspectionTimeZoneRow, error) {
 	row := q.db.QueryRow(ctx, inspectionTimeZone, arg.OrgID, arg.ID)
-	var time_zone string
-	err := row.Scan(&time_zone)
-	return time_zone, err
+	var i InspectionTimeZoneRow
+	err := row.Scan(&i.TimeZone, &i.IsExpected)
+	return i, err
 }
 
 const listAmendments = `-- name: ListAmendments :many
@@ -269,7 +276,7 @@ func (q *Queries) ListAmendments(ctx context.Context, arg ListAmendmentsParams) 
 }
 
 const listAnswers = `-- name: ListAnswers :many
-SELECT id, component_id, result, defect_id, defect_note, defect_photo_ids, existing_defect_id FROM answers
+SELECT id, component_id, result, defect_id, defect_note, defect_photo_ids, existing_defect_id, tracked_defect_id FROM answers
 WHERE org_id = $1 AND inspection_id = $2
 ORDER BY id
 `
@@ -287,6 +294,7 @@ type ListAnswersRow struct {
 	DefectNote       *string
 	DefectPhotoIds   []uuid.UUID
 	ExistingDefectID *uuid.UUID
+	TrackedDefectID  *uuid.UUID
 }
 
 func (q *Queries) ListAnswers(ctx context.Context, arg ListAnswersParams) ([]ListAnswersRow, error) {
@@ -306,6 +314,7 @@ func (q *Queries) ListAnswers(ctx context.Context, arg ListAnswersParams) ([]Lis
 			&i.DefectNote,
 			&i.DefectPhotoIds,
 			&i.ExistingDefectID,
+			&i.TrackedDefectID,
 		); err != nil {
 			return nil, err
 		}

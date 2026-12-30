@@ -2,6 +2,7 @@
 
 // Inspects the truck that tags.spec.ts tagged, as the driver app will, and looks at the result.
 import { createHash, randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { admin, checkPage, signIn, sizes } from './helpers.ts'
 
@@ -132,6 +133,10 @@ test('a manager finds an inspection and sees why it was not verified', async ({ 
   await manager.getByText('By the phone’s clock').last().scrollIntoViewIfNeeded()
   await expect(manager.getByText('Photo of the zone Rear and coupling, 1 of 1: not here.')).toBeVisible()
   await checkPage(manager, 'inspection')
+  const download = manager.waitForEvent('download')
+  await manager.getByRole('link', { name: 'Download PDF' }).click()
+  expect((await download).suggestedFilename()).toMatch(/^Post-trip T-104 \d{4}-\d{2}-\d{2}\.pdf$/)
+  expect((await readFile(await (await download).path())).subarray(0, 5).toString()).toBe('%PDF-')
   await manager.getByRole('link', { name: 'All inspections' }).click()
   await expect(manager.getByLabel('Verification')).toHaveValue('rejected')
   await context.close()

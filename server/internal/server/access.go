@@ -112,6 +112,12 @@ var rules = map[string]access.Rule{
 	"PUT /api/v1/inspections/{inspection_id}":             access.Role(api.RoleDriver),
 	"POST /api/v1/inspections/{inspection_id}/amendments": access.Role(api.RoleManager, api.RoleDriver),
 
+	// These show certifications and reviews too, which drivers cannot read.
+	"GET /api/v1/inspections/{inspection_id}/pdf": managers,
+	"GET /api/v1/exports":                         managers,
+	"POST /api/v1/exports":                        managers,
+	"GET /api/v1/exports/{export_id}/file":        managers,
+
 	"GET /api/v1/inspection-log": managers,
 	"GET /api/v1/today":          managers,
 

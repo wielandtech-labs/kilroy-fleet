@@ -296,6 +296,39 @@ func (q *Queries) ListReportedDefects(ctx context.Context, arg ListReportedDefec
 	return items, nil
 }
 
+const listReviewsOfReport = `-- name: ListReviewsOfReport :many
+SELECT id FROM report_reviews
+WHERE org_id = $1 AND report_id = $2 AND vehicle_id = $3
+ORDER BY reviewed_at, id
+`
+
+type ListReviewsOfReportParams struct {
+	OrgID     uuid.UUID
+	ReportID  uuid.UUID
+	VehicleID uuid.UUID
+}
+
+// The vehicle is there because a phone names the report, and nothing checks that they belong together.
+func (q *Queries) ListReviewsOfReport(ctx context.Context, arg ListReviewsOfReportParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listReviewsOfReport, arg.OrgID, arg.ReportID, arg.VehicleID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUnreviewedDefects = `-- name: ListUnreviewedDefects :many
 SELECT d.vehicle_id, d.id, d.revision, d.status, d.severity, d.reported_at, d.zone_name, d.component_name, e.text AS note
 FROM defects d JOIN defect_events e ON e.org_id = d.org_id AND e.defect_id = d.id AND e.number = 1

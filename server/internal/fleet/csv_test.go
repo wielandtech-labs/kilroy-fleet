@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/spreadsheet"
 )
 
 func TestFormulasAreNeutralized(t *testing.T) {
@@ -22,8 +24,8 @@ func TestFormulasAreNeutralized(t *testing.T) {
 		"":          "",
 		"Dana's 12": "Dana's 12",
 	} {
-		if got := neutralize(cell); got != want {
-			t.Errorf("neutralize(%q) = %q, want %q", cell, got, want)
+		if got := spreadsheet.Neutralize(cell); got != want {
+			t.Errorf("Neutralize(%q) = %q, want %q", cell, got, want)
 		}
 		if got := restore(want); got != cell {
 			t.Errorf("restore(%q) = %q, want %q", want, got, cell)
@@ -67,7 +69,7 @@ func TestFileLayout(t *testing.T) {
 		})
 	}
 
-	rows, err := readRows(strings.NewReader(byteOrderMark + "site, TYPE ,unit_number,vin,serial_number,plate,meter_unit\r\nNorth, Bus ,'-1,,\"5, 6\",,mi\r\n,,,,,,\r\n"))
+	rows, err := readRows(strings.NewReader(spreadsheet.ByteOrderMark + "site, TYPE ,unit_number,vin,serial_number,plate,meter_unit\r\nNorth, Bus ,'-1,,\"5, 6\",,mi\r\n,,,,,,\r\n"))
 	want := []row{{2, map[string]string{
 		"unit_number": "-1", "type": "Bus", "site": "North", "vin": "", "serial_number": "5, 6", "plate": "", "meter_unit": "mi",
 	}}}

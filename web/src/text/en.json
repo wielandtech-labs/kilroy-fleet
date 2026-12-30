@@ -185,6 +185,39 @@
     "certified": "Certified",
     "certification": "Certification"
   },
+  "exports": {
+    "title": "Exports",
+    "text": "A file with all submitted inspections of this vehicle in the days that you choose. A file can be downloaded for 24 hours.",
+    "create": "Export inspections",
+    "create_title": "Export inspections of {{unit}}",
+    "create_text": "The file has the inspections as they were submitted, with their defects, certifications, driver reviews and amendments. Missed inspections and photos are not in it.",
+    "from": "First day",
+    "to": "Last day",
+    "days_hint": "Up to 366 days. Each inspection counts on its day at the site.",
+    "format": "File",
+    "formats": {
+      "pdf": "PDF",
+      "csv": "CSV"
+    },
+    "format_choices": {
+      "pdf": "PDF, to read or hand over",
+      "csv": "CSV, for a spreadsheet, with a row for each answer"
+    },
+    "order": "The last day is before the first.",
+    "too_long": "An export can cover up to 366 days.",
+    "created": "The export of {{unit}} is being made. It appears under “Exports”.",
+    "days": "Days",
+    "range": "{{from}} to {{to}}",
+    "count": "Inspections",
+    "requested": "Requested",
+    "expires": "Until",
+    "file": "Download",
+    "download": "Download {{format}}",
+    "download_label": "Download {{format}}, {{days}}",
+    "failed_text": "Try again. If it fails again, ask whoever runs the server to look at its log.",
+    "empty": "No exports",
+    "empty_text": "Files that you or other managers ask for appear here."
+  },
   "holds": {
     "title": "Holds",
     "empty": "No holds",
@@ -611,7 +644,8 @@
     "hash": "SHA-256 of the signed record",
     "amendments": "Amendments",
     "no_amendments": "Nothing was added after the inspection was submitted.",
-    "amendment_by": "{{name}}, {{time}}"
+    "amendment_by": "{{name}}, {{time}}",
+    "pdf": "Download PDF"
   },
   "defects": {
     "title": "Defects",
@@ -1075,6 +1109,11 @@
     "delivery": {
       "pending": "Not delivered yet",
       "delivered": "Delivered",
+      "failed": "Failed"
+    },
+    "export": {
+      "pending": "Being made",
+      "ready": "Ready",
       "failed": "Failed"
     }
   }

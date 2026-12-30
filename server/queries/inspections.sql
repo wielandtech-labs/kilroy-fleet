@@ -53,7 +53,7 @@ WHERE s.org_id = @org_id AND s.inspection_id = @inspection_id
 ORDER BY s.id;
 
 -- name: ListAnswers :many
-SELECT id, component_id, result, defect_id, defect_note, defect_photo_ids, existing_defect_id FROM answers
+SELECT id, component_id, result, defect_id, defect_note, defect_photo_ids, existing_defect_id, tracked_defect_id FROM answers
 WHERE org_id = @org_id AND inspection_id = @inspection_id
 ORDER BY id;
 
@@ -151,19 +151,21 @@ ORDER BY i.completed_at DESC, i.id DESC
 LIMIT @max_rows;
 
 -- name: InspectionTimeZone :one
--- The same as in ListInspectionLog.
-SELECT coalesce((
-  SELECT x.time_zone FROM expected_inspections x
-  WHERE x.org_id = i.org_id AND x.vehicle_id = i.vehicle_id AND x.inspection_type = t.inspection_type
-    AND x.day BETWEEN (i.completed_at AT TIME ZONE 'UTC')::date - 1 AND (i.completed_at AT TIME ZONE 'UTC')::date + 1
-    AND x.day = (i.completed_at AT TIME ZONE x.time_zone)::date
-  ORDER BY x.day
-  LIMIT 1
-), s.time_zone)::text AS time_zone
+-- The same as in ListInspectionLog, and whether it comes from an expected inspection. If not, it
+-- changes when the vehicle or its site does.
+SELECT coalesce(e.time_zone, s.time_zone)::text AS time_zone, (e.time_zone IS NOT NULL)::boolean AS is_expected
 FROM inspections i
   JOIN template_versions t ON t.org_id = i.org_id AND t.id = i.template_version_id
   JOIN vehicles v ON v.org_id = i.org_id AND v.id = i.vehicle_id
   JOIN sites s ON s.org_id = v.org_id AND s.id = v.site_id
+  LEFT JOIN LATERAL (
+    SELECT x.time_zone FROM expected_inspections x
+    WHERE x.org_id = i.org_id AND x.vehicle_id = i.vehicle_id AND x.inspection_type = t.inspection_type
+      AND x.day BETWEEN (i.completed_at AT TIME ZONE 'UTC')::date - 1 AND (i.completed_at AT TIME ZONE 'UTC')::date + 1
+      AND x.day = (i.completed_at AT TIME ZONE x.time_zone)::date
+    ORDER BY x.day
+    LIMIT 1
+  ) e ON true
 WHERE i.org_id = @org_id AND i.id = @id;
 
 -- name: ListMissedInspections :many

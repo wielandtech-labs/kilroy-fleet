@@ -100,8 +100,14 @@ paths:
     $ref: paths/inspections.yaml#/item
   /api/v1/inspections/{inspection_id}/amendments:
     $ref: paths/inspections.yaml#/amendments
+  /api/v1/inspections/{inspection_id}/pdf:
+    $ref: paths/exports.yaml#/inspection
   /api/v1/inspection-log:
     $ref: paths/inspections.yaml#/log
+  /api/v1/exports:
+    $ref: paths/exports.yaml#/collection
+  /api/v1/exports/{export_id}/file:
+    $ref: paths/exports.yaml#/file
   /api/v1/today:
     $ref: paths/today.yaml
   /api/v1/defects:
