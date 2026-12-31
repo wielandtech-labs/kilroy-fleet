@@ -69,20 +69,6 @@ func (q *Queries) CountRemovable(ctx context.Context, arg CountRemovableParams) 
 	return i, err
 }
 
-const getKeepMonths = `-- name: GetKeepMonths :one
-
-SELECT keep_months FROM orgs WHERE id = $1
-`
-
-// SPDX-License-Identifier: AGPL-3.0-or-later
-// Null keeps everything.
-func (q *Queries) GetKeepMonths(ctx context.Context, id uuid.UUID) (*int32, error) {
-	row := q.db.QueryRow(ctx, getKeepMonths, id)
-	var keep_months *int32
-	err := row.Scan(&keep_months)
-	return keep_months, err
-}
-
 const getLegalHold = `-- name: GetLegalHold :one
 SELECT id, vehicle_id, from_day, to_day, reason, placed_by, placed_at, released_by, released_at, release_reason
 FROM legal_holds WHERE org_id = $1 AND id = $2
@@ -121,6 +107,25 @@ func (q *Queries) GetLegalHold(ctx context.Context, arg GetLegalHoldParams) (Get
 		&i.ReleasedAt,
 		&i.ReleaseReason,
 	)
+	return i, err
+}
+
+const getRetention = `-- name: GetRetention :one
+
+SELECT keep_months, restored_backup_at FROM orgs WHERE id = $1
+`
+
+type GetRetentionRow struct {
+	KeepMonths       *int32
+	RestoredBackupAt *time.Time
+}
+
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Without a number of months, everything is kept. With the time of a backup, removal is paused.
+func (q *Queries) GetRetention(ctx context.Context, id uuid.UUID) (GetRetentionRow, error) {
+	row := q.db.QueryRow(ctx, getRetention, id)
+	var i GetRetentionRow
+	err := row.Scan(&i.KeepMonths, &i.RestoredBackupAt)
 	return i, err
 }
 
@@ -216,7 +221,7 @@ func (q *Queries) ListLegalHolds(ctx context.Context, arg ListLegalHoldsParams) 
 const listVehiclesToClean = `-- name: ListVehiclesToClean :many
 SELECT DISTINCT r.vehicle_id::uuid AS vehicle_id
 FROM orgs o CROSS JOIN LATERAL removable_records(o.id, o.keep_months, $1::timestamptz, NULL::uuid) r
-WHERE o.id = $2
+WHERE o.id = $2 AND o.restored_backup_at IS NULL
 ORDER BY 1
 `
 
@@ -225,7 +230,7 @@ type ListVehiclesToCleanParams struct {
 	OrgID  uuid.UUID
 }
 
-// The vehicles with something to remove.
+// The vehicles with something to remove. There are none while removal is paused.
 func (q *Queries) ListVehiclesToClean(ctx context.Context, arg ListVehiclesToCleanParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listVehiclesToClean, arg.Moment, arg.OrgID)
 	if err != nil {
@@ -301,6 +306,15 @@ func (q *Queries) RemoveExpiredRecords(ctx context.Context, arg RemoveExpiredRec
 		&i.PhotoIds,
 	)
 	return i, err
+}
+
+const resumeRemoval = `-- name: ResumeRemoval :exec
+UPDATE orgs SET restored_backup_at = NULL WHERE id = $1
+`
+
+func (q *Queries) ResumeRemoval(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, resumeRemoval, id)
+	return err
 }
 
 const setKeepMonths = `-- name: SetKeepMonths :exec

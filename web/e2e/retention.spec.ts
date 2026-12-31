@@ -53,3 +53,26 @@ test('an admin shortens the retention period after a second look, and places a l
   await expect(page.getByText('The claim is settled')).toBeVisible()
   await checkPage(page, 'legal-hold-released')
 })
+
+test('after a restore, the page says why removal is paused, and an admin continues it', async ({ page }) => {
+  test.setTimeout(120_000)
+  // This server was never restored, so the pause is made up. The server's part has its own tests.
+  await page.route('**/api/v1/retention', (route) => route.fulfill({
+    json: {
+      keep_months: 12, restored_backup_at: '2026-12-30T03:15:00Z',
+      next_removal: { inspections: 1284, defects: 97, report_reviews: 412, expected_inspections: 1530, photos: 268 },
+    },
+  }))
+  await page.goto('/retention')
+  await signIn(page, admin)
+  await expect(page.getByRole('heading', { name: 'Removal is paused' })).toBeVisible()
+  await checkPage(page, 'retention-paused')
+  await page.getByRole('button', { name: 'Continue the removal' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('1,284')).toBeVisible()
+  await checkPage(page, 'retention-continue')
+  await page.unroute('**/api/v1/retention')
+  await dialog.getByRole('button', { name: 'Confirm and continue' }).click()
+  await expect(page.getByText('Old records are removed again.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Removal is paused' })).toBeHidden()
+})

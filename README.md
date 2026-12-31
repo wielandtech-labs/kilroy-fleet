@@ -35,7 +35,7 @@ To run Kilroy for a fleet, follow the [self-hosting guide](docs/SELF_HOSTING.md)
 | `kilroy verdicts recompute` | Judges all scans again from the stored data, and prints each verdict that would change. Add `--save` to save the new verdicts too; the old ones stay on record. The server can keep running |
 | `kilroy serve` | Runs the server |
 | `kilroy backup --file backup.tar` | Copies the database and all photos to one new file. The server can keep running. `-` as the file means standard output. The master keys for tags are left out, unless you add `--include-tag-keys`. Ends with status 3 if the backup is good but photos were already lost |
-| `kilroy restore --file backup.tar` | Fills an empty database and the photo storage from a backup, or leaves the database as it was if anything is wrong. Run `kilroy migrate` afterwards. Everyone then has to sign in again |
+| `kilroy restore --file backup.tar` | Fills an empty database and the photo storage from a backup, or leaves the database as it was if anything is wrong. Run `kilroy migrate` afterwards. Everyone then has to sign in again, and no old records are removed until an admin confirms the retention setting and the legal holds |
 
 `backup` and `restore` run `pg_dump` and `psql`, which must be of the version of the database or newer. The container image has them for Postgres 18.
 

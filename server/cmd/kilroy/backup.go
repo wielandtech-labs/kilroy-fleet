@@ -103,6 +103,7 @@ func restoreBackup(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, l
 	}
 	say("Restored the backup of %s, with %d photos.", done.CreatedAt.Format("2006-01-02 15:04 MST"), done.Photos)
 	say("Everyone has to sign in again, on phones too.")
+	say("Old records are not removed until an admin confirms the retention setting and the legal holds, under Record retention.")
 	if done.Lost > 0 {
 		say("Photos that were lost before the backup was made: %d.", done.Lost)
 	}

@@ -24,6 +24,7 @@ import (
 const (
 	retentionPath  = "/api/v1/retention"
 	previewPath    = retentionPath + "/preview?keep_months="
+	resumePath     = retentionPath + "/resume"
 	legalHoldsPath = "/api/v1/legal-holds"
 )
 
@@ -469,6 +470,76 @@ func TestShorterRetentionNeedsConfirmation(t *testing.T) {
 	}
 }
 
+func TestRemovalWaitsAfterRestore(t *testing.T) {
+	t.Parallel()
+	s := newUserServer(t)
+	g := newGarage(t, s, newFleet(t, s))
+	start := g.clock.Now()
+	id := g.signedAt(start)
+	g.keep(12)
+	g.setClock(months(start, 13))
+	due, none := api.RemovalCounts{Inspections: 1}, api.RemovalCounts{}
+	resume := func(confirmed api.RemovalCounts) *httptest.ResponseRecorder {
+		t.Helper()
+		return send(t, s, g.admin, http.MethodPost, resumePath, asJSON(t, api.RemovalConfirmation{Confirmed: confirmed}))
+	}
+	confirmations := func(want int) {
+		t.Helper()
+		if got := g.count("audit_entries WHERE action = 'retention.confirmed'"); got != want {
+			t.Errorf("%d confirmations in the audit log, want %d", got, want)
+		}
+	}
+	running := api.Retention{KeepMonths: new(12), NextRemoval: due}
+	if got := decode[api.Retention](t, resume(none), http.StatusOK); !reflect.DeepEqual(got, running) {
+		t.Errorf("without a pause: %+v, want %+v", got, running)
+	}
+	confirmations(0)
+
+	// Another org confirms only for itself.
+	other := garage{lane: g.lane}
+	other.admin = newOtherFleet(t, s)
+	g.asOwner("UPDATE orgs SET restored_backup_at = '2026-12-30 03:15Z'")
+	decode[api.Retention](t, send(t, s, other.admin, http.MethodPost, resumePath, asJSON(t, api.RemovalConfirmation{})), http.StatusOK)
+	confirmations(1)
+
+	paused := running
+	paused.RestoredBackupAt = new(utc("2026-12-30 03:15"))
+	wantPaused := func(what string) {
+		t.Helper()
+		if got := g.retention(); !reflect.DeepEqual(got, paused) {
+			t.Errorf("%s: %+v, want %+v", what, got, paused)
+		}
+		if got, err := s.retention().RemoveExpired(t.Context()); err != nil || got != none {
+			t.Errorf("%s: removed %+v, %v; want nothing", what, got, err)
+		}
+		// Not even if the function for it is called directly.
+		if _, err := s.Pool.Exec(t.Context(), "SELECT remove_expired_records($1, $2, $3)", g.admin.OrgID, g.truck.Id, g.clock.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if !g.has(id) {
+			t.Fatalf("%s: the inspection is gone", what)
+		}
+	}
+	wantPaused("after a restore")
+	wantProblem(t, resume(none), http.StatusConflict, "removal_not_confirmed")
+	wantPaused("with other numbers")
+	paused.KeepMonths = new(6)
+	g.keep(6)
+	wantPaused("with another setting")
+	confirmations(1)
+
+	running.KeepMonths = new(6)
+	if got := decode[api.Retention](t, resume(due), http.StatusOK); !reflect.DeepEqual(got, running) {
+		t.Errorf("confirmed: %+v, want %+v", got, running)
+	}
+	where := fmt.Sprintf(`audit_entries WHERE action = 'retention.confirmed' AND actor_id = '%s' AND target_id = '%s' AND before = '{"restored_backup_at":"2026-12-30T03:15:00Z"}'
+		AND after->>'keep_months' = '6' AND after->'confirmed'->>'inspections' = '1'`, g.admin.UserID, g.admin.OrgID)
+	if got := g.count(where); got != 1 {
+		t.Errorf("%d audit entries for the confirmation, want 1", got)
+	}
+	g.removes("confirmed", due)
+}
+
 func TestFailedRunLeavesNoOrphans(t *testing.T) {
 	t.Parallel()
 	s, m := newPhotoServer(t)
@@ -650,6 +721,7 @@ func retentionCalls(hold uuid.UUID) [][3]string {
 		{http.MethodGet, retentionPath, ""},
 		{http.MethodPut, retentionPath, `{"keep_months":null}`},
 		{http.MethodGet, previewPath + "4", ""},
+		{http.MethodPost, resumePath, `{"confirmed":{"inspections":0,"defects":0,"report_reviews":0,"expected_inspections":0,"photos":0}}`},
 		{http.MethodGet, legalHoldsPath, ""},
 		{http.MethodPost, legalHoldsPath, `{"from_day":"2027-01-01","reason":"x"}`},
 		{http.MethodPost, releaseLegalPath(hold), `{"reason":"x"}`},

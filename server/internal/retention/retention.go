@@ -28,7 +28,7 @@ import (
 
 // These errors and users.InvalidError are the caller's doing. Every other error is a fault.
 var (
-	ErrNotConfirmed = errors.New("keeping records for a shorter time removes some; look at how many, and confirm that number")
+	ErrNotConfirmed = errors.New("this lets the daily job remove records; look at how many, and confirm that number")
 	ErrNotFound     = errors.New("no such legal hold in this organization")
 	ErrReleased     = errors.New("someone has already released this legal hold")
 )
@@ -56,7 +56,11 @@ func sum(a, b Counts) Counts {
 // Setting is how long an org keeps its records.
 type Setting struct {
 	KeepMonths *int32 // nil keeps everything
-	Next       Counts // what a run would remove now
+	Next       Counts // what a run would remove now, if removal is not paused
+
+	// Not nil while removal is paused after a restore: when the backup was made. Later changes to
+	// the setting and the legal holds are lost, so an admin has to look at them first.
+	RestoredBackupAt *time.Time
 }
 
 // Store changes how long records are kept, and removes them.
@@ -72,13 +76,18 @@ func (s Store) Get(ctx context.Context, orgID uuid.UUID) (Setting, error) {
 	err := pgx.BeginTxFunc(ctx, s.Pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		var err error
-		if found.KeepMonths, err = q.GetKeepMonths(ctx, orgID); err != nil {
+		if found, err = get(ctx, q, orgID); err != nil {
 			return err
 		}
 		found.Next, err = s.count(ctx, q, orgID, found.KeepMonths)
 		return err
 	})
 	return found, err
+}
+
+func get(ctx context.Context, q *db.Queries, orgID uuid.UUID) (Setting, error) {
+	row, err := q.GetRetention(ctx, orgID)
+	return Setting{KeepMonths: row.KeepMonths, RestoredBackupAt: row.RestoredBackupAt}, err
 }
 
 // Preview counts what a run would remove now with another setting.
@@ -120,10 +129,12 @@ func (s Store) Save(ctx context.Context, actor access.Actor, months *int, confir
 		after.KeepMonths = &keep
 	}
 	err := s.locked(ctx, actor.OrgID, func(tx pgx.Tx, q *db.Queries) error {
-		before, err := q.GetKeepMonths(ctx, actor.OrgID)
+		saved, err := get(ctx, q, actor.OrgID)
 		if err != nil {
 			return err
 		}
+		before := saved.KeepMonths
+		after.RestoredBackupAt = saved.RestoredBackupAt
 		if after.Next, err = s.count(ctx, q, actor.OrgID, after.KeepMonths); err != nil {
 			return err
 		}
@@ -146,6 +157,40 @@ func (s Store) Save(ctx context.Context, actor access.Actor, months *int, confir
 	return after, err
 }
 
+// Resume ends the pause after a restore. The actor has looked at the setting and the legal holds,
+// and confirms exactly what would go now. Without a pause, it changes nothing.
+func (s Store) Resume(ctx context.Context, actor access.Actor, confirmed Counts) (Setting, error) {
+	var after Setting
+	err := s.locked(ctx, actor.OrgID, func(tx pgx.Tx, q *db.Queries) error {
+		before, err := get(ctx, q, actor.OrgID)
+		if err != nil {
+			return err
+		}
+		after.KeepMonths = before.KeepMonths
+		if after.Next, err = s.count(ctx, q, actor.OrgID, before.KeepMonths); err != nil {
+			return err
+		}
+		if before.RestoredBackupAt == nil {
+			return nil
+		}
+		if confirmed != after.Next {
+			return ErrNotConfirmed
+		}
+		if err := q.ResumeRemoval(ctx, actor.OrgID); err != nil {
+			return err
+		}
+		return audit.Write(ctx, tx, audit.Entry{
+			OrgID: actor.OrgID, Actor: audit.User(actor.UserID), Action: "retention.confirmed",
+			Target: audit.Target{Kind: "org", ID: actor.OrgID}, At: s.now(),
+			Before: struct {
+				RestoredBackupAt time.Time `json:"restored_backup_at"`
+			}{before.RestoredBackupAt.UTC()},
+			After: auditedSetting{after.KeepMonths, &confirmed},
+		})
+	})
+	return after, err
+}
+
 type auditedSetting struct {
 	KeepMonths *int32  `json:"keep_months"` // null keeps everything
 	Confirmed  *Counts `json:"confirmed,omitempty"`
@@ -153,7 +198,8 @@ type auditedSetting struct {
 
 // RemoveExpired removes the expired records of every org. Each vehicle is a transaction of its
 // own, so a run that stops halfway leaves nothing half removed, and the next one does the rest. A
-// problem with one vehicle or org does not keep it from the others.
+// problem with one vehicle or org does not keep it from the others. After a restore, an org keeps
+// its records until Resume.
 func (s Store) RemoveExpired(ctx context.Context) (Counts, error) {
 	var total Counts
 	orgIDs, err := db.New(s.Pool).ListOrgIDs(ctx)
@@ -200,7 +246,7 @@ func (s Store) removeExpired(ctx context.Context, orgID uuid.UUID) (Counts, erro
 }
 
 func (s Store) removeOf(ctx context.Context, tx pgx.Tx, q *db.Queries, orgID, vehicleID uuid.UUID) (Counts, error) {
-	months, err := q.GetKeepMonths(ctx, orgID)
+	setting, err := get(ctx, q, orgID)
 	if err != nil {
 		return Counts{}, err
 	}
@@ -224,7 +270,7 @@ func (s Store) removeOf(ctx context.Context, tx pgx.Tx, q *db.Queries, orgID, ve
 		After: struct {
 			KeepMonths *int32 `json:"keep_months"`
 			Counts
-		}{months, removed},
+		}{setting.KeepMonths, removed},
 	})
 }
 

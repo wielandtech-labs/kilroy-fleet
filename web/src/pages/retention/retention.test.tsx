@@ -24,12 +24,12 @@ function open(keepMonths: number | null, { answers = {}, holds = [] }: { answers
   const read = (init?: RequestInit) => JSON.parse(init!.body as string)
   const list = (items: unknown[]) => () => Response.json({ items, next_cursor: null })
   const server = fakeServer(userWith('admin'), {
-    'GET /api/v1/retention': () => Response.json({ keep_months: keepMonths, next_removal: none }),
+    'GET /api/v1/retention': () => Response.json({ keep_months: keepMonths, next_removal: none, restored_backup_at: null }),
     'GET /api/v1/retention/preview': () => Response.json(some),
     'PUT /api/v1/retention': (_, init) => {
       saved.push(read(init))
       keepMonths = read(init).keep_months
-      return Response.json({ keep_months: keepMonths, next_removal: none })
+      return Response.json({ keep_months: keepMonths, next_removal: none, restored_backup_at: null })
     },
     'GET /api/v1/legal-holds': () => list(holds)(),
     'POST /api/v1/legal-holds': (_, init) => {
@@ -113,6 +113,47 @@ test('a time that is shorter by now still asks', async () => {
   open(12, { answers: { 'PUT /api/v1/retention': () => problem(409, 'removal_not_confirmed') } })
   await choose('24')
   await dialog().findByText('1,284')
+})
+
+test('after a restore, removal waits until an admin has confirmed what goes', async () => {
+  let counts = some
+  let backupAt: string | null = '2026-12-30T03:15:00Z'
+  const confirmed: unknown[] = []
+  open(12, {
+    answers: {
+      'GET /api/v1/retention': () => Response.json({ keep_months: 12, next_removal: counts, restored_backup_at: backupAt }),
+      'POST /api/v1/retention/resume': (_, init) => {
+        confirmed.push(JSON.parse(init!.body as string))
+        if (confirmed.length === 1) {
+          counts = { ...some, inspections: 1290 }
+          return problem(409, 'removal_not_confirmed')
+        }
+        backupAt = null
+        return Response.json({ keep_months: 12, next_removal: counts, restored_backup_at: null })
+      },
+    },
+  })
+  await screen.findByRole('heading', { name: 'Removal is paused' })
+  expect(screen.getByText(/restored from a backup made on Dec 30, 2026/)).toBeDefined()
+  expect(screen.getByText(/^Nothing goes while removal is paused/)).toBeDefined()
+  await userEvent.click(screen.getByRole('button', { name: 'Continue the removal' }))
+  expect(dialog().getByText('Records are kept for 12 months.')).toBeDefined()
+  expect(dialog().getByText('1,284')).toBeDefined()
+  expect(confirmed).toEqual([])
+  await userEvent.click(dialog().getByRole('button', { name: 'Confirm and continue' }))
+  await dialog().findByText('1,290')
+  expect(dialog().getByRole('alert').textContent).toContain('The number of records changed in the meantime')
+  await userEvent.click(dialog().getByRole('button', { name: 'Confirm and continue' }))
+  await screen.findByText('Old records are removed again.')
+  expect(confirmed).toEqual([{ confirmed: some }, { confirmed: counts }])
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByText('Removal is paused')).toBeNull()
+})
+
+test('without a restore, nothing is said about a pause', async () => {
+  open(12)
+  await screen.findByText('Nothing is due for removal.')
+  expect(screen.queryByText('Removal is paused')).toBeNull()
 })
 
 test('a legal hold needs a vehicle or days, and days in order', async () => {

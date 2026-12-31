@@ -2144,7 +2144,13 @@ type RefreshRequest struct {
 	RefreshToken string `json:"refresh_token"`
 }
 
-// RemovalCounts How many records a run of the daily job would remove if it ran now.
+// RemovalConfirmation defines model for RemovalConfirmation.
+type RemovalConfirmation struct {
+	// Confirmed The `next_removal` that the person saw and agreed to.
+	Confirmed RemovalCounts `json:"confirmed"`
+}
+
+// RemovalCounts How many records a run of the daily job would remove if it ran now. While removal is paused after a restore, this is what it would remove without the pause.
 type RemovalCounts struct {
 	// Defects Each with its history and certifications.
 	Defects int64 `json:"defects"`
@@ -2248,8 +2254,11 @@ type Retention struct {
 	// Example: 12
 	KeepMonths *KeepMonths `json:"keep_months"`
 
-	// NextRemoval How many records a run of the daily job would remove if it ran now.
+	// NextRemoval How many records a run of the daily job would remove if it ran now. While removal is paused after a restore, this is what it would remove without the pause.
 	NextRemoval RemovalCounts `json:"next_removal"`
+
+	// RestoredBackupAt Not null while removal is paused, because the server was restored from a backup that was made at this time. Changes to the setting and the legal holds after it are lost. The daily job removes nothing until an admin has confirmed both with `resumeRemoval`.
+	RestoredBackupAt *time.Time `json:"restored_backup_at"`
 }
 
 // RetentionChange defines model for RetentionChange.
@@ -4172,6 +4181,9 @@ type SubmitReportReviewJSONRequestBody = ReportReviewSubmission
 // SaveRetentionJSONRequestBody defines body for SaveRetention for application/json ContentType.
 type SaveRetentionJSONRequestBody = RetentionChange
 
+// ResumeRemovalJSONRequestBody defines body for ResumeRemoval for application/json ContentType.
+type ResumeRemovalJSONRequestBody = RemovalConfirmation
+
 // SignInJSONRequestBody defines body for SignIn for application/json ContentType.
 type SignInJSONRequestBody = Credentials
 
@@ -4417,6 +4429,9 @@ type ServerInterface interface {
 	// PreviewRetention Count what another setting would remove
 	// (GET /api/v1/retention/preview)
 	PreviewRetention(w http.ResponseWriter, r *http.Request, params PreviewRetentionParams)
+	// ResumeRemoval Remove records again after a restore
+	// (POST /api/v1/retention/resume)
+	ResumeRemoval(w http.ResponseWriter, r *http.Request)
 	// ListSchedules List the schedules of sites and vehicles
 	// (GET /api/v1/schedules)
 	ListSchedules(w http.ResponseWriter, r *http.Request, params ListSchedulesParams)
@@ -4929,6 +4944,12 @@ func (_ Unimplemented) SaveRetention(w http.ResponseWriter, r *http.Request) {
 // PreviewRetention Count what another setting would remove
 // (GET /api/v1/retention/preview)
 func (_ Unimplemented) PreviewRetention(w http.ResponseWriter, r *http.Request, params PreviewRetentionParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ResumeRemoval Remove records again after a restore
+// (POST /api/v1/retention/resume)
+func (_ Unimplemented) ResumeRemoval(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7264,6 +7285,20 @@ func (siw *ServerInterfaceWrapper) PreviewRetention(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PreviewRetention(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResumeRemoval operation middleware
+func (siw *ServerInterfaceWrapper) ResumeRemoval(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResumeRemoval(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9712,6 +9747,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/api/v1/retention/preview", wrapper.PreviewRetention)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/retention/resume", wrapper.ResumeRemoval)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/schedules", wrapper.ListSchedules)
 	})
 	r.Group(func(r chi.Router) {
@@ -11947,6 +11985,45 @@ type PreviewRetentiondefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response PreviewRetentiondefaultApplicationProblemPlusJSONResponse) VisitPreviewRetentionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeRemovalRequestObject struct {
+	Body *ResumeRemovalJSONRequestBody
+}
+
+type ResumeRemovalResponseObject interface {
+	VisitResumeRemovalResponse(w http.ResponseWriter) error
+}
+
+type ResumeRemoval200JSONResponse Retention
+
+func (response ResumeRemoval200JSONResponse) VisitResumeRemovalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeRemovaldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ResumeRemovaldefaultApplicationProblemPlusJSONResponse) VisitResumeRemovalResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -14895,6 +14972,9 @@ type StrictServerInterface interface {
 	// PreviewRetention Count what another setting would remove
 	// (GET /api/v1/retention/preview)
 	PreviewRetention(ctx context.Context, request PreviewRetentionRequestObject) (PreviewRetentionResponseObject, error)
+	// ResumeRemoval Remove records again after a restore
+	// (POST /api/v1/retention/resume)
+	ResumeRemoval(ctx context.Context, request ResumeRemovalRequestObject) (ResumeRemovalResponseObject, error)
 	// ListSchedules List the schedules of sites and vehicles
 	// (GET /api/v1/schedules)
 	ListSchedules(ctx context.Context, request ListSchedulesRequestObject) (ListSchedulesResponseObject, error)
@@ -16577,6 +16657,37 @@ func (sh *strictHandler) PreviewRetention(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PreviewRetentionResponseObject); ok {
 		if err := validResponse.VisitPreviewRetentionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResumeRemoval operation middleware
+func (sh *strictHandler) ResumeRemoval(w http.ResponseWriter, r *http.Request) {
+	var request ResumeRemovalRequestObject
+
+	var body ResumeRemovalJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ResumeRemoval(ctx, request.(ResumeRemovalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResumeRemoval")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResumeRemovalResponseObject); ok {
+		if err := validResponse.VisitResumeRemovalResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
