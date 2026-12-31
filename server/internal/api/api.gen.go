@@ -1626,6 +1626,11 @@ type InspectionUnfinishedProblem struct {
 	Title   string                  `json:"title"`
 }
 
+// KeepMonths How many months inspection records are kept, counted from the day on which the driver signed the report. Null keeps everything, which is the default.
+//
+// Example: 12
+type KeepMonths = int
+
 // LabelSize The label sheet to print on, both US Letter. `square_2in` has 12 labels of 2 by 2 inches, as Avery 22806. `wide_2x4in` has 10 labels of 2 by 4 inches, as Avery 5163.
 type LabelSize string
 
@@ -1648,6 +1653,52 @@ type LastReport struct {
 	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
 	InspectionId   Id             `json:"inspection_id"`
 	InspectionType InspectionType `json:"inspection_type"`
+}
+
+// LegalHold Keeps records whatever the retention setting is: those of a vehicle, of a range of days, or of a vehicle in a range of days. It has nothing to do with whether a vehicle may be operated. The last three are null until someone releases it.
+type LegalHold struct {
+	// FromDay The first day that it covers. Null if there is none.
+	FromDay *openapi_types.Date `json:"from_day"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id       Id        `json:"id"`
+	PlacedAt time.Time `json:"placed_at"`
+
+	// PlacedBy A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	PlacedBy Id `json:"placed_by"`
+
+	// Reason Example: Claim about the accident on March 3
+	Reason        string              `json:"reason"`
+	ReleaseReason *string             `json:"release_reason"`
+	ReleasedAt    *time.Time          `json:"released_at"`
+	ReleasedBy    *openapi_types.UUID `json:"released_by"`
+
+	// ToDay The last day that it covers. Null if there is none.
+	ToDay *openapi_types.Date `json:"to_day"`
+
+	// VehicleId Null for every vehicle.
+	VehicleId *openapi_types.UUID `json:"vehicle_id"`
+}
+
+// LegalHoldList defines model for LegalHoldList.
+type LegalHoldList struct {
+	Items []LegalHold `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// LegalHoldReason Only admins can read it.
+type LegalHoldReason = string
+
+// LegalHoldRelease defines model for LegalHoldRelease.
+type LegalHoldRelease struct {
+	// Reason Only admins can read it.
+	Reason LegalHoldReason `json:"reason"`
 }
 
 // MatchedInspection The inspection that counts for an expected one. If there are several of that day, it is the one completed first. Not set if there is none.
@@ -1821,6 +1872,18 @@ type NewExport struct {
 	//
 	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
 	VehicleId Id `json:"vehicle_id"`
+}
+
+// NewLegalHold It needs a vehicle, a first day or a last day.
+type NewLegalHold struct {
+	FromDay *openapi_types.Date `json:"from_day,omitempty"`
+
+	// Reason Only admins can read it.
+	Reason LegalHoldReason     `json:"reason"`
+	ToDay  *openapi_types.Date `json:"to_day,omitempty"`
+
+	// VehicleId Leave it out for every vehicle. Retired vehicles are fine.
+	VehicleId *openapi_types.UUID `json:"vehicle_id,omitempty"`
 }
 
 // NewPassword defines model for NewPassword.
@@ -2081,6 +2144,24 @@ type RefreshRequest struct {
 	RefreshToken string `json:"refresh_token"`
 }
 
+// RemovalCounts How many records a run of the daily job would remove if it ran now.
+type RemovalCounts struct {
+	// Defects Each with its history and certifications.
+	Defects int64 `json:"defects"`
+
+	// ExpectedInspections Entries about whether an inspection was done, late, missed or excused.
+	ExpectedInspections int64 `json:"expected_inspections"`
+
+	// Inspections Each with its scans, answers, signature and amendments.
+	Inspections int64 `json:"inspections"`
+
+	// Photos Photos that only these records name. One that was sent in the last 7 days goes later.
+	Photos int64 `json:"photos"`
+
+	// ReportReviews Drivers' signed reviews of the last report.
+	ReportReviews int64 `json:"report_reviews"`
+}
+
 // ReportReview defines model for ReportReview.
 type ReportReview struct {
 	PhoneTimeAtSync time.Time `json:"phone_time_at_sync"`
@@ -2158,6 +2239,28 @@ type ReportedDefect struct {
 
 	// PhotoIds The photos do not have to be uploaded yet.
 	PhotoIds PhotoIds `json:"photo_ids"`
+}
+
+// Retention defines model for Retention.
+type Retention struct {
+	// KeepMonths How many months inspection records are kept, counted from the day on which the driver signed the report. Null keeps everything, which is the default.
+	//
+	// Example: 12
+	KeepMonths *KeepMonths `json:"keep_months"`
+
+	// NextRemoval How many records a run of the daily job would remove if it ran now.
+	NextRemoval RemovalCounts `json:"next_removal"`
+}
+
+// RetentionChange defines model for RetentionChange.
+type RetentionChange struct {
+	// Confirmed Needed if records would be kept for a shorter time than now. The counts from `previewRetention` that the person saw and agreed to.
+	Confirmed *RemovalCounts `json:"confirmed,omitempty"`
+
+	// KeepMonths How many months inspection records are kept, counted from the day on which the driver signed the report. Null keeps everything, which is the default.
+	//
+	// Example: 12
+	KeepMonths *KeepMonths `json:"keep_months"`
 }
 
 // ReviewDefect defines model for ReviewDefect.
@@ -3731,6 +3834,15 @@ type ListInspectionsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListLegalHoldsParams defines parameters for ListLegalHolds.
+type ListLegalHoldsParams struct {
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // FinishWorkAccountSignInParams defines parameters for FinishWorkAccountSignIn.
 type FinishWorkAccountSignInParams struct {
 	// State From the start of the sign-in.
@@ -3771,6 +3883,11 @@ type ListPeopleParams struct {
 type UploadPhotoParams struct {
 	// Sha256 The SHA-256 of the request body, as lower-case hex.
 	Sha256 string `form:"sha256" json:"sha256"`
+}
+
+// PreviewRetentionParams defines parameters for PreviewRetention.
+type PreviewRetentionParams struct {
+	KeepMonths int `form:"keep_months" json:"keep_months"`
 }
 
 // ListSchedulesParams defines parameters for ListSchedules.
@@ -4034,6 +4151,12 @@ type SubmitInspectionJSONRequestBody = InspectionSubmission
 // AmendInspectionJSONRequestBody defines body for AmendInspection for application/json ContentType.
 type AmendInspectionJSONRequestBody = NewAmendment
 
+// PlaceLegalHoldJSONRequestBody defines body for PlaceLegalHold for application/json ContentType.
+type PlaceLegalHoldJSONRequestBody = NewLegalHold
+
+// ReleaseLegalHoldJSONRequestBody defines body for ReleaseLegalHold for application/json ContentType.
+type ReleaseLegalHoldJSONRequestBody = LegalHoldRelease
+
 // ChangePasswordJSONRequestBody defines body for ChangePassword for application/json ContentType.
 type ChangePasswordJSONRequestBody = PasswordChange
 
@@ -4045,6 +4168,9 @@ type ResetPasswordJSONRequestBody = PasswordReset
 
 // SubmitReportReviewJSONRequestBody defines body for SubmitReportReview for application/json ContentType.
 type SubmitReportReviewJSONRequestBody = ReportReviewSubmission
+
+// SaveRetentionJSONRequestBody defines body for SaveRetention for application/json ContentType.
+type SaveRetentionJSONRequestBody = RetentionChange
 
 // SignInJSONRequestBody defines body for SignIn for application/json ContentType.
 type SignInJSONRequestBody = Credentials
@@ -4243,6 +4369,15 @@ type ServerInterface interface {
 	// GetInspectionPdf Get one inspection as a PDF
 	// (GET /api/v1/inspections/{inspection_id}/pdf)
 	GetInspectionPdf(w http.ResponseWriter, r *http.Request, inspectionId Id)
+	// ListLegalHolds List the legal holds
+	// (GET /api/v1/legal-holds)
+	ListLegalHolds(w http.ResponseWriter, r *http.Request, params ListLegalHoldsParams)
+	// PlaceLegalHold Place a legal hold
+	// (POST /api/v1/legal-holds)
+	PlaceLegalHold(w http.ResponseWriter, r *http.Request)
+	// ReleaseLegalHold Release a legal hold
+	// (POST /api/v1/legal-holds/{legal_hold_id}/release)
+	ReleaseLegalHold(w http.ResponseWriter, r *http.Request, legalHoldId Id)
 	// GetMeta Describe this server
 	// (GET /api/v1/meta)
 	GetMeta(w http.ResponseWriter, r *http.Request)
@@ -4273,6 +4408,15 @@ type ServerInterface interface {
 	// SubmitReportReview Submit a signed review of a vehicle's last report
 	// (PUT /api/v1/report-reviews/{report_review_id})
 	SubmitReportReview(w http.ResponseWriter, r *http.Request, reportReviewId Id)
+	// GetRetention Get how long records are kept
+	// (GET /api/v1/retention)
+	GetRetention(w http.ResponseWriter, r *http.Request)
+	// SaveRetention Change how long records are kept
+	// (PUT /api/v1/retention)
+	SaveRetention(w http.ResponseWriter, r *http.Request)
+	// PreviewRetention Count what another setting would remove
+	// (GET /api/v1/retention/preview)
+	PreviewRetention(w http.ResponseWriter, r *http.Request, params PreviewRetentionParams)
 	// ListSchedules List the schedules of sites and vehicles
 	// (GET /api/v1/schedules)
 	ListSchedules(w http.ResponseWriter, r *http.Request, params ListSchedulesParams)
@@ -4692,6 +4836,24 @@ func (_ Unimplemented) GetInspectionPdf(w http.ResponseWriter, r *http.Request, 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListLegalHolds List the legal holds
+// (GET /api/v1/legal-holds)
+func (_ Unimplemented) ListLegalHolds(w http.ResponseWriter, r *http.Request, params ListLegalHoldsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PlaceLegalHold Place a legal hold
+// (POST /api/v1/legal-holds)
+func (_ Unimplemented) PlaceLegalHold(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ReleaseLegalHold Release a legal hold
+// (POST /api/v1/legal-holds/{legal_hold_id}/release)
+func (_ Unimplemented) ReleaseLegalHold(w http.ResponseWriter, r *http.Request, legalHoldId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // GetMeta Describe this server
 // (GET /api/v1/meta)
 func (_ Unimplemented) GetMeta(w http.ResponseWriter, r *http.Request) {
@@ -4749,6 +4911,24 @@ func (_ Unimplemented) UploadPhoto(w http.ResponseWriter, r *http.Request, photo
 // SubmitReportReview Submit a signed review of a vehicle's last report
 // (PUT /api/v1/report-reviews/{report_review_id})
 func (_ Unimplemented) SubmitReportReview(w http.ResponseWriter, r *http.Request, reportReviewId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetRetention Get how long records are kept
+// (GET /api/v1/retention)
+func (_ Unimplemented) GetRetention(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SaveRetention Change how long records are kept
+// (PUT /api/v1/retention)
+func (_ Unimplemented) SaveRetention(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PreviewRetention Count what another setting would remove
+// (GET /api/v1/retention/preview)
+func (_ Unimplemented) PreviewRetention(w http.ResponseWriter, r *http.Request, params PreviewRetentionParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -6619,6 +6799,92 @@ func (siw *ServerInterfaceWrapper) GetInspectionPdf(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ListLegalHolds operation middleware
+func (siw *ServerInterfaceWrapper) ListLegalHolds(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListLegalHoldsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListLegalHolds(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PlaceLegalHold operation middleware
+func (siw *ServerInterfaceWrapper) PlaceLegalHold(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PlaceLegalHold(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReleaseLegalHold operation middleware
+func (siw *ServerInterfaceWrapper) ReleaseLegalHold(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "legal_hold_id" -------------
+	var legalHoldId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "legal_hold_id", chi.URLParam(r, "legal_hold_id"), &legalHoldId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "legal_hold_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReleaseLegalHold(w, r, legalHoldId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMeta operation middleware
 func (siw *ServerInterfaceWrapper) GetMeta(w http.ResponseWriter, r *http.Request) {
 
@@ -6937,6 +7203,67 @@ func (siw *ServerInterfaceWrapper) SubmitReportReview(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SubmitReportReview(w, r, reportReviewId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRetention operation middleware
+func (siw *ServerInterfaceWrapper) GetRetention(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRetention(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveRetention operation middleware
+func (siw *ServerInterfaceWrapper) SaveRetention(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveRetention(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewRetention operation middleware
+func (siw *ServerInterfaceWrapper) PreviewRetention(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PreviewRetentionParams
+
+	// ------------- Required query parameter "keep_months" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "keep_months", r.URL.Query(), &params.KeepMonths, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "keep_months"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "keep_months", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewRetention(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9337,6 +9664,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/api/v1/inspections/{inspection_id}/pdf", wrapper.GetInspectionPdf)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/legal-holds", wrapper.ListLegalHolds)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/legal-holds", wrapper.PlaceLegalHold)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/legal-holds/{legal_hold_id}/release", wrapper.ReleaseLegalHold)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/meta", wrapper.GetMeta)
 	})
 	r.Group(func(r chi.Router) {
@@ -9365,6 +9701,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/api/v1/report-reviews/{report_review_id}", wrapper.SubmitReportReview)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/retention", wrapper.GetRetention)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/retention", wrapper.SaveRetention)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/retention/preview", wrapper.PreviewRetention)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/schedules", wrapper.ListSchedules)
@@ -10977,6 +11322,124 @@ func (response GetInspectionPdfdefaultApplicationProblemPlusJSONResponse) VisitG
 	return err
 }
 
+type ListLegalHoldsRequestObject struct {
+	Params ListLegalHoldsParams
+}
+
+type ListLegalHoldsResponseObject interface {
+	VisitListLegalHoldsResponse(w http.ResponseWriter) error
+}
+
+type ListLegalHolds200JSONResponse LegalHoldList
+
+func (response ListLegalHolds200JSONResponse) VisitListLegalHoldsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLegalHoldsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListLegalHoldsdefaultApplicationProblemPlusJSONResponse) VisitListLegalHoldsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlaceLegalHoldRequestObject struct {
+	Body *PlaceLegalHoldJSONRequestBody
+}
+
+type PlaceLegalHoldResponseObject interface {
+	VisitPlaceLegalHoldResponse(w http.ResponseWriter) error
+}
+
+type PlaceLegalHold201JSONResponse LegalHold
+
+func (response PlaceLegalHold201JSONResponse) VisitPlaceLegalHoldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlaceLegalHolddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PlaceLegalHolddefaultApplicationProblemPlusJSONResponse) VisitPlaceLegalHoldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReleaseLegalHoldRequestObject struct {
+	LegalHoldId Id `json:"legal_hold_id"`
+	Body        *ReleaseLegalHoldJSONRequestBody
+}
+
+type ReleaseLegalHoldResponseObject interface {
+	VisitReleaseLegalHoldResponse(w http.ResponseWriter) error
+}
+
+type ReleaseLegalHold200JSONResponse LegalHold
+
+func (response ReleaseLegalHold200JSONResponse) VisitReleaseLegalHoldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReleaseLegalHolddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReleaseLegalHolddefaultApplicationProblemPlusJSONResponse) VisitReleaseLegalHoldResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMetaRequestObject struct {
 }
 
@@ -11368,6 +11831,122 @@ type SubmitReportReviewdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response SubmitReportReviewdefaultApplicationProblemPlusJSONResponse) VisitSubmitReportReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRetentionRequestObject struct {
+}
+
+type GetRetentionResponseObject interface {
+	VisitGetRetentionResponse(w http.ResponseWriter) error
+}
+
+type GetRetention200JSONResponse Retention
+
+func (response GetRetention200JSONResponse) VisitGetRetentionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRetentiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetRetentiondefaultApplicationProblemPlusJSONResponse) VisitGetRetentionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveRetentionRequestObject struct {
+	Body *SaveRetentionJSONRequestBody
+}
+
+type SaveRetentionResponseObject interface {
+	VisitSaveRetentionResponse(w http.ResponseWriter) error
+}
+
+type SaveRetention200JSONResponse Retention
+
+func (response SaveRetention200JSONResponse) VisitSaveRetentionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveRetentiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SaveRetentiondefaultApplicationProblemPlusJSONResponse) VisitSaveRetentionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewRetentionRequestObject struct {
+	Params PreviewRetentionParams
+}
+
+type PreviewRetentionResponseObject interface {
+	VisitPreviewRetentionResponse(w http.ResponseWriter) error
+}
+
+type PreviewRetention200JSONResponse RemovalCounts
+
+func (response PreviewRetention200JSONResponse) VisitPreviewRetentionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewRetentiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PreviewRetentiondefaultApplicationProblemPlusJSONResponse) VisitPreviewRetentionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -14268,6 +14847,15 @@ type StrictServerInterface interface {
 	// GetInspectionPdf Get one inspection as a PDF
 	// (GET /api/v1/inspections/{inspection_id}/pdf)
 	GetInspectionPdf(ctx context.Context, request GetInspectionPdfRequestObject) (GetInspectionPdfResponseObject, error)
+	// ListLegalHolds List the legal holds
+	// (GET /api/v1/legal-holds)
+	ListLegalHolds(ctx context.Context, request ListLegalHoldsRequestObject) (ListLegalHoldsResponseObject, error)
+	// PlaceLegalHold Place a legal hold
+	// (POST /api/v1/legal-holds)
+	PlaceLegalHold(ctx context.Context, request PlaceLegalHoldRequestObject) (PlaceLegalHoldResponseObject, error)
+	// ReleaseLegalHold Release a legal hold
+	// (POST /api/v1/legal-holds/{legal_hold_id}/release)
+	ReleaseLegalHold(ctx context.Context, request ReleaseLegalHoldRequestObject) (ReleaseLegalHoldResponseObject, error)
 	// GetMeta Describe this server
 	// (GET /api/v1/meta)
 	GetMeta(ctx context.Context, request GetMetaRequestObject) (GetMetaResponseObject, error)
@@ -14298,6 +14886,15 @@ type StrictServerInterface interface {
 	// SubmitReportReview Submit a signed review of a vehicle's last report
 	// (PUT /api/v1/report-reviews/{report_review_id})
 	SubmitReportReview(ctx context.Context, request SubmitReportReviewRequestObject) (SubmitReportReviewResponseObject, error)
+	// GetRetention Get how long records are kept
+	// (GET /api/v1/retention)
+	GetRetention(ctx context.Context, request GetRetentionRequestObject) (GetRetentionResponseObject, error)
+	// SaveRetention Change how long records are kept
+	// (PUT /api/v1/retention)
+	SaveRetention(ctx context.Context, request SaveRetentionRequestObject) (SaveRetentionResponseObject, error)
+	// PreviewRetention Count what another setting would remove
+	// (GET /api/v1/retention/preview)
+	PreviewRetention(ctx context.Context, request PreviewRetentionRequestObject) (PreviewRetentionResponseObject, error)
 	// ListSchedules List the schedules of sites and vehicles
 	// (GET /api/v1/schedules)
 	ListSchedules(ctx context.Context, request ListSchedulesRequestObject) (ListSchedulesResponseObject, error)
@@ -15533,6 +16130,96 @@ func (sh *strictHandler) GetInspectionPdf(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// ListLegalHolds operation middleware
+func (sh *strictHandler) ListLegalHolds(w http.ResponseWriter, r *http.Request, params ListLegalHoldsParams) {
+	var request ListLegalHoldsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListLegalHolds(ctx, request.(ListLegalHoldsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListLegalHolds")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListLegalHoldsResponseObject); ok {
+		if err := validResponse.VisitListLegalHoldsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PlaceLegalHold operation middleware
+func (sh *strictHandler) PlaceLegalHold(w http.ResponseWriter, r *http.Request) {
+	var request PlaceLegalHoldRequestObject
+
+	var body PlaceLegalHoldJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PlaceLegalHold(ctx, request.(PlaceLegalHoldRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PlaceLegalHold")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PlaceLegalHoldResponseObject); ok {
+		if err := validResponse.VisitPlaceLegalHoldResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReleaseLegalHold operation middleware
+func (sh *strictHandler) ReleaseLegalHold(w http.ResponseWriter, r *http.Request, legalHoldId Id) {
+	var request ReleaseLegalHoldRequestObject
+
+	request.LegalHoldId = legalHoldId
+
+	var body ReleaseLegalHoldJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReleaseLegalHold(ctx, request.(ReleaseLegalHoldRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReleaseLegalHold")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReleaseLegalHoldResponseObject); ok {
+		if err := validResponse.VisitReleaseLegalHoldResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMeta operation middleware
 func (sh *strictHandler) GetMeta(w http.ResponseWriter, r *http.Request) {
 	var request GetMetaRequestObject
@@ -15809,6 +16496,87 @@ func (sh *strictHandler) SubmitReportReview(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SubmitReportReviewResponseObject); ok {
 		if err := validResponse.VisitSubmitReportReviewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRetention operation middleware
+func (sh *strictHandler) GetRetention(w http.ResponseWriter, r *http.Request) {
+	var request GetRetentionRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRetention(ctx, request.(GetRetentionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRetention")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRetentionResponseObject); ok {
+		if err := validResponse.VisitGetRetentionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SaveRetention operation middleware
+func (sh *strictHandler) SaveRetention(w http.ResponseWriter, r *http.Request) {
+	var request SaveRetentionRequestObject
+
+	var body SaveRetentionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SaveRetention(ctx, request.(SaveRetentionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SaveRetention")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SaveRetentionResponseObject); ok {
+		if err := validResponse.VisitSaveRetentionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewRetention operation middleware
+func (sh *strictHandler) PreviewRetention(w http.ResponseWriter, r *http.Request, params PreviewRetentionParams) {
+	var request PreviewRetentionRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewRetention(ctx, request.(PreviewRetentionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewRetention")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewRetentionResponseObject); ok {
+		if err := validResponse.VisitPreviewRetentionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

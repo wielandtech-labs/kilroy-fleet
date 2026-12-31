@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+KeepMonths:
+  type: integer
+  minimum: 4
+  maximum: 600
+  nullable: true
+  description: >-
+    How many months inspection records are kept, counted from the day on which the driver signed
+    the report. Null keeps everything, which is the default.
+  example: 12
+
+RemovalCounts:
+  type: object
+  description: How many records a run of the daily job would remove if it ran now.
+  required: [inspections, defects, report_reviews, expected_inspections, photos]
+  properties:
+    inspections:
+      type: integer
+      format: int64
+      description: Each with its scans, answers, signature and amendments.
+    defects:
+      type: integer
+      format: int64
+      description: Each with its history and certifications.
+    report_reviews:
+      type: integer
+      format: int64
+      description: Drivers' signed reviews of the last report.
+    expected_inspections:
+      type: integer
+      format: int64
+      description: Entries about whether an inspection was done, late, missed or excused.
+    photos:
+      type: integer
+      format: int64
+      description: >-
+        Photos that only these records name. One that was sent in the last 7 days goes later.
+
+Retention:
+  type: object
+  required: [keep_months, next_removal]
+  properties:
+    keep_months:
+      $ref: "#/KeepMonths"
+    next_removal:
+      $ref: "#/RemovalCounts"
+
+RetentionChange:
+  type: object
+  required: [keep_months]
+  properties:
+    keep_months:
+      $ref: "#/KeepMonths"
+    confirmed:
+      allOf:
+        - $ref: "#/RemovalCounts"
+      description: >-
+        Needed if records would be kept for a shorter time than now. The counts from
+        `previewRetention` that the person saw and agreed to.
+
+LegalHold:
+  description: >-
+    Keeps records whatever the retention setting is: those of a vehicle, of a range of days, or of
+    a vehicle in a range of days. It has nothing to do with whether a vehicle may be operated. The
+    last three are null until someone releases it.
+  type: object
+  required: [id, vehicle_id, from_day, to_day, reason, placed_by, placed_at, released_by, released_at, release_reason]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    vehicle_id:
+      type: string
+      format: uuid
+      nullable: true
+      description: Null for every vehicle.
+    from_day:
+      type: string
+      format: date
+      nullable: true
+      description: The first day that it covers. Null if there is none.
+    to_day:
+      type: string
+      format: date
+      nullable: true
+      description: The last day that it covers. Null if there is none.
+    reason:
+      type: string
+      example: Claim about the accident on March 3
+    placed_by:
+      $ref: common.yaml#/Id
+    placed_at:
+      type: string
+      format: date-time
+    released_by:
+      type: string
+      format: uuid
+      nullable: true
+    released_at:
+      type: string
+      format: date-time
+      nullable: true
+    release_reason:
+      type: string
+      nullable: true
+
+LegalHoldList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/LegalHold"
+    next_cursor:
+      $ref: common.yaml#/NextCursor
+
+NewLegalHold:
+  description: It needs a vehicle, a first day or a last day.
+  type: object
+  required: [reason]
+  properties:
+    vehicle_id:
+      type: string
+      format: uuid
+      description: Leave it out for every vehicle. Retired vehicles are fine.
+    from_day:
+      type: string
+      format: date
+    to_day:
+      type: string
+      format: date
+    reason:
+      $ref: "#/LegalHoldReason"
+
+LegalHoldRelease:
+  type: object
+  required: [reason]
+  properties:
+    reason:
+      $ref: "#/LegalHoldReason"
+
+LegalHoldReason:
+  type: string
+  minLength: 1
+  maxLength: 2000
+  description: Only admins can read it.

@@ -15,7 +15,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
 )
 
-// Actor is who made a change. Make one with User, or use CommandLine.
+// Actor is who made a change. Make one with User, or use CommandLine or System.
 type Actor struct {
 	kind string
 	id   *uuid.UUID
@@ -23,6 +23,9 @@ type Actor struct {
 
 // CommandLine is someone who runs kilroy commands on the server itself.
 var CommandLine = Actor{kind: "command_line"}
+
+// System is the server itself, in a job that nobody started.
+var System = Actor{kind: "system"}
 
 // User is a signed-in user.
 func User(id uuid.UUID) Actor { return Actor{kind: "user", id: &id} }

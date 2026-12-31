@@ -3,10 +3,11 @@ import { Link } from 'react-router'
 import Page from '../shell/Page.tsx'
 import { t } from '../text/index.ts'
 
-export function NotFound() {
+/** Give a text if there is more to say about why the page is not there. */
+export function NotFound({ text = t('not_found.text') }: { text?: string }) {
   return (
     <Page title={t('not_found.title')}>
-      <p>{t('not_found.text')}</p>
+      <p>{text}</p>
       <p><Link to="/">{t('go_home')}</Link></p>
     </Page>
   )

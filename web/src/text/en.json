@@ -23,7 +23,8 @@
     "sign_in_settings": "Sign-in",
     "enroll": "Connect phones",
     "alerts": "Email alerts",
-    "webhooks": "Webhooks"
+    "webhooks": "Webhooks",
+    "retention": "Record retention"
   },
   "sign_in": {
     "title": "Sign in",
@@ -1109,9 +1110,72 @@
     "connection_failed": "no connection",
     "bad_status": "the answer was an error"
   },
+  "retention": {
+    "title": "Record retention",
+    "period": "How long records are kept",
+    "period_text": "A job runs once a day and removes inspections that are older than this, with their photos, signatures and the defects that they reported. Unresolved defects, the inspections that reported them and records under a legal hold always stay.",
+    "keep": "Keep records",
+    "keep_all": "Keep everything",
+    "keep_some": "Remove records after a number of months",
+    "months": "Months",
+    "months_hint": "From 4 to 600, counted from the day on which the driver signed the report. Federal rules ask for three months, and this has to be longer.",
+    "months_invalid": "Enter a whole number from 4 to 600.",
+    "saved": "The retention setting is saved.",
+    "next": "What the next run removes",
+    "next_none": "Nothing is due for removal.",
+    "next_text": "This is what would go if the job ran now. The number can grow until then. You cannot undo a removal.",
+    "inspections": "Inspections, with their scans, answers and signatures",
+    "defects": "Defects, with their history and certifications",
+    "report_reviews": "Drivers’ reviews of the last report",
+    "expected_inspections": "Entries for expected inspections, such as missed ones",
+    "photos": "Photos",
+    "confirm_title": "Keep records for a shorter time?",
+    "confirm_text_one": "Records will be kept for {{count}} month. The next run of the daily job then removes:",
+    "confirm_text_other": "Records will be kept for {{count}} months. The next run of the daily job then removes:",
+    "confirm_none_one": "Records will be kept for {{count}} month. That removes no records now, but the daily job will remove each one when its time ends.",
+    "confirm_none_other": "Records will be kept for {{count}} months. That removes no records now, but the daily job will remove each one when its time ends.",
+    "confirm_undo": "You cannot undo a removal. Export what you still need first, or place a legal hold.",
+    "confirm": "Remove these records",
+    "confirm_nothing": "Shorten the time"
+  },
+  "legal_holds": {
+    "title": "Legal holds",
+    "text": "A legal hold keeps records whatever the setting above is, for example during a lawsuit or an investigation. It does not affect whether a vehicle may be operated.",
+    "place": "Place a legal hold",
+    "place_title": "Place a legal hold",
+    "place_text": "Choose a vehicle, a range of days, or both. Without a first or last day, the range is open on that side.",
+    "vehicle": "Vehicle",
+    "every_vehicle": "Every vehicle",
+    "retired": "{{unit}} (retired)",
+    "from_day": "First day",
+    "to_day": "Last day",
+    "needs_limit": "Choose a vehicle, a first day or a last day.",
+    "days_invalid": "The last day is before the first day.",
+    "days": "Days",
+    "every_day": "All days",
+    "range": "{{from}} to {{to}}",
+    "from": "From {{day}}",
+    "until": "Until {{day}}",
+    "reason": "Reason",
+    "placed": "Placed",
+    "released": "Released",
+    "by": "{{name}}, {{time}}",
+    "someone": "Someone",
+    "active": "In force",
+    "placed_done": "The legal hold is in place.",
+    "release": "Release",
+    "release_named": "Release the legal hold: {{reason}}",
+    "release_title": "Release this legal hold?",
+    "release_text": "The next run of the daily job can then remove the records that it keeps, if their time has ended and no other legal hold covers them. You cannot undo that.",
+    "release_reason": "Reason for the release",
+    "released_done": "The legal hold is released.",
+    "empty": "No legal holds",
+    "empty_text": "Records are only kept for as long as the setting above says."
+  },
   "not_found": {
     "title": "Page not found",
-    "text": "The address may be wrong, or the page may have moved."
+    "text": "The address may be wrong, or the page may have moved.",
+    "record": "The address may be wrong, or the record may have been removed because its retention period ended."
   },
   "no_access": {
     "title": "You cannot open this page",
@@ -1167,7 +1231,8 @@
     "not_a_driver": "This person is not a driver. Give them that role first.",
     "emergency_admin": "This person is the emergency admin. Choose another one under “Sign-in” first.",
     "provider_unreachable": "The provider did not answer as expected. Check the issuer address and try again.",
-    "other": "Something went wrong. Try again."
+    "other": "Something went wrong. Try again.",
+    "removal_not_confirmed": "The number of records changed in the meantime, so nothing was saved. Check the new numbers below, then confirm again."
   },
   "form": {
     "required": "Fill in this field.",

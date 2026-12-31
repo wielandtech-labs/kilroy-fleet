@@ -108,6 +108,7 @@ export function errorText(error: unknown): string {
     case 'not_a_driver':
     case 'emergency_admin':
     case 'provider_unreachable':
+    case 'removal_not_confirmed':
       return t(`errors.${error.code}`)
     default:
       return t('errors.other')

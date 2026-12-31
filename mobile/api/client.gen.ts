@@ -861,6 +861,14 @@ export interface InspectionUnfinishedProblem {
 }
 
 /**
+ * How many months inspection records are kept, counted from the day on which the driver signed the report. Null keeps everything, which is the default.
+ * @minimum 4
+ * @maximum 600
+ * @nullable
+ */
+export type KeepMonths = number | null;
+
+/**
  * The label sheet to print on, both US Letter. `square_2in` has 12 labels of 2 by 2 inches, as Avery 22806. `wide_2x4in` has 10 labels of 2 by 4 inches, as Avery 5163.
  */
 export type LabelSize = typeof LabelSize[keyof typeof LabelSize];
@@ -904,6 +912,53 @@ export interface LastReport {
   driver_id: Id;
   inspection_id: Id;
   inspection_type: InspectionType;
+}
+
+/**
+ * Keeps records whatever the retention setting is: those of a vehicle, of a range of days, or of a vehicle in a range of days. It has nothing to do with whether a vehicle may be operated. The last three are null until someone releases it.
+ */
+export interface LegalHold {
+  /**
+     * The first day that it covers. Null if there is none.
+     * @nullable
+     */
+  from_day: string | null;
+  id: Id;
+  placed_at: string;
+  placed_by: Id;
+  reason: string;
+  /** @nullable */
+  release_reason: string | null;
+  /** @nullable */
+  released_at: string | null;
+  /** @nullable */
+  released_by: string | null;
+  /**
+     * The last day that it covers. Null if there is none.
+     * @nullable
+     */
+  to_day: string | null;
+  /**
+     * Null for every vehicle.
+     * @nullable
+     */
+  vehicle_id: string | null;
+}
+
+export interface LegalHoldList {
+  items: LegalHold[];
+  next_cursor: NextCursor | null;
+}
+
+/**
+ * Only admins can read it.
+ * @minLength 1
+ * @maxLength 2000
+ */
+export type LegalHoldReason = string;
+
+export interface LegalHoldRelease {
+  reason: LegalHoldReason;
 }
 
 export interface Meta {
@@ -997,6 +1052,17 @@ export interface NewExport {
   from_day: Day;
   to_day: Day;
   vehicle_id: Id;
+}
+
+/**
+ * It needs a vehicle, a first day or a last day.
+ */
+export interface NewLegalHold {
+  from_day?: string;
+  reason: LegalHoldReason;
+  to_day?: string;
+  /** Leave it out for every vehicle. Retired vehicles are fine. */
+  vehicle_id?: string;
 }
 
 /**
@@ -1227,6 +1293,22 @@ export interface RefreshRequest {
   refresh_token: string;
 }
 
+/**
+ * How many records a run of the daily job would remove if it ran now.
+ */
+export interface RemovalCounts {
+  /** Each with its history and certifications. */
+  defects: number;
+  /** Entries about whether an inspection was done, late, missed or excused. */
+  expected_inspections: number;
+  /** Each with its scans, answers, signature and amendments. */
+  inspections: number;
+  /** Photos that only these records name. One that was sent in the last 7 days goes later. */
+  photos: number;
+  /** Drivers' signed reviews of the last report. */
+  report_reviews: number;
+}
+
 export interface ReviewedDefect {
   id: Id;
   /**
@@ -1279,6 +1361,17 @@ export interface ReportReviewSubmission {
   /** The phone's clock when it sends this request. It can differ each time the same record is sent, and the server keeps the first one. */
   phone_time_at_sync: string;
   record: ReportReviewRecord;
+}
+
+export interface Retention {
+  keep_months: KeepMonths | null;
+  next_removal: RemovalCounts;
+}
+
+export interface RetentionChange {
+  /** Needed if records would be kept for a shorter time than now. The counts from `previewRetention` that the person saw and agreed to. */
+  confirmed?: RemovalCounts;
+  keep_months: KeepMonths | null;
 }
 
 export interface ScheduledInspection {
@@ -2310,6 +2403,17 @@ export type ListInspectionsParams = {
   cursor?: CursorParameter;
 };
 
+export type ListLegalHoldsParams = {
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
 export type FinishWorkAccountSignInParams = {
   /** From the start of the sign-in. */
   state?: string;
@@ -2355,6 +2459,14 @@ export type UploadPhotoParams = {
    * @pattern ^[0-9a-f]{64}$
    */
   sha256: string;
+};
+
+export type PreviewRetentionParams = {
+  /**
+   * @minimum 4
+   * @maximum 600
+   */
+  keep_months: number;
 };
 
 export type ListSchedulesParams = {
@@ -4407,6 +4519,163 @@ export const getInspectionPdf = async (inspectionId: Id, options?: RequestInit):
 
 
 
+export type listLegalHoldsResponse200 = {
+  data: LegalHoldList
+  status: 200
+}
+
+export type listLegalHoldsResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listLegalHoldsResponseSuccess = (listLegalHoldsResponse200) & {
+  headers: Headers;
+};
+export type listLegalHoldsResponseError = (listLegalHoldsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listLegalHoldsResponse = (listLegalHoldsResponseSuccess | listLegalHoldsResponseError)
+
+export const getListLegalHoldsUrl = (params?: ListLegalHoldsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${getServerUrl()}/api/v1/legal-holds?${stringifiedParams}` : `${getServerUrl()}/api/v1/legal-holds`
+}
+
+/**
+ * Admins only. Includes those that were released. The latest comes first.
+ * @summary List the legal holds
+ */
+export const listLegalHolds = async (params?: ListLegalHoldsParams, options?: RequestInit): Promise<listLegalHoldsResponse> => {
+
+  const res = await fetch(getListLegalHoldsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listLegalHoldsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listLegalHoldsResponse
+}
+
+
+
+export type placeLegalHoldResponse201 = {
+  data: LegalHold
+  status: 201
+}
+
+export type placeLegalHoldResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 201>
+}
+
+export type placeLegalHoldResponseSuccess = (placeLegalHoldResponse201) & {
+  headers: Headers;
+};
+export type placeLegalHoldResponseError = (placeLegalHoldResponseDefault) & {
+  headers: Headers;
+};
+
+export type placeLegalHoldResponse = (placeLegalHoldResponseSuccess | placeLegalHoldResponseError)
+
+export const getPlaceLegalHoldUrl = () => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/legal-holds`
+}
+
+/**
+ * Admins only. The daily job leaves alone every record that it covers.
+ * @summary Place a legal hold
+ */
+export const placeLegalHold = async (newLegalHold: NewLegalHold, options?: RequestInit): Promise<placeLegalHoldResponse> => {
+
+  const res = await fetch(getPlaceLegalHoldUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', newLegalHold, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: placeLegalHoldResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as placeLegalHoldResponse
+}
+
+
+
+export type releaseLegalHoldResponse200 = {
+  data: LegalHold
+  status: 200
+}
+
+export type releaseLegalHoldResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type releaseLegalHoldResponseSuccess = (releaseLegalHoldResponse200) & {
+  headers: Headers;
+};
+export type releaseLegalHoldResponseError = (releaseLegalHoldResponseDefault) & {
+  headers: Headers;
+};
+
+export type releaseLegalHoldResponse = (releaseLegalHoldResponseSuccess | releaseLegalHoldResponseError)
+
+export const getReleaseLegalHoldUrl = (legalHoldId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/legal-holds/${legalHoldId}/release`
+}
+
+/**
+ * Admins only. The next run of the daily job can then remove the records. Fails with `hold_released` if someone has already released it.
+ * @summary Release a legal hold
+ */
+export const releaseLegalHold = async (legalHoldId: Id,
+    legalHoldRelease: LegalHoldRelease, options?: RequestInit): Promise<releaseLegalHoldResponse> => {
+
+  const res = await fetch(getReleaseLegalHoldUrl(legalHoldId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', legalHoldRelease, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: releaseLegalHoldResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as releaseLegalHoldResponse
+}
+
+
+
 export type getMetaResponse200 = {
   data: Meta
   status: 200
@@ -4938,6 +5207,164 @@ export const submitReportReview = async (reportReviewId: Id,
 
   const data: submitReportReviewResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as submitReportReviewResponse
+}
+
+
+
+export type getRetentionResponse200 = {
+  data: Retention
+  status: 200
+}
+
+export type getRetentionResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getRetentionResponseSuccess = (getRetentionResponse200) & {
+  headers: Headers;
+};
+export type getRetentionResponseError = (getRetentionResponseDefault) & {
+  headers: Headers;
+};
+
+export type getRetentionResponse = (getRetentionResponseSuccess | getRetentionResponseError)
+
+export const getGetRetentionUrl = () => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/retention`
+}
+
+/**
+ * Admins only. Also says what the next run of the daily job would remove.
+ * @summary Get how long records are kept
+ */
+export const getRetention = async ( options?: RequestInit): Promise<getRetentionResponse> => {
+
+  const res = await fetch(getGetRetentionUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getRetentionResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getRetentionResponse
+}
+
+
+
+export type saveRetentionResponse200 = {
+  data: Retention
+  status: 200
+}
+
+export type saveRetentionResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type saveRetentionResponseSuccess = (saveRetentionResponse200) & {
+  headers: Headers;
+};
+export type saveRetentionResponseError = (saveRetentionResponseDefault) & {
+  headers: Headers;
+};
+
+export type saveRetentionResponse = (saveRetentionResponseSuccess | saveRetentionResponseError)
+
+export const getSaveRetentionUrl = () => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/retention`
+}
+
+/**
+ * Admins only. Keeping records for a shorter time than now needs `confirmed`. Without it, or if the counts are different by now, this fails with `removal_not_confirmed` and changes nothing.
+ * @summary Change how long records are kept
+ */
+export const saveRetention = async (retentionChange: RetentionChange, options?: RequestInit): Promise<saveRetentionResponse> => {
+
+  const res = await fetch(getSaveRetentionUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', retentionChange, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: saveRetentionResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as saveRetentionResponse
+}
+
+
+
+export type previewRetentionResponse200 = {
+  data: RemovalCounts
+  status: 200
+}
+
+export type previewRetentionResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type previewRetentionResponseSuccess = (previewRetentionResponse200) & {
+  headers: Headers;
+};
+export type previewRetentionResponseError = (previewRetentionResponseDefault) & {
+  headers: Headers;
+};
+
+export type previewRetentionResponse = (previewRetentionResponseSuccess | previewRetentionResponseError)
+
+export const getPreviewRetentionUrl = (params: PreviewRetentionParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${getServerUrl()}/api/v1/retention/preview?${stringifiedParams}` : `${getServerUrl()}/api/v1/retention/preview`
+}
+
+/**
+ * Admins only. Changes nothing.
+ * @summary Count what another setting would remove
+ */
+export const previewRetention = async (params: PreviewRetentionParams, options?: RequestInit): Promise<previewRetentionResponse> => {
+
+  const res = await fetch(getPreviewRetentionUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: previewRetentionResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as previewRetentionResponse
 }
 
 
