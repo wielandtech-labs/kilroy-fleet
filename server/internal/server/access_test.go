@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
@@ -17,58 +18,69 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
 )
 
-// Walks the API definition. A new operation is closed to everyone, and fails this test,
-// until it has a rule. Public ones must say so in both places.
-func TestOperationsHaveAccessRules(t *testing.T) {
+// placeholderID is an ID in the path of an operation.
+var placeholderID = regexp.MustCompile(`\{\w+_id\}`)
+
+// operations returns every operation in the API definition by its name, as in "GET /api/v1/users".
+func operations(t *testing.T) map[string]*openapi3.Operation {
+	t.Helper()
 	loader := openapi3.NewLoader()
 	loader.IsExternalRefsAllowed = true
 	doc, err := loader.LoadFromFile("../../../api/openapi.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := newTestServer(io.Discard).Handler()
-	pathID := regexp.MustCompile(`\{\w+_id\}`)
-	defined := map[string]bool{}
+	all := map[string]*openapi3.Operation{}
 	for path, item := range doc.Paths.Map() {
 		for method, op := range item.Operations() {
-			name := method + " " + path
-			defined[name] = true
-			rule, ok := rules[name]
-			if !ok {
-				t.Errorf("%s declares no access rule", name)
-				continue
-			}
-			if public := len(*op.Security) == 0; public != rule.IsPublic() {
-				t.Errorf("%s: public in the API definition is %v, but in its rule %v", name, public, rule.IsPublic())
-			}
-			if rule.IsPublic() {
-				continue
-			}
-			target := pathID.ReplaceAllString(path, "01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3")
-			query := url.Values{}
-			for _, p := range op.Parameters { // without the required ones, the answer is 400
-				if p.Value.In == "query" && p.Value.Required {
-					value := "x"
-					if schema := p.Value.Schema.Value; schema.Type.Is(openapi3.TypeInteger) {
-						value = strconv.Itoa(int(*schema.Min))
-					}
-					query.Set(p.Value.Name, value)
-				}
-			}
-			target += "?" + query.Encode()
-			wantProblem(t, do(t, h, method, target), http.StatusUnauthorized, "unauthenticated")
+			all[method+" "+path] = op
+		}
+	}
+	return all
+}
 
-			// Someone without any role stands for every role that a rule does not name.
-			if nobody := (access.Actor{}); !rule.Allows(nobody) {
-				req := httptest.NewRequestWithContext(access.WithActor(t.Context(), nobody), method, target, nil)
-				rec := httptest.NewRecorder()
-				h.ServeHTTP(rec, req)
-				wantProblem(t, rec, http.StatusForbidden, "forbidden")
+// Walks the API definition. A new operation is closed to everyone, and fails this test,
+// until it has a rule. Public ones must say so in both places.
+func TestOperationsHaveAccessRules(t *testing.T) {
+	h := newTestServer(io.Discard).Handler()
+	defined := operations(t)
+	for name, op := range defined {
+		method, path, _ := strings.Cut(name, " ")
+		rule, ok := rules[name]
+		if !ok {
+			t.Errorf("%s declares no access rule", name)
+			continue
+		}
+		if public := len(*op.Security) == 0; public != rule.IsPublic() {
+			t.Errorf("%s: public in the API definition is %v, but in its rule %v", name, public, rule.IsPublic())
+		}
+		if rule.IsPublic() {
+			continue
+		}
+		target := placeholderID.ReplaceAllString(path, "01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3")
+		query := url.Values{}
+		for _, p := range op.Parameters { // without the required ones, the answer is 400
+			if p.Value.In == "query" && p.Value.Required {
+				value := "x"
+				if schema := p.Value.Schema.Value; schema.Type.Is(openapi3.TypeInteger) {
+					value = strconv.Itoa(int(*schema.Min))
+				}
+				query.Set(p.Value.Name, value)
 			}
+		}
+		target += "?" + query.Encode()
+		wantProblem(t, do(t, h, method, target), http.StatusUnauthorized, "unauthenticated")
+
+		// Someone without any role stands for every role that a rule does not name.
+		if nobody := (access.Actor{}); !rule.Allows(nobody) {
+			req := httptest.NewRequestWithContext(access.WithActor(t.Context(), nobody), method, target, nil)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			wantProblem(t, rec, http.StatusForbidden, "forbidden")
 		}
 	}
 	for name := range rules {
-		if !defined[name] {
+		if defined[name] == nil {
 			t.Errorf("%s has a rule, but is not in the API definition", name)
 		}
 	}

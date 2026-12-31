@@ -6,6 +6,11 @@
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 SQLC := go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.32.0
 OAPI_CODEGEN := go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
+GOVULNCHECK := go run golang.org/x/vuln/cmd/govulncheck@v1.11.0
+GITLEAKS := go run github.com/zricethezav/gitleaks/v8@v8.30.1
+# Downloads the lists of known flaws, so that it does not send anyone the list of what Kilroy uses.
+OSV_SCANNER := go run github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.8.1
+OSV_FLAGS := --config osv-scanner.toml --offline-vulnerabilities --download-offline-databases
 
 # Without cgo, no C compiler is needed.
 export CGO_ENABLED := 0
@@ -17,7 +22,7 @@ MOBILE_DEPS := mobile/node_modules/.package-lock.json
 ANDROID_APP := mobile/android/app/build/outputs/apk/release/app-release.apk
 FAKE_SCANNER_APP := mobile/android/app/build/outputs/fake-scanner/app.apk
 
-.PHONY: generate generate-db generate-api check check-generated check-licenses check-server check-web check-mobile fuzz test-integration test-browser test-self-hosting test-android test-walkaround build build-android build-android-fake-scanner build-ios image dev seed
+.PHONY: generate generate-db generate-api check check-generated check-licenses check-server check-web check-mobile fuzz test-integration test-browser test-self-hosting test-android test-walkaround build build-android build-android-fake-scanner build-ios image scan-secrets scan-dependencies scan-image dev seed
 
 generate: generate-db generate-api
 
@@ -96,6 +101,23 @@ build: $(WEB_DEPS)
 # Builds the container image for this computer.
 image:
 	docker build --file deploy/Dockerfile --tag kilroy .
+
+# Looks for passwords and keys in every commit. If it finds a real one, change that password or key first:
+# removing it from the history is not enough. .gitleaksignore lists what is no secret.
+scan-secrets:
+	$(GITLEAKS) git --no-banner --redact --verbose .
+
+# Looks for libraries with known flaws. For Go it reports only those that the code can reach.
+# osv-scanner.toml lists what is ignored, and why.
+scan-dependencies:
+	cd server && $(GOVULNCHECK) ./...
+	$(OSV_SCANNER) scan source $(OSV_FLAGS) --lockfile api/package-lock.json --lockfile web/package-lock.json --lockfile mobile/package-lock.json
+
+# Looks for known flaws in everything that the container image holds.
+scan-image: image
+	mkdir -p test-results
+	docker save kilroy --output test-results/image.tar
+	$(OSV_SCANNER) scan image $(OSV_FLAGS) --archive test-results/image.tar
 
 # Both build the driver app from app.json, in mobile/android or mobile/ios, which are not
 # in Git. No store account or signing key is needed: the results are only for testing.

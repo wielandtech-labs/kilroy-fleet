@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Known flaws
+
+# Most flaws become known while nothing changes here, so this runs every day. A pull request that touches
+# neither the libraries nor the image is not held up by a flaw that was found since. ci.yml looks for secrets.
+on:
+  pull_request:
+    paths: &paths
+      - '**/package-lock.json'
+      - server/go.mod
+      - server/go.sum
+      - deploy/Dockerfile
+      - osv-scanner.toml
+      - Makefile
+      - .github/workflows/security.yml
+  push:
+    branches: [main]
+    paths: *paths
+  schedule:
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push replaces the run of its pull request. On main every run finishes.
+concurrency:
+  group: security-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [scan-dependencies, scan-image]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache: false
+      - run: make ${{ matrix.target }}

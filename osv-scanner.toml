@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Known flaws that `make scan-dependencies` and `make scan-image` leave out, each with its reason. After the
+# date they count again, so that someone looks whether there is an update by then.
+
+# Tools that build and test the driver app use these. They run only on files of this repository, and are
+# not part of the app. Expo and Jest ask for these old versions.
+[[IgnoredVulns]]
+id = "GHSA-3g3m-2fjr-6pw4" # glob
+ignoreUntil = 2027-03-31
+reason = "Only in Jest, which looks for files of this repository."
+
+[[IgnoredVulns]]
+id = "GHSA-ph72-6qx5-m2gq" # glob
+ignoreUntil = 2027-03-31
+reason = "Only in Jest, which looks for files of this repository."
+
+[[IgnoredVulns]]
+id = "GHSA-w4g8-mp59-hhc3" # glob
+ignoreUntil = 2027-03-31
+reason = "Only in Jest, which looks for files of this repository."
+
+[[IgnoredVulns]]
+id = "GHSA-qxr8-q827-836c" # glob
+ignoreUntil = 2027-03-31
+reason = "Only in Jest, which looks for files of this repository."
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4" # minimatch
+ignoreUntil = 2027-03-31
+reason = "Only in Jest and Expo's build tools, with patterns from this repository."
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249" # minimatch
+ignoreUntil = 2027-03-31
+reason = "Only in Jest and Expo's build tools, with patterns from this repository."
+
+[[IgnoredVulns]]
+id = "GHSA-wp8c-jm64-5g84" # parse5
+ignoreUntil = 2027-03-31
+reason = "Only in the tests of the app, which parse no HTML from elsewhere."
+
+# BusyBox comes with Alpine. The packages are fixed, but the image alpine:3.25 does not have them yet.
+# The container uses it for the health check only, which asks the server at a fixed address.
+[[IgnoredVulns]]
+id = "ALPINE-CVE-2025-60876" # wget
+ignoreUntil = 2027-01-31
+reason = "The health check asks a fixed address."
+
+[[IgnoredVulns]]
+id = "ALPINE-CVE-2026-124747" # wget over FTP
+ignoreUntil = 2027-01-31
+reason = "Nothing uses FTP."
+
+[[IgnoredVulns]]
+id = "ALPINE-CVE-2026-38753" # awk
+ignoreUntil = 2027-01-31
+reason = "Nothing runs awk."
+
+[[IgnoredVulns]]
+id = "ALPINE-CVE-2026-38755" # sh
+ignoreUntil = 2027-01-31
+reason = "The shell runs only the health check."

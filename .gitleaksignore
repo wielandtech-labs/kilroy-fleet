@@ -1,0 +1,2 @@
+# The example signature in the Standard Webhooks specification, which a test checks. It is public.
+cc08d7e1c3e38d6a420e044c221b56e87d383da87f8868521fd3f9535f9b71c9:server/internal/webhooks/guide_test.go:generic-api-key:25

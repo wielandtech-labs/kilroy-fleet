@@ -10,6 +10,7 @@ The project is at an early stage: this repository holds the plan, the base of th
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Milestones, issues and what each one needs first |
 | [docs/CONTRACTS.md](docs/CONTRACTS.md) | Shared names, verdict rules and status changes |
 | [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) | How to install, upgrade, back up and restore your own server |
+| [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | How someone could cheat or break in, what stops them and what does not |
 | [AGENTS.md](AGENTS.md) | Instructions for coding agents |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to build, test and submit a change |
 | [SECURITY.md](SECURITY.md) | How to report a security problem |
