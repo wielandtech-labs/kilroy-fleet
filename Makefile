@@ -113,11 +113,12 @@ scan-dependencies:
 	cd server && $(GOVULNCHECK) ./...
 	$(OSV_SCANNER) scan source $(OSV_FLAGS) --lockfile api/package-lock.json --lockfile web/package-lock.json --lockfile mobile/package-lock.json
 
-# Looks for known flaws in everything that the container image holds.
+# Looks for known flaws in everything that the container image holds. The plugin that is off asks deps.dev
+# which image this one is built on, which changes nothing in the result.
 scan-image: image
 	mkdir -p test-results
 	docker save kilroy --output test-results/image.tar
-	$(OSV_SCANNER) scan image $(OSV_FLAGS) --archive test-results/image.tar
+	$(OSV_SCANNER) scan image $(OSV_FLAGS) --x-disable-plugins baseimage --archive test-results/image.tar
 
 # Both build the driver app from app.json, in mobile/android or mobile/ios, which are not
 # in Git. No store account or signing key is needed: the results are only for testing.
