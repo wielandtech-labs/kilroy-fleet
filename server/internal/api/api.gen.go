@@ -6,6 +6,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -53,6 +54,321 @@ func (e AnswerResult) Valid() bool {
 	case AnswerResultNotApplicable:
 		return true
 	case AnswerResultOk:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditAction.
+const (
+	AuditActionBackupCreated                  AuditAction = "backup.created"
+	AuditActionBackupRestored                 AuditAction = "backup.restored"
+	AuditActionDefectAssigned                 AuditAction = "defect.assigned"
+	AuditActionDefectCertified                AuditAction = "defect.certified"
+	AuditActionDefectCommented                AuditAction = "defect.commented"
+	AuditActionDefectReported                 AuditAction = "defect.reported"
+	AuditActionDefectSeverityChanged          AuditAction = "defect.severity_changed"
+	AuditActionDefectStatusChanged            AuditAction = "defect.status_changed"
+	AuditActionDefectStillPresent             AuditAction = "defect.still_present"
+	AuditActionDefectWorkRecorded             AuditAction = "defect.work_recorded"
+	AuditActionDeviceRevoked                  AuditAction = "device.revoked"
+	AuditActionExpectedInspectionExcuseUndone AuditAction = "expected_inspection.excuse_undone"
+	AuditActionExpectedInspectionExcused      AuditAction = "expected_inspection.excused"
+	AuditActionExportCreated                  AuditAction = "export.created"
+	AuditActionInspectionAmended              AuditAction = "inspection.amended"
+	AuditActionInspectionSubmitted            AuditAction = "inspection.submitted"
+	AuditActionInspectionVerdictsRecomputed   AuditAction = "inspection.verdicts_recomputed"
+	AuditActionLegalHoldPlaced                AuditAction = "legal_hold.placed"
+	AuditActionLegalHoldReleased              AuditAction = "legal_hold.released"
+	AuditActionOrgCreated                     AuditAction = "org.created"
+	AuditActionPhoneEnrolled                  AuditAction = "phone.enrolled"
+	AuditActionPhoneRemoved                   AuditAction = "phone.removed"
+	AuditActionReportReviewed                 AuditAction = "report.reviewed"
+	AuditActionRetentionChanged               AuditAction = "retention.changed"
+	AuditActionRetentionConfirmed             AuditAction = "retention.confirmed"
+	AuditActionScheduleCreated                AuditAction = "schedule.created"
+	AuditActionScheduleDeleted                AuditAction = "schedule.deleted"
+	AuditActionScheduleUpdated                AuditAction = "schedule.updated"
+	AuditActionSignInSettingsUpdated          AuditAction = "sign_in_settings.updated"
+	AuditActionSiteCreated                    AuditAction = "site.created"
+	AuditActionSiteHolidayCreated             AuditAction = "site_holiday.created"
+	AuditActionSiteHolidayDeleted             AuditAction = "site_holiday.deleted"
+	AuditActionSiteReactivated                AuditAction = "site.reactivated"
+	AuditActionSiteRetired                    AuditAction = "site.retired"
+	AuditActionSiteUpdated                    AuditAction = "site.updated"
+	AuditActionTagAssigned                    AuditAction = "tag.assigned"
+	AuditActionTagCreated                     AuditAction = "tag.created"
+	AuditActionTagRepairTaskClosed            AuditAction = "tag_repair_task.closed"
+	AuditActionTagRetired                     AuditAction = "tag.retired"
+	AuditActionTemplateDraftCreated           AuditAction = "template_draft.created"
+	AuditActionTemplateDraftUpdated           AuditAction = "template_draft.updated"
+	AuditActionTemplateVersionPublished       AuditAction = "template_version.published"
+	AuditActionUnusedDayCreated               AuditAction = "unused_day.created"
+	AuditActionUnusedDayDeleted               AuditAction = "unused_day.deleted"
+	AuditActionUserAlertsChanged              AuditAction = "user.alerts_changed"
+	AuditActionUserCreated                    AuditAction = "user.created"
+	AuditActionUserDeactivated                AuditAction = "user.deactivated"
+	AuditActionUserPasswordChanged            AuditAction = "user.password_changed"
+	AuditActionUserPasswordReset              AuditAction = "user.password_reset"
+	AuditActionUserPasswordResetIssued        AuditAction = "user.password_reset_issued"
+	AuditActionUserPinChosen                  AuditAction = "user.pin_chosen"
+	AuditActionUserPinIssued                  AuditAction = "user.pin_issued"
+	AuditActionUserPinRemoved                 AuditAction = "user.pin_removed"
+	AuditActionUserReactivated                AuditAction = "user.reactivated"
+	AuditActionUserUpdated                    AuditAction = "user.updated"
+	AuditActionUserWorkAccountLinked          AuditAction = "user.work_account_linked"
+	AuditActionUserWorkAccountUnlinked        AuditAction = "user.work_account_unlinked"
+	AuditActionVehicleCreated                 AuditAction = "vehicle.created"
+	AuditActionVehicleHeld                    AuditAction = "vehicle.held"
+	AuditActionVehicleHoldReleased            AuditAction = "vehicle.hold_released"
+	AuditActionVehicleReactivated             AuditAction = "vehicle.reactivated"
+	AuditActionVehicleRecordsRemoved          AuditAction = "vehicle.records_removed"
+	AuditActionVehicleRetired                 AuditAction = "vehicle.retired"
+	AuditActionVehicleTypeCreated             AuditAction = "vehicle_type.created"
+	AuditActionVehicleTypeUpdated             AuditAction = "vehicle_type.updated"
+	AuditActionVehicleUpdated                 AuditAction = "vehicle.updated"
+	AuditActionWebhookCreated                 AuditAction = "webhook.created"
+	AuditActionWebhookDeleted                 AuditAction = "webhook.deleted"
+	AuditActionWebhookUpdated                 AuditAction = "webhook.updated"
+)
+
+// Valid indicates whether the value is a known member of the AuditAction enum.
+func (e AuditAction) Valid() bool {
+	switch e {
+	case AuditActionBackupCreated:
+		return true
+	case AuditActionBackupRestored:
+		return true
+	case AuditActionDefectAssigned:
+		return true
+	case AuditActionDefectCertified:
+		return true
+	case AuditActionDefectCommented:
+		return true
+	case AuditActionDefectReported:
+		return true
+	case AuditActionDefectSeverityChanged:
+		return true
+	case AuditActionDefectStatusChanged:
+		return true
+	case AuditActionDefectStillPresent:
+		return true
+	case AuditActionDefectWorkRecorded:
+		return true
+	case AuditActionDeviceRevoked:
+		return true
+	case AuditActionExpectedInspectionExcuseUndone:
+		return true
+	case AuditActionExpectedInspectionExcused:
+		return true
+	case AuditActionExportCreated:
+		return true
+	case AuditActionInspectionAmended:
+		return true
+	case AuditActionInspectionSubmitted:
+		return true
+	case AuditActionInspectionVerdictsRecomputed:
+		return true
+	case AuditActionLegalHoldPlaced:
+		return true
+	case AuditActionLegalHoldReleased:
+		return true
+	case AuditActionOrgCreated:
+		return true
+	case AuditActionPhoneEnrolled:
+		return true
+	case AuditActionPhoneRemoved:
+		return true
+	case AuditActionReportReviewed:
+		return true
+	case AuditActionRetentionChanged:
+		return true
+	case AuditActionRetentionConfirmed:
+		return true
+	case AuditActionScheduleCreated:
+		return true
+	case AuditActionScheduleDeleted:
+		return true
+	case AuditActionScheduleUpdated:
+		return true
+	case AuditActionSignInSettingsUpdated:
+		return true
+	case AuditActionSiteCreated:
+		return true
+	case AuditActionSiteHolidayCreated:
+		return true
+	case AuditActionSiteHolidayDeleted:
+		return true
+	case AuditActionSiteReactivated:
+		return true
+	case AuditActionSiteRetired:
+		return true
+	case AuditActionSiteUpdated:
+		return true
+	case AuditActionTagAssigned:
+		return true
+	case AuditActionTagCreated:
+		return true
+	case AuditActionTagRepairTaskClosed:
+		return true
+	case AuditActionTagRetired:
+		return true
+	case AuditActionTemplateDraftCreated:
+		return true
+	case AuditActionTemplateDraftUpdated:
+		return true
+	case AuditActionTemplateVersionPublished:
+		return true
+	case AuditActionUnusedDayCreated:
+		return true
+	case AuditActionUnusedDayDeleted:
+		return true
+	case AuditActionUserAlertsChanged:
+		return true
+	case AuditActionUserCreated:
+		return true
+	case AuditActionUserDeactivated:
+		return true
+	case AuditActionUserPasswordChanged:
+		return true
+	case AuditActionUserPasswordReset:
+		return true
+	case AuditActionUserPasswordResetIssued:
+		return true
+	case AuditActionUserPinChosen:
+		return true
+	case AuditActionUserPinIssued:
+		return true
+	case AuditActionUserPinRemoved:
+		return true
+	case AuditActionUserReactivated:
+		return true
+	case AuditActionUserUpdated:
+		return true
+	case AuditActionUserWorkAccountLinked:
+		return true
+	case AuditActionUserWorkAccountUnlinked:
+		return true
+	case AuditActionVehicleCreated:
+		return true
+	case AuditActionVehicleHeld:
+		return true
+	case AuditActionVehicleHoldReleased:
+		return true
+	case AuditActionVehicleReactivated:
+		return true
+	case AuditActionVehicleRecordsRemoved:
+		return true
+	case AuditActionVehicleRetired:
+		return true
+	case AuditActionVehicleTypeCreated:
+		return true
+	case AuditActionVehicleTypeUpdated:
+		return true
+	case AuditActionVehicleUpdated:
+		return true
+	case AuditActionWebhookCreated:
+		return true
+	case AuditActionWebhookDeleted:
+		return true
+	case AuditActionWebhookUpdated:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditActorKind.
+const (
+	AuditActorKindCommandLine AuditActorKind = "command_line"
+	AuditActorKindSystem      AuditActorKind = "system"
+	AuditActorKindUser        AuditActorKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the AuditActorKind enum.
+func (e AuditActorKind) Valid() bool {
+	switch e {
+	case AuditActorKindCommandLine:
+		return true
+	case AuditActorKindSystem:
+		return true
+	case AuditActorKindUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AuditRecordKind.
+const (
+	AuditRecordKindDefect             AuditRecordKind = "defect"
+	AuditRecordKindDevice             AuditRecordKind = "device"
+	AuditRecordKindExpectedInspection AuditRecordKind = "expected_inspection"
+	AuditRecordKindExport             AuditRecordKind = "export"
+	AuditRecordKindInspection         AuditRecordKind = "inspection"
+	AuditRecordKindLegalHold          AuditRecordKind = "legal_hold"
+	AuditRecordKindOrg                AuditRecordKind = "org"
+	AuditRecordKindPhone              AuditRecordKind = "phone"
+	AuditRecordKindReportReview       AuditRecordKind = "report_review"
+	AuditRecordKindSchedule           AuditRecordKind = "schedule"
+	AuditRecordKindSite               AuditRecordKind = "site"
+	AuditRecordKindSiteHoliday        AuditRecordKind = "site_holiday"
+	AuditRecordKindTag                AuditRecordKind = "tag"
+	AuditRecordKindTagRepairTask      AuditRecordKind = "tag_repair_task"
+	AuditRecordKindTemplateDraft      AuditRecordKind = "template_draft"
+	AuditRecordKindTemplateVersion    AuditRecordKind = "template_version"
+	AuditRecordKindUnusedDay          AuditRecordKind = "unused_day"
+	AuditRecordKindUser               AuditRecordKind = "user"
+	AuditRecordKindVehicle            AuditRecordKind = "vehicle"
+	AuditRecordKindVehicleType        AuditRecordKind = "vehicle_type"
+	AuditRecordKindWebhook            AuditRecordKind = "webhook"
+)
+
+// Valid indicates whether the value is a known member of the AuditRecordKind enum.
+func (e AuditRecordKind) Valid() bool {
+	switch e {
+	case AuditRecordKindDefect:
+		return true
+	case AuditRecordKindDevice:
+		return true
+	case AuditRecordKindExpectedInspection:
+		return true
+	case AuditRecordKindExport:
+		return true
+	case AuditRecordKindInspection:
+		return true
+	case AuditRecordKindLegalHold:
+		return true
+	case AuditRecordKindOrg:
+		return true
+	case AuditRecordKindPhone:
+		return true
+	case AuditRecordKindReportReview:
+		return true
+	case AuditRecordKindSchedule:
+		return true
+	case AuditRecordKindSite:
+		return true
+	case AuditRecordKindSiteHoliday:
+		return true
+	case AuditRecordKindTag:
+		return true
+	case AuditRecordKindTagRepairTask:
+		return true
+	case AuditRecordKindTemplateDraft:
+		return true
+	case AuditRecordKindTemplateVersion:
+		return true
+	case AuditRecordKindUnusedDay:
+		return true
+	case AuditRecordKindUser:
+		return true
+	case AuditRecordKindVehicle:
+		return true
+	case AuditRecordKindVehicleType:
+		return true
+	case AuditRecordKindWebhook:
 		return true
 	default:
 		return false
@@ -879,6 +1195,56 @@ type AppSession struct {
 	RefreshToken string `json:"refresh_token"`
 	User         User   `json:"user"`
 }
+
+// AuditAction What was done. The server writes no entry with another action.
+type AuditAction string
+
+// AuditActorKind `command_line` is someone who ran a command on the server itself. `system` is the server, in a job that nobody started.
+type AuditActorKind string
+
+// AuditEntry defines model for AuditEntry.
+type AuditEntry struct {
+	// Action What was done. The server writes no entry with another action.
+	Action AuditAction `json:"action"`
+
+	// ActorId The user who did it. Only set if the actor is a `user`.
+	ActorId *Id `json:"actor_id,omitempty"`
+
+	// ActorKind `command_line` is someone who ran a command on the server itself. `system` is the server, in a job that nobody started.
+	ActorKind AuditActorKind `json:"actor_kind"`
+
+	// After The values after the change, in the form of `before`.
+	After *json.RawMessage `json:"after,omitempty"`
+	At    time.Time        `json:"at"`
+
+	// Before The values before the change, usually an object. What it holds depends on the action. Never a password, token, PIN, key or signature. Not set if there was nothing.
+	Before *json.RawMessage `json:"before,omitempty"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// RecordId The record may be deleted by now.
+	RecordId Id `json:"record_id"`
+
+	// RecordKind The kind of record that an entry is about.
+	RecordKind AuditRecordKind `json:"record_kind"`
+
+	// VehicleId The vehicle that the record belongs to. Not set if there is none, or if the record is gone and the entry does not name its vehicle.
+	VehicleId *Id `json:"vehicle_id,omitempty"`
+}
+
+// AuditLog defines model for AuditLog.
+type AuditLog struct {
+	Items []AuditEntry `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// AuditRecordKind The kind of record that an entry is about.
+type AuditRecordKind string
 
 // Certification defines model for Certification.
 type Certification struct {
@@ -3660,6 +4026,33 @@ type Limit = int
 // Error An error, as RFC 9457 problem details.
 type Error = Problem
 
+// ListAuditEntriesParams defines parameters for ListAuditEntries.
+type ListAuditEntriesParams struct {
+	// From Leave out entries before this time.
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// Until Leave out entries at this time or later.
+	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
+
+	// ActorId Leave out what others than this user did.
+	ActorId *Id `form:"actor_id,omitempty" json:"actor_id,omitempty"`
+
+	// ActorKind Leave out what other kinds of actors did.
+	ActorKind *AuditActorKind `form:"actor_kind,omitempty" json:"actor_kind,omitempty"`
+
+	// Action Leave out other actions.
+	Action *AuditAction `form:"action,omitempty" json:"action,omitempty"`
+
+	// RecordId Leave out entries about other records. Entries about the defects or inspections of a vehicle are about those records, and not about the vehicle.
+	RecordId *Id `form:"record_id,omitempty" json:"record_id,omitempty"`
+
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // CountDefectsParams defines parameters for CountDefects.
 type CountDefectsParams struct {
 	// Severity Leave out defects with another severity.
@@ -4291,6 +4684,9 @@ type ServerInterface interface {
 	// SignInWorkAccount Finish signing in to the driver app with a work account
 	// (POST /api/v1/app-session/work-account)
 	SignInWorkAccount(w http.ResponseWriter, r *http.Request)
+	// ListAuditEntries List the audit log
+	// (GET /api/v1/audit-log)
+	ListAuditEntries(w http.ResponseWriter, r *http.Request, params ListAuditEntriesParams)
 	// ListCertificationStatements Get the statements to sign
 	// (GET /api/v1/certification-statements)
 	ListCertificationStatements(w http.ResponseWriter, r *http.Request)
@@ -4668,6 +5064,12 @@ func (_ Unimplemented) RefreshAppSession(w http.ResponseWriter, r *http.Request)
 // SignInWorkAccount Finish signing in to the driver app with a work account
 // (POST /api/v1/app-session/work-account)
 func (_ Unimplemented) SignInWorkAccount(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListAuditEntries List the audit log
+// (GET /api/v1/audit-log)
+func (_ Unimplemented) ListAuditEntries(w http.ResponseWriter, r *http.Request, params ListAuditEntriesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -5429,6 +5831,130 @@ func (siw *ServerInterfaceWrapper) SignInWorkAccount(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SignInWorkAccount(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAuditEntries operation middleware
+func (siw *ServerInterfaceWrapper) ListAuditEntries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAuditEntriesParams
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "until" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "until", r.URL.Query(), &params.Until, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "until"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "until", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "actor_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "actor_id", r.URL.Query(), &params.ActorId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "actor_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "actor_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "actor_kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "actor_kind", r.URL.Query(), &params.ActorKind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "actor_kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "actor_kind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "action" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "action", r.URL.Query(), &params.Action, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "action"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "action", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "record_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "record_id", r.URL.Query(), &params.RecordId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "record_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "record_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAuditEntries(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9609,6 +10135,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v1/app-session/work-account", wrapper.SignInWorkAccount)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/audit-log", wrapper.ListAuditEntries)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/certification-statements", wrapper.ListCertificationStatements)
 	})
 	r.Group(func(r chi.Router) {
@@ -10110,6 +10639,45 @@ type SignInWorkAccountdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response SignInWorkAccountdefaultApplicationProblemPlusJSONResponse) VisitSignInWorkAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAuditEntriesRequestObject struct {
+	Params ListAuditEntriesParams
+}
+
+type ListAuditEntriesResponseObject interface {
+	VisitListAuditEntriesResponse(w http.ResponseWriter) error
+}
+
+type ListAuditEntries200JSONResponse AuditLog
+
+func (response ListAuditEntries200JSONResponse) VisitListAuditEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAuditEntriesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListAuditEntriesdefaultApplicationProblemPlusJSONResponse) VisitListAuditEntriesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -14834,6 +15402,9 @@ type StrictServerInterface interface {
 	// SignInWorkAccount Finish signing in to the driver app with a work account
 	// (POST /api/v1/app-session/work-account)
 	SignInWorkAccount(ctx context.Context, request SignInWorkAccountRequestObject) (SignInWorkAccountResponseObject, error)
+	// ListAuditEntries List the audit log
+	// (GET /api/v1/audit-log)
+	ListAuditEntries(ctx context.Context, request ListAuditEntriesRequestObject) (ListAuditEntriesResponseObject, error)
 	// ListCertificationStatements Get the statements to sign
 	// (GET /api/v1/certification-statements)
 	ListCertificationStatements(ctx context.Context, request ListCertificationStatementsRequestObject) (ListCertificationStatementsResponseObject, error)
@@ -15346,6 +15917,32 @@ func (sh *strictHandler) SignInWorkAccount(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SignInWorkAccountResponseObject); ok {
 		if err := validResponse.VisitSignInWorkAccountResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAuditEntries operation middleware
+func (sh *strictHandler) ListAuditEntries(w http.ResponseWriter, r *http.Request, params ListAuditEntriesParams) {
+	var request ListAuditEntriesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAuditEntries(ctx, request.(ListAuditEntriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAuditEntries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAuditEntriesResponseObject); ok {
+		if err := validResponse.VisitListAuditEntriesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
 )
 
@@ -34,7 +35,7 @@ func User(id uuid.UUID) Actor { return Actor{kind: "user", id: &id} }
 type Entry struct {
 	OrgID  uuid.UUID
 	Actor  Actor
-	Action string // such as "user.created"
+	Action string // one of api.AuditAction, so that the audit log can show it
 	Target Target
 	At     time.Time
 
@@ -46,13 +47,16 @@ type Entry struct {
 
 // Target is the record that changed.
 type Target struct {
-	Kind string // such as "user"
+	Kind string // one of api.AuditRecordKind
 	ID   uuid.UUID
 }
 
 // Write adds an entry in the caller's transaction, so that a change and its entry are
 // saved together or not at all.
 func Write(ctx context.Context, tx pgx.Tx, e Entry) error {
+	if !api.AuditAction(e.Action).Valid() || !api.AuditRecordKind(e.Target.Kind).Valid() {
+		return fmt.Errorf("the API definition has no audit action %q or no record kind %q", e.Action, e.Target.Kind)
+	}
 	before, err := encode(e.Before)
 	if err != nil {
 		return err

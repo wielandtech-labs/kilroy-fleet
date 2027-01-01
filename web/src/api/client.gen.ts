@@ -138,6 +138,155 @@ export interface AppSession {
   user: User;
 }
 
+/**
+ * What was done. The server writes no entry with another action.
+ */
+export type AuditAction = typeof AuditAction[keyof typeof AuditAction];
+
+
+export const AuditAction = {
+  orgcreated: 'org.created',
+  usercreated: 'user.created',
+  userupdated: 'user.updated',
+  userdeactivated: 'user.deactivated',
+  userreactivated: 'user.reactivated',
+  userpassword_reset_issued: 'user.password_reset_issued',
+  userpassword_reset: 'user.password_reset',
+  userpassword_changed: 'user.password_changed',
+  userpin_issued: 'user.pin_issued',
+  userpin_chosen: 'user.pin_chosen',
+  userpin_removed: 'user.pin_removed',
+  userwork_account_linked: 'user.work_account_linked',
+  userwork_account_unlinked: 'user.work_account_unlinked',
+  useralerts_changed: 'user.alerts_changed',
+  devicerevoked: 'device.revoked',
+  phoneenrolled: 'phone.enrolled',
+  phoneremoved: 'phone.removed',
+  sign_in_settingsupdated: 'sign_in_settings.updated',
+  vehiclecreated: 'vehicle.created',
+  vehicleupdated: 'vehicle.updated',
+  vehicleretired: 'vehicle.retired',
+  vehiclereactivated: 'vehicle.reactivated',
+  vehicleheld: 'vehicle.held',
+  vehiclehold_released: 'vehicle.hold_released',
+  vehiclerecords_removed: 'vehicle.records_removed',
+  vehicle_typecreated: 'vehicle_type.created',
+  vehicle_typeupdated: 'vehicle_type.updated',
+  sitecreated: 'site.created',
+  siteupdated: 'site.updated',
+  siteretired: 'site.retired',
+  sitereactivated: 'site.reactivated',
+  template_draftcreated: 'template_draft.created',
+  template_draftupdated: 'template_draft.updated',
+  template_versionpublished: 'template_version.published',
+  tagcreated: 'tag.created',
+  tagassigned: 'tag.assigned',
+  tagretired: 'tag.retired',
+  tag_repair_taskclosed: 'tag_repair_task.closed',
+  schedulecreated: 'schedule.created',
+  scheduleupdated: 'schedule.updated',
+  scheduledeleted: 'schedule.deleted',
+  site_holidaycreated: 'site_holiday.created',
+  site_holidaydeleted: 'site_holiday.deleted',
+  unused_daycreated: 'unused_day.created',
+  unused_daydeleted: 'unused_day.deleted',
+  expected_inspectionexcused: 'expected_inspection.excused',
+  expected_inspectionexcuse_undone: 'expected_inspection.excuse_undone',
+  inspectionsubmitted: 'inspection.submitted',
+  inspectionamended: 'inspection.amended',
+  inspectionverdicts_recomputed: 'inspection.verdicts_recomputed',
+  reportreviewed: 'report.reviewed',
+  defectreported: 'defect.reported',
+  defectstill_present: 'defect.still_present',
+  defectstatus_changed: 'defect.status_changed',
+  defectseverity_changed: 'defect.severity_changed',
+  defectassigned: 'defect.assigned',
+  defectcommented: 'defect.commented',
+  defectwork_recorded: 'defect.work_recorded',
+  defectcertified: 'defect.certified',
+  exportcreated: 'export.created',
+  webhookcreated: 'webhook.created',
+  webhookupdated: 'webhook.updated',
+  webhookdeleted: 'webhook.deleted',
+  retentionchanged: 'retention.changed',
+  retentionconfirmed: 'retention.confirmed',
+  legal_holdplaced: 'legal_hold.placed',
+  legal_holdreleased: 'legal_hold.released',
+  backupcreated: 'backup.created',
+  backuprestored: 'backup.restored',
+} as const;
+
+/**
+ * `command_line` is someone who ran a command on the server itself. `system` is the server, in a job that nobody started.
+ */
+export type AuditActorKind = typeof AuditActorKind[keyof typeof AuditActorKind];
+
+
+export const AuditActorKind = {
+  user: 'user',
+  command_line: 'command_line',
+  system: 'system',
+} as const;
+
+/**
+ * The kind of record that an entry is about.
+ */
+export type AuditRecordKind = typeof AuditRecordKind[keyof typeof AuditRecordKind];
+
+
+export const AuditRecordKind = {
+  org: 'org',
+  user: 'user',
+  device: 'device',
+  phone: 'phone',
+  vehicle: 'vehicle',
+  vehicle_type: 'vehicle_type',
+  site: 'site',
+  template_draft: 'template_draft',
+  template_version: 'template_version',
+  tag: 'tag',
+  tag_repair_task: 'tag_repair_task',
+  schedule: 'schedule',
+  site_holiday: 'site_holiday',
+  unused_day: 'unused_day',
+  expected_inspection: 'expected_inspection',
+  inspection: 'inspection',
+  report_review: 'report_review',
+  defect: 'defect',
+  export: 'export',
+  webhook: 'webhook',
+  legal_hold: 'legal_hold',
+} as const;
+
+export interface AuditEntry {
+  action: AuditAction;
+  /** The user who did it. Only set if the actor is a `user`. */
+  actor_id?: Id;
+  actor_kind: AuditActorKind;
+  /** The values after the change, in the form of `before`. */
+  after?: unknown;
+  at: string;
+  /** The values before the change, usually an object. What it holds depends on the action. Never a password, token, PIN, key or signature. Not set if there was nothing. */
+  before?: unknown;
+  id: Id;
+  /** The record may be deleted by now. */
+  record_id: Id;
+  record_kind: AuditRecordKind;
+  /** The vehicle that the record belongs to. Not set if there is none, or if the record is gone and the entry does not name its vehicle. */
+  vehicle_id?: Id;
+}
+
+/**
+ * Send this as `cursor` to get the next page. Null on the last page.
+ * @nullable
+ */
+export type NextCursor = string | null;
+
+export interface AuditLog {
+  items: AuditEntry[];
+  next_cursor: NextCursor | null;
+}
+
 export type CertificationKind = typeof CertificationKind[keyof typeof CertificationKind];
 
 
@@ -395,12 +544,6 @@ export interface DefectDetail {
   /** The whole history, the oldest event first. Replaying it gives the defect's status, severity and assignee. */
   events: DefectEvent[];
 }
-
-/**
- * Send this as `cursor` to get the next page. Null on the last page.
- * @nullable
- */
-export type NextCursor = string | null;
 
 export interface DefectList {
   items: Defect[];
@@ -2243,6 +2386,29 @@ export type CursorParameter = string;
  */
 export type LimitParameter = number;
 
+export type ListAuditEntriesParams = {
+  /** Leave out entries before this time. */
+  from?: string;
+  /** Leave out entries at this time or later. */
+  until?: string;
+  /** Leave out what others than this user did. */
+  actor_id?: Id;
+  /** Leave out what other kinds of actors did. */
+  actor_kind?: AuditActorKind;
+  /** Leave out other actions. */
+  action?: AuditAction;
+  /** Leave out entries about other records. Entries about the defects or inspections of a vehicle are about those records, and not about the vehicle. */
+  record_id?: Id;
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
 export type CountDefectsParams = {
   /** Leave out defects with another severity. */
   severity?: DefectSeverity;
@@ -2930,6 +3096,64 @@ export const signInWorkAccount = async (workAccountCode: WorkAccountCode, option
 
   const data: signInWorkAccountResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as signInWorkAccountResponse
+}
+
+
+
+export type listAuditEntriesResponse200 = {
+  data: AuditLog
+  status: 200
+}
+
+export type listAuditEntriesResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listAuditEntriesResponseSuccess = (listAuditEntriesResponse200) & {
+  headers: Headers;
+};
+export type listAuditEntriesResponseError = (listAuditEntriesResponseDefault) & {
+  headers: Headers;
+};
+
+export type listAuditEntriesResponse = (listAuditEntriesResponseSuccess | listAuditEntriesResponseError)
+
+export const getListAuditEntriesUrl = (params?: ListAuditEntriesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/audit-log?${stringifiedParams}` : `/api/v1/audit-log`
+}
+
+/**
+ * Admins only. Every administrative and compliance action, the latest first. Nobody can change or remove an entry.
+ * @summary List the audit log
+ */
+export const listAuditEntries = async (params?: ListAuditEntriesParams, options?: RequestInit): Promise<listAuditEntriesResponse> => {
+
+  const res = await fetch(getListAuditEntriesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listAuditEntriesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listAuditEntriesResponse
 }
 
 

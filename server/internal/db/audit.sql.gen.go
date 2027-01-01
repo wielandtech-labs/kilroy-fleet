@@ -12,6 +12,22 @@ import (
 	"github.com/google/uuid"
 )
 
+const getAuditEntryTime = `-- name: GetAuditEntryTime :one
+SELECT at FROM audit_entries WHERE org_id = $1 AND id = $2
+`
+
+type GetAuditEntryTimeParams struct {
+	OrgID uuid.UUID
+	ID    uuid.UUID
+}
+
+func (q *Queries) GetAuditEntryTime(ctx context.Context, arg GetAuditEntryTimeParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, getAuditEntryTime, arg.OrgID, arg.ID)
+	var at time.Time
+	err := row.Scan(&at)
+	return at, err
+}
+
 const insertAuditEntry = `-- name: InsertAuditEntry :exec
 
 INSERT INTO audit_entries (id, org_id, at, actor_kind, actor_id, action, target_kind, target_id, before, after)
@@ -46,4 +62,100 @@ func (q *Queries) InsertAuditEntry(ctx context.Context, arg InsertAuditEntryPara
 		arg.After,
 	)
 	return err
+}
+
+const listAuditEntries = `-- name: ListAuditEntries :many
+SELECT e.id, e.at, e.actor_kind, e.actor_id, e.action, e.target_kind, e.target_id, e.before, e.after, v.id AS vehicle_id
+FROM (
+  SELECT id, org_id, at, actor_kind, actor_id, action, target_kind, target_id, before, after FROM audit_entries a
+  WHERE a.org_id = $1
+    AND ($2::timestamptz IS NULL OR a.at >= $2)
+    AND ($3::timestamptz IS NULL OR a.at < $3)
+    AND ($4::uuid IS NULL OR a.actor_id = $4)
+    AND ($5::text IS NULL OR a.actor_kind = $5)
+    AND ($6::text IS NULL OR a.action = $6)
+    AND ($7::uuid IS NULL OR a.target_id = $7)
+    AND ($8::timestamptz IS NULL
+      OR (a.at, a.id) < ($8, $9::uuid))
+  ORDER BY a.at DESC, a.id DESC
+  LIMIT $10
+) e
+  LEFT JOIN defects d ON e.target_kind = 'defect' AND d.org_id = e.org_id AND d.id = e.target_id
+  LEFT JOIN inspections i ON e.target_kind = 'inspection' AND i.org_id = e.org_id AND i.id = e.target_id
+  LEFT JOIN vehicles v ON v.org_id = e.org_id AND v.id = CASE
+    WHEN e.target_kind = 'vehicle' THEN e.target_id
+    ELSE coalesce(d.vehicle_id, i.vehicle_id, (e.after->>'vehicle_id')::uuid, (e.before->>'vehicle_id')::uuid)
+  END
+ORDER BY e.at DESC, e.id DESC
+`
+
+type ListAuditEntriesParams struct {
+	OrgID      uuid.UUID
+	FromTime   *time.Time
+	UntilTime  *time.Time
+	ActorID    *uuid.UUID
+	ActorKind  *string
+	Action     *string
+	TargetID   *uuid.UUID
+	BeforeTime *time.Time
+	BeforeID   *uuid.UUID
+	MaxRows    int32
+}
+
+type ListAuditEntriesRow struct {
+	ID         uuid.UUID
+	At         time.Time
+	ActorKind  string
+	ActorID    *uuid.UUID
+	Action     string
+	TargetKind string
+	TargetID   uuid.UUID
+	Before     []byte
+	After      []byte
+	VehicleID  *uuid.UUID
+}
+
+// The latest first. After the first page, before_time and before_id are those of the last entry on
+// the previous page. An entry about a record of a vehicle does not always name the vehicle, so the
+// record does, unless the retention job has removed it.
+func (q *Queries) ListAuditEntries(ctx context.Context, arg ListAuditEntriesParams) ([]ListAuditEntriesRow, error) {
+	rows, err := q.db.Query(ctx, listAuditEntries,
+		arg.OrgID,
+		arg.FromTime,
+		arg.UntilTime,
+		arg.ActorID,
+		arg.ActorKind,
+		arg.Action,
+		arg.TargetID,
+		arg.BeforeTime,
+		arg.BeforeID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAuditEntriesRow
+	for rows.Next() {
+		var i ListAuditEntriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.At,
+			&i.ActorKind,
+			&i.ActorID,
+			&i.Action,
+			&i.TargetKind,
+			&i.TargetID,
+			&i.Before,
+			&i.After,
+			&i.VehicleID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

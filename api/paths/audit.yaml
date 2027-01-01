@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+get:
+  operationId: listAuditEntries
+  summary: List the audit log
+  description: >-
+    Admins only. Every administrative and compliance action, the latest first. Nobody can change
+    or remove an entry.
+  security:
+    - session: []
+    - bearer: []
+  parameters:
+    - name: from
+      in: query
+      description: Leave out entries before this time.
+      schema:
+        type: string
+        format: date-time
+    - name: until
+      in: query
+      description: Leave out entries at this time or later.
+      schema:
+        type: string
+        format: date-time
+    - name: actor_id
+      in: query
+      description: Leave out what others than this user did.
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+    - name: actor_kind
+      in: query
+      description: Leave out what other kinds of actors did.
+      schema:
+        $ref: ../schemas/audit.yaml#/AuditActorKind
+    - name: action
+      in: query
+      description: Leave out other actions.
+      schema:
+        $ref: ../schemas/audit.yaml#/AuditAction
+    - name: record_id
+      in: query
+      description: >-
+        Leave out entries about other records. Entries about the defects or inspections of a
+        vehicle are about those records, and not about the vehicle.
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+    - $ref: ../openapi.yaml#/components/parameters/Limit
+    - $ref: ../openapi.yaml#/components/parameters/Cursor
+  responses:
+    "200":
+      description: One page of entries.
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/audit.yaml#/AuditLog
+    default:
+      $ref: ../openapi.yaml#/components/responses/Error

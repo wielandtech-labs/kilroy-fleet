@@ -99,6 +99,7 @@ var attacks = map[string]attack{
 	},
 	"PUT /api/v1/photos/{photo_id}": {creates: true, fresh: []string{"photo_id"}, query: "sha256=" + hexHash(testPhoto), body: testPhoto},
 
+	"GET /api/v1/audit-log":                                    {use: map[string]string{"actor_id": "signer_id", "record_id": "vehicle_id"}},
 	"POST /api/v1/legal-holds":                                 {body: `{"vehicle_id":"{vehicle_id}","reason":"Test"}`},
 	"POST /api/v1/legal-holds/{legal_hold_id}/release":         {body: testReason},
 	"PUT /api/v1/sign-in-settings":                             {body: `{"provider":null,"work_account_roles":[],"pin_offline_days":7,"emergency_admin_id":"{emergency_admin_id}"}`},

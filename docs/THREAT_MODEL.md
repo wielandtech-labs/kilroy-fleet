@@ -135,7 +135,7 @@ When you add a feature, add the ways to abuse it here. Report a security problem
 
 - **Stops it:** Certifying needs a permission that no role includes, not even admin, and a password or work account sign-in in the last 5 minutes. A PIN is not enough.
 - **Reveals it:** Granting the permission is in the audit log.
-- **Not covered:** [G7](#g7-nobody-sees-the-audit-log), [G8](#g8-an-admin-who-acts-as-someone-else)
+- **Not covered:** [G7](#g7-nobody-has-to-read-the-audit-log), [G8](#g8-an-admin-who-acts-as-someone-else)
 - **Tests:** `TestCertificationAccess`, `TestCertifyingNeedsARecentPassword`, `TestCertifyingWithAWorkAccount`, `TestUserChangesAreAudited`
 
 ### C3. Clear "do not operate" without a certification
@@ -163,14 +163,14 @@ When you add a feature, add the ways to abuse it here. Report a security problem
 
 - **Stops it:** Nobody can remove a chosen record. An admin can shorten the retention period, but not below 4 months, and only after confirming the exact counts. A legal hold keeps records.
 - **Reveals it:** The audit log has the change, and each removal with its counts. It is never deleted.
-- **Not covered:** [G7](#g7-nobody-sees-the-audit-log)
+- **Not covered:** [G7](#g7-nobody-has-to-read-the-audit-log)
 - **Tests:** `TestShorterRetentionNeedsConfirmation`, `TestServerCannotDeleteOtherRecords`, `TestLegalHolds`, `TestRetentionIsForAdmins`, `TestEntriesCannotBeChanged`
 
 ### C7. Sign as a driver or mechanic, as an admin
 
 - **Stops it:** An admin never sees a PIN or password that someone chose.
 - **Reveals it:** An admin can issue a temporary PIN or a reset link and use it. The audit log then names the admin, and the old PIN or password stops working, which its owner notices.
-- **Not covered:** [G7](#g7-nobody-sees-the-audit-log), [G8](#g8-an-admin-who-acts-as-someone-else)
+- **Not covered:** [G7](#g7-nobody-has-to-read-the-audit-log), [G8](#g8-an-admin-who-acts-as-someone-else)
 - **Tests:** `TestAdminWhoTakesOverAPIN`, `TestTemporaryPIN`, `TestResetLink`
 
 ## Whoever finds or steals a phone
@@ -333,9 +333,9 @@ A driver can give someone else their password, PIN or unlocked phone. The record
 
 Someone with the permission can sign for a repair that nobody made. A signature makes them responsible, and does not make the statement true. Whether a second person has to confirm a repair is an open question in the [specification](SPEC.md#questions-to-settle).
 
-### G7. Nobody sees the audit log
+### G7. Nobody has to read the audit log
 
-Several threats above are only revealed by the audit log, and no screen shows it. For now, someone with access to the database has to read the table `audit_entries`. [Issue 113](https://github.com/wielandtech-labs/kilroy-fleet/issues/113) adds a screen.
+Several threats above are only revealed by the audit log. Admins can search it on the page "Audit log", but Kilroy tells nobody about an unusual entry. Managers cannot open it. So if the only admin is the one who cheats, nobody else sees it, apart from people with access to the database.
 
 ### G8. An admin who acts as someone else
 

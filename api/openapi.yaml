@@ -26,6 +26,8 @@ paths:
     $ref: paths/sign_in.yaml#/oidc_callback
   /api/v1/sign-in-settings:
     $ref: paths/sign_in.yaml#/settings
+  /api/v1/audit-log:
+    $ref: paths/audit.yaml
   /api/v1/retention:
     $ref: paths/retention.yaml#/settings
   /api/v1/retention/preview:

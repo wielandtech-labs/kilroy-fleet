@@ -31,6 +31,8 @@ export default defineConfig({
     // Adds a user, whom the tests before it do not expect.
     { name: 'sign-in', testMatch: 'sign-in.spec.ts', dependencies: ['alerts'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     { name: 'retention', testMatch: 'retention.spec.ts', dependencies: ['sign-in'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
+    // Reads what all the tests before it did.
+    { name: 'audit', testMatch: 'audit.spec.ts', dependencies: ['retention'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     { name: 'components', testMatch: 'components.spec.ts', use: { baseURL: galleryURL } },
   ],
 })
