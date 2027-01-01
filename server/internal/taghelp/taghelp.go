@@ -49,14 +49,13 @@ var policy = sync.OnceValue(func() string {
 })
 
 // ServeHTTP sends the same page for every address, whether or not it is that of a tag, so
-// that it gives away nothing about a vehicle. It reads and records nothing.
+// that it gives away nothing about a vehicle. It reads and records nothing. The server adds
+// the other security headers.
 func ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Content-Security-Policy", policy())
-	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Robots-Tag", "noindex")
-	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Cache-Control", "no-store") // the address can hold a one-time code
 	_, _ = w.Write(render())
 }

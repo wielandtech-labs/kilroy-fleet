@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Uses what the tests before it left: inspections of today, and a vehicle with open defects.
-import { expect, test } from '@playwright/test'
-import { checkPage, signIn, sizes } from './helpers.ts'
+import { expect } from '@playwright/test'
+import { checkPage, signIn, sizes, test } from './helpers.ts'
 
 test('a manager opens the list behind each number, and it is as long as the number says', async ({ page }) => {
   test.setTimeout(120_000) // checkPage looks at each screen twice

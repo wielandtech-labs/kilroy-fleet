@@ -62,7 +62,7 @@ func TestFiles(t *testing.T) {
 		if got := rec.Header().Get("Cache-Control"); got != tt.cache {
 			t.Errorf("GET %s: cache control = %q, want %q", tt.target, got, tt.cache)
 		}
-		if !strings.Contains(rec.Header().Get("Content-Security-Policy"), "default-src 'self'") {
+		if !strings.Contains(rec.Header().Get("Content-Security-Policy"), "script-src 'self';") {
 			t.Errorf("GET %s has no content security policy", tt.target)
 		}
 		if again := get(t, h, tt.target, rec.Header().Get("ETag")); again.Code != http.StatusNotModified {

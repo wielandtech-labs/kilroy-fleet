@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Uses each shared component by keyboard alone, in the gallery that `npm run dev` serves.
-import { expect, test } from '@playwright/test'
-import { checkPage, sizes } from './helpers.ts'
+import { expect } from '@playwright/test'
+import { checkPage, sizes, test } from './helpers.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/gallery.html')

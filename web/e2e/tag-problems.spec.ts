@@ -2,8 +2,8 @@
 
 // Deals with the tag that inspections.spec.ts reports as unreadable, on the rear of T-104.
 import { createHash } from 'node:crypto'
-import { expect, test } from '@playwright/test'
-import { admin, checkPage, signIn, sizes } from './helpers.ts'
+import { expect } from '@playwright/test'
+import { admin, checkPage, signIn, sizes, test } from './helpers.ts'
 
 test('a reported tag is on the list until it is replaced', async ({ page }) => {
   test.setTimeout(120_000) // checkPage looks at each screen twice

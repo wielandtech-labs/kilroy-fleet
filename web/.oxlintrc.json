@@ -4,5 +4,15 @@
   "ignorePatterns": ["dist"],
   "rules": {
     "react/rules-of-hooks": "error"
-  }
+  },
+  "overrides": [{
+    "files": ["e2e/*.spec.ts", "e2e/*.setup.ts"],
+    "rules": {
+      "no-restricted-imports": ["error", { "paths": [{
+        "name": "@playwright/test",
+        "importNames": ["test"],
+        "message": "Import `test` from ./helpers.ts, which fails when a page breaks the content security policy."
+      }] }]
+    }
+  }]
 }

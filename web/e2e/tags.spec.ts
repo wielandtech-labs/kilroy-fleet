@@ -2,8 +2,8 @@
 
 // Tags the vehicle that fleet.spec.ts leaves behind.
 import { readFile } from 'node:fs/promises'
-import { expect, test } from '@playwright/test'
-import { admin, checkPage, signIn, sizes } from './helpers.ts'
+import { expect } from '@playwright/test'
+import { admin, checkPage, signIn, sizes, test } from './helpers.ts'
 
 test('an admin tags a truck, prints its labels and replaces a tag', async ({ page }) => {
   test.setTimeout(120_000) // checkPage looks at each screen twice

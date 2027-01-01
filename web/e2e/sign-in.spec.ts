@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { expect, test } from '@playwright/test'
-import { admin, checkPage, signIn } from './helpers.ts'
+import { expect } from '@playwright/test'
+import { admin, checkPage, signIn, test } from './helpers.ts'
 
 test('a sign-in with a work account that fails comes back and says why', async ({ page }) => {
   await page.route('**/api/v1/meta', async (route) => {

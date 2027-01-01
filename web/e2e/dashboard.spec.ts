@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // These run against the built server alone, with its embedded dashboard and a real database.
-import { expect, test } from '@playwright/test'
-import { checkPage, signIn, sizes } from './helpers.ts'
+import { expect } from '@playwright/test'
+import { checkPage, signIn, sizes, test } from './helpers.ts'
 
 test.beforeEach(({ page }) => {
-  // This also catches files that the content security policy blocks.
   page.on('console', (message) => {
     if (message.type() === 'error' && !message.text().includes('401')) throw new Error(message.text())
   })

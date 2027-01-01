@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Builds templates in the editor, against the built server and a real database.
-import { expect, test, type Page } from '@playwright/test'
-import { admin, checkPage, signIn, sizes } from './helpers.ts'
+import { expect, type Page } from '@playwright/test'
+import { admin, checkPage, signIn, sizes, test } from './helpers.ts'
 
 async function addZone(page: Page, name: string) {
   await page.getByRole('button', { name: 'Add a zone' }).click()

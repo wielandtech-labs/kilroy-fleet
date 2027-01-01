@@ -79,7 +79,7 @@ var _ api.StrictServerInterface = (*Server)(nil)
 // Handler returns every route the server answers.
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
-	r.Use(s.logRequests, s.recoverPanics, s.clientIP())
+	r.Use(s.logRequests, s.securityHeaders, s.recoverPanics, s.clientIP())
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		if s.Dashboard != nil && isRead(req) && !isAPI(req) {
 			s.Dashboard.ServeHTTP(w, req)

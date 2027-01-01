@@ -2,8 +2,8 @@
 
 // Holds a vehicle that has no open defects any more, because defects.spec.ts repaired them.
 import { readFile } from 'node:fs/promises'
-import { expect, test } from '@playwright/test'
-import { checkPage, signIn, sizes } from './helpers.ts'
+import { expect } from '@playwright/test'
+import { checkPage, signIn, sizes, test } from './helpers.ts'
 
 test('a manager holds a vehicle and releases it, which leaves its defects', async ({ page }) => {
   test.setTimeout(120_000) // checkPage looks at each screen twice
