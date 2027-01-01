@@ -11,7 +11,9 @@ KeepMonths:
 
 RemovalCounts:
   type: object
-  description: How many records a run of the daily job would remove if it ran now.
+  description: >-
+    How many records a run of the daily job would remove if it ran now. While removal is paused
+    after a restore, this is what it would remove without the pause.
   required: [inspections, defects, report_reviews, expected_inspections, photos]
   properties:
     inspections:
@@ -38,12 +40,29 @@ RemovalCounts:
 
 Retention:
   type: object
-  required: [keep_months, next_removal]
+  required: [keep_months, next_removal, restored_backup_at]
   properties:
     keep_months:
       $ref: "#/KeepMonths"
     next_removal:
       $ref: "#/RemovalCounts"
+    restored_backup_at:
+      type: string
+      format: date-time
+      nullable: true
+      description: >-
+        Not null while removal is paused, because the server was restored from a backup that was
+        made at this time. Changes to the setting and the legal holds after it are lost. The daily
+        job removes nothing until an admin has confirmed both with `resumeRemoval`.
+
+RemovalConfirmation:
+  type: object
+  required: [confirmed]
+  properties:
+    confirmed:
+      allOf:
+        - $ref: "#/RemovalCounts"
+      description: The `next_removal` that the person saw and agreed to.
 
 RetentionChange:
   type: object

@@ -1,11 +1,14 @@
 -- SPDX-License-Identifier: AGPL-3.0-or-later
 
--- name: GetKeepMonths :one
--- Null keeps everything.
-SELECT keep_months FROM orgs WHERE id = $1;
+-- name: GetRetention :one
+-- Without a number of months, everything is kept. With the time of a backup, removal is paused.
+SELECT keep_months, restored_backup_at FROM orgs WHERE id = $1;
 
 -- name: SetKeepMonths :exec
 UPDATE orgs SET keep_months = sqlc.narg('keep_months') WHERE id = @id;
+
+-- name: ResumeRemoval :exec
+UPDATE orgs SET restored_backup_at = NULL WHERE id = $1;
 
 -- name: CountRemovable :one
 -- What a run of the retention job would remove at a time, if records were kept for some months.
@@ -37,10 +40,10 @@ SELECT count(*) FILTER (WHERE g.kind = 'inspection') AS inspections,
 FROM gone g;
 
 -- name: ListVehiclesToClean :many
--- The vehicles with something to remove.
+-- The vehicles with something to remove. There are none while removal is paused.
 SELECT DISTINCT r.vehicle_id::uuid AS vehicle_id
 FROM orgs o CROSS JOIN LATERAL removable_records(o.id, o.keep_months, @moment::timestamptz, NULL::uuid) r
-WHERE o.id = @org_id
+WHERE o.id = @org_id AND o.restored_backup_at IS NULL
 ORDER BY 1;
 
 -- name: RemoveExpiredRecords :one

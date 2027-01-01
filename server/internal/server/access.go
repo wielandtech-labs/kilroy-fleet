@@ -69,6 +69,7 @@ var rules = map[string]access.Rule{
 	"GET /api/v1/retention":                            adminOnly,
 	"PUT /api/v1/retention":                            adminOnly,
 	"GET /api/v1/retention/preview":                    adminOnly,
+	"POST /api/v1/retention/resume":                    adminOnly,
 	"GET /api/v1/legal-holds":                          adminOnly,
 	"POST /api/v1/legal-holds":                         adminOnly,
 	"POST /api/v1/legal-holds/{legal_hold_id}/release": adminOnly,

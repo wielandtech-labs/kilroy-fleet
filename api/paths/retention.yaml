@@ -69,6 +69,34 @@ preview:
       default:
         $ref: ../openapi.yaml#/components/responses/Error
 
+resume:
+  post:
+    operationId: resumeRemoval
+    summary: Remove records again after a restore
+    description: >-
+      Admins only. Confirms that the retention setting and the legal holds are right, after the
+      server was restored from a backup. The daily job then removes records again. If the counts are
+      different by now, this fails with `removal_not_confirmed` and changes nothing. If removal is
+      not paused, it changes nothing either.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/retention.yaml#/RemovalConfirmation
+    responses:
+      "200":
+        description: The setting, with `restored_backup_at` null.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/retention.yaml#/Retention
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
 holds:
   get:
     operationId: listLegalHolds

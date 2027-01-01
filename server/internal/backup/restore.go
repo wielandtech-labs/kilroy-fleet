@@ -154,22 +154,36 @@ UPDATE public.email_deliveries SET status = 'unknown' WHERE status IN ('pending'
 UPDATE public.events SET alert = NULL WHERE dispatched_at IS NULL;
 `
 
+// pauseVersion is the migration that added orgs.restored_backup_at. For an older backup, that
+// migration itself pauses the removal, because of the audit entry.
+const pauseVersion = 23
+
+// pause returns the SQL that keeps the server from removing old records until an admin has looked
+// at the retention setting and the legal holds. If nobody has since an earlier restore, the
+// changes after that backup are still missing too, so its time stays.
+func pause(head header) string {
+	return fmt.Sprintf("UPDATE public.orgs SET restored_backup_at = coalesce(restored_backup_at, '%s');\n", head.CreatedAt.UTC().Format(time.RFC3339Nano))
+}
+
 // load runs everything in one transaction. If the input ends early, it is never committed.
 func (s Store) load(ctx context.Context, head header, compressed io.Reader) error {
 	dump, err := gzip.NewReader(compressed)
 	if err != nil {
 		return err
 	}
-	entries, err := s.auditEntries(head)
+	last, err := s.auditEntries(head)
 	if err != nil {
 		return err
+	}
+	if head.SchemaVersion >= pauseVersion {
+		last += pause(head)
 	}
 	cmd, err := postgresTool(ctx, s.Pool.Config().ConnString(), "psql", "--no-psqlrc", "--quiet", "--output="+os.DevNull,
 		"--set=ON_ERROR_STOP=1", "--set=VERBOSITY=terse", "--set=SHOW_CONTEXT=never") // which could show a record
 	if err != nil {
 		return err
 	}
-	return runTool(cmd, io.MultiReader(strings.NewReader(beforeLoad), dump, strings.NewReader(afterLoad+entries+"COMMIT;\n")), io.Discard)
+	return runTool(cmd, io.MultiReader(strings.NewReader(beforeLoad), dump, strings.NewReader(afterLoad+last+"COMMIT;\n")), io.Discard)
 }
 
 // auditEntries returns the SQL that notes the restore in the log of each org. Every value in it

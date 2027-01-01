@@ -21,14 +21,20 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/access"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/backup"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/clock"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/migrate"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/photos"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/photos/storage"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/retention"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/testdb"
+	"github.com/wielandtech-labs/kilroy-fleet/server/migrations"
 )
 
 var (
@@ -151,6 +157,127 @@ func TestRestoreIsAllOrNothing(t *testing.T) {
 	if _, err := to.Restore(t.Context(), bytes.NewReader(whole)); err != nil {
 		t.Errorf("the good backup afterwards: %v", err)
 	}
+}
+
+// A legal hold that was placed after the backup is lost, so the job must wait for an admin.
+func TestRestorePausesRemoval(t *testing.T) {
+	testdb.Tools(t)
+	for _, tt := range []struct {
+		name    string
+		version int64
+	}{
+		{"backup of this version", 0},
+		{"backup from before the pause existed", 22},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			from := server(t, empty(t), madeAt)
+			migrateTo(t, from.Pool, tt.version)
+			_, err := from.Pool.Exec(t.Context(), strings.NewReplacer("#1", id(1).String(), "#2", id(2).String(), "#3", id(3).String(),
+				"#4", id(4).String(), "#5", id(5).String(), "#6", id(6).String(), "#7", id(7).String()).Replace(`
+				INSERT INTO orgs (id, name, created_at, sync_epoch, keep_months) VALUES ('#1', 'Pieper', '2026-01-01Z', '#1', 4);
+				INSERT INTO users (id, org_id, name, email, created_at) VALUES ('#2', '#1', 'Zoë', 'zoe@example.com', '2026-01-01Z');
+				INSERT INTO sites (id, org_id, name, time_zone, created_at) VALUES ('#3', '#1', 'North', 'UTC', '2026-01-01Z');
+				INSERT INTO vehicle_types (id, org_id, name, inspection_types, rule_set, created_at) VALUES ('#4', '#1', 'Truck', '{pre_trip}', 'none', '2026-01-01Z');
+				INSERT INTO vehicles (id, org_id, unit_number, type_id, site_id, vin, meter_unit, status, created_at)
+					VALUES ('#5', '#1', 'T-1', '#4', '#3', '1M8GDM9AXKP042788', 'mi', 'active', '2026-01-01Z');
+				INSERT INTO expected_inspections (id, org_id, vehicle_id, inspection_type, day, site_id, time_zone, deadline_at, grace_ends_at) VALUES
+					('#6', '#1', '#5', 'pre_trip', '2026-01-10', '#3', 'UTC', '2026-01-10Z', '2026-01-10Z'),
+					('#7', '#1', '#5', 'pre_trip', '2026-02-10', '#3', 'UTC', '2026-02-10Z', '2026-02-10Z')`))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			first := server(t, empty(t), restoredAt)
+			move(t, from, first)
+			records := removal(t, first)
+			none, admin := retention.Counts{}, access.Actor{OrgID: id(1), UserID: id(2)}
+			removes := func(what string, want retention.Counts) {
+				t.Helper()
+				if got, err := records.RemoveExpired(t.Context()); err != nil || got != want {
+					t.Errorf("%s: removed %+v, %v; want %+v", what, got, err, want)
+				}
+			}
+			paused := func(what string, since *time.Time) retention.Setting {
+				t.Helper()
+				got, err := records.Get(t.Context(), id(1))
+				if err != nil || (got.RestoredBackupAt == nil) != (since == nil) || since != nil && !got.RestoredBackupAt.Equal(*since) {
+					t.Errorf("%s: paused since %v, %v; want %v", what, got.RestoredBackupAt, err, since)
+				}
+				return got
+			}
+			removes("after the restore", none)
+			paused("after the restore", &madeAt)
+
+			// Nobody confirmed anything before the next restore, so what was lost first still counts.
+			first.Clock = clock.NewFake(restoredAt.Add(time.Hour))
+			second := server(t, empty(t), restoredAt.Add(2*time.Hour))
+			move(t, first, second)
+			records = removal(t, second)
+			removes("after the second restore", none)
+			paused("after the second restore", &madeAt)
+
+			day := time.Date(2026, 2, 10, 0, 0, 0, 0, time.UTC)
+			if _, err := records.PlaceHold(t.Context(), admin, retention.Scope{FromDay: &day, ToDay: &day}, "Claim"); err != nil {
+				t.Fatal(err)
+			}
+			removes("with the legal hold", none)
+			next := paused("with the legal hold", &madeAt).Next
+			if _, err := records.Resume(t.Context(), admin, next); err != nil {
+				t.Fatal(err)
+			}
+			paused("once confirmed", nil)
+			removes("once confirmed", retention.Counts{ExpectedInspections: 1})
+			if got := rows(t, second.Pool, "SELECT day::text FROM expected_inspections"); !slices.Equal(got, []string{"2026-02-10"}) {
+				t.Errorf("the days left are %q, want the one under the legal hold", got)
+			}
+
+			// What was confirmed before a backup stays confirmed, but another restore pauses again.
+			second.Clock = clock.NewFake(restoredAt.Add(3 * time.Hour))
+			third := server(t, empty(t), restoredAt.Add(4*time.Hour))
+			move(t, second, third)
+			records = removal(t, third)
+			paused("after the third restore", new(restoredAt.Add(3*time.Hour)))
+		})
+	}
+}
+
+// migrateTo applies the migrations up to a version, or all of them for 0.
+func migrateTo(t *testing.T, pool *pgxpool.Pool, version int64) {
+	t.Helper()
+	if version == 0 {
+		if err := migrate.Up(t.Context(), pool, slog.New(slog.DiscardHandler)); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	database := stdlib.OpenDBFromPool(pool)
+	defer func() { _ = database.Close() }()
+	provider, err := goose.NewProvider(goose.DialectPostgres, database, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(t.Context(), version); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// move restores a new backup of one server on another, and prepares its database as in the guide.
+func move(t *testing.T, from, to backup.Store) {
+	t.Helper()
+	var file bytes.Buffer
+	if err := from.Write(t.Context(), &file, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := to.Restore(t.Context(), &file); err != nil {
+		t.Fatal(err)
+	}
+	migrateTo(t, to.Pool, 0)
+}
+
+func removal(t *testing.T, s backup.Store) retention.Store {
+	t.Helper()
+	pool := testdb.AsApp(t, s.Pool)
+	return retention.Store{Pool: pool, Clock: s.Clock, Photos: photos.Store{Pool: pool, Clock: s.Clock, Storage: s.Photos}}
 }
 
 func TestLostPhotos(t *testing.T) {

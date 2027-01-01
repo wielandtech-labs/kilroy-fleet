@@ -34,6 +34,15 @@ func (s *Server) SaveRetention(ctx context.Context, req api.SaveRetentionRequest
 	return api.SaveRetention200JSONResponse(apiRetention(saved)), nil
 }
 
+// ResumeRemoval ends the pause in removal after a restore, for the actor's org.
+func (s *Server) ResumeRemoval(ctx context.Context, req api.ResumeRemovalRequestObject) (api.ResumeRemovalResponseObject, error) {
+	resumed, err := s.retention().Resume(ctx, actorFrom(ctx), req.Body.Confirmed)
+	if err != nil {
+		return nil, retentionProblem(err)
+	}
+	return api.ResumeRemoval200JSONResponse(apiRetention(resumed)), nil
+}
+
 // PreviewRetention counts what another setting would remove from the actor's org.
 func (s *Server) PreviewRetention(ctx context.Context, req api.PreviewRetentionRequestObject) (api.PreviewRetentionResponseObject, error) {
 	counts, err := s.retention().Preview(ctx, actorFrom(ctx).OrgID, req.Params.KeepMonths)
@@ -95,6 +104,9 @@ func apiRetention(r retention.Setting) api.Retention {
 	out := api.Retention{NextRemoval: r.Next}
 	if r.KeepMonths != nil {
 		out.KeepMonths = new(int(*r.KeepMonths))
+	}
+	if r.RestoredBackupAt != nil {
+		out.RestoredBackupAt = new(r.RestoredBackupAt.UTC())
 	}
 	return out
 }

@@ -289,6 +289,7 @@ An inspection's verification level is the weakest verdict among its required zon
 - The database and the list of photos come from one moment. A photo that the storage has lost does not stop a backup, but it is reported.
 - A restore checks the whole file before it touches the database, which must be empty. It fills it in one transaction.
 - What must not come back after a restore goes in `afterLoad` in `server/internal/backup/restore.go`: sessions and links that ended since, and emails that may have been sent since. A new table with such records must be added there.
+- A restore pauses the removal of records, as "Retention" says.
 - Making and restoring a backup are in the audit log of every org.
 
 ## Signatures
@@ -317,6 +318,7 @@ Store signer, UTC time, the exact statement shown, and the SHA-256 of the signed
 - A legal hold covers a vehicle, a range of days, or a vehicle in a range of days, and can be open at either end. Admins place and release it, each with a reason. It keeps a defect if it covers any day from the report to the latest event. It is not a hold on the vehicle, and does not change `vehicle_status`.
 - Keeping records for a shorter time than now needs the counts that the admin saw. If they are not exactly the present ones, nothing changes and the answer is `removal_not_confirmed`.
 - The job removes the records of one vehicle in one transaction, under the org's lock, and writes an audit entry with the counts. A run that fails halfway is simply run again. The server's role can delete these records only through `remove_expired_records`, which takes no IDs of records.
+- After a restore, the job removes nothing from an org until an admin confirms the setting and the legal holds, because changes to them after the backup are lost. `orgs.restored_backup_at` holds the time of the backup until then. After several restores without a confirmation it is the time of the first one's backup. The admin confirms the exact counts of what would go, as for a shorter time. `remove_expired_records` itself checks the pause, and the confirmation is in the audit log as `retention.confirmed`.
 - Photos that only removed records named are released in the same transaction, if they were last sent more than 7 days ago. The daily job for photos finds the others. The content is deleted afterwards from the list in `removed_photos`, so a failed run leaves none behind.
 - Audit entries are never removed, and neither are the counters of tags that were read. A read could otherwise be sent again.
 

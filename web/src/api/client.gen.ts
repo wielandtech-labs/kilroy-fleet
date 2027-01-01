@@ -1290,7 +1290,7 @@ export interface RefreshRequest {
 }
 
 /**
- * How many records a run of the daily job would remove if it ran now.
+ * How many records a run of the daily job would remove if it ran now. While removal is paused after a restore, this is what it would remove without the pause.
  */
 export interface RemovalCounts {
   /** Each with its history and certifications. */
@@ -1303,6 +1303,11 @@ export interface RemovalCounts {
   photos: number;
   /** Drivers' signed reviews of the last report. */
   report_reviews: number;
+}
+
+export interface RemovalConfirmation {
+  /** The `next_removal` that the person saw and agreed to. */
+  confirmed: RemovalCounts;
 }
 
 export interface ReviewedDefect {
@@ -1362,6 +1367,11 @@ export interface ReportReviewSubmission {
 export interface Retention {
   keep_months: KeepMonths | null;
   next_removal: RemovalCounts;
+  /**
+     * Not null while removal is paused, because the server was restored from a backup that was made at this time. Changes to the setting and the legal holds after it are lost. The daily job removes nothing until an admin has confirmed both with `resumeRemoval`.
+     * @nullable
+     */
+  restored_backup_at: string | null;
 }
 
 export interface RetentionChange {
@@ -5361,6 +5371,55 @@ export const previewRetention = async (params: PreviewRetentionParams, options?:
 
   const data: previewRetentionResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as previewRetentionResponse
+}
+
+
+
+export type resumeRemovalResponse200 = {
+  data: Retention
+  status: 200
+}
+
+export type resumeRemovalResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type resumeRemovalResponseSuccess = (resumeRemovalResponse200) & {
+  headers: Headers;
+};
+export type resumeRemovalResponseError = (resumeRemovalResponseDefault) & {
+  headers: Headers;
+};
+
+export type resumeRemovalResponse = (resumeRemovalResponseSuccess | resumeRemovalResponseError)
+
+export const getResumeRemovalUrl = () => {
+
+
+
+
+  return `/api/v1/retention/resume`
+}
+
+/**
+ * Admins only. Confirms that the retention setting and the legal holds are right, after the server was restored from a backup. The daily job then removes records again. If the counts are different by now, this fails with `removal_not_confirmed` and changes nothing. If removal is not paused, it changes nothing either.
+ * @summary Remove records again after a restore
+ */
+export const resumeRemoval = async (removalConfirmation: RemovalConfirmation, options?: RequestInit): Promise<resumeRemovalResponse> => {
+
+  const res = await fetch(getResumeRemovalUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', removalConfirmation, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: resumeRemovalResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as resumeRemovalResponse
 }
 
 

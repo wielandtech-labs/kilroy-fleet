@@ -141,7 +141,7 @@ class Installation:
             raise SystemExit(f"Only {len(tables)} tables")
         parts = [
             f"SELECT '{name}', count(*), md5(string_agg(row::text, '' ORDER BY row::text)) "
-            f"FROM (SELECT to_jsonb(t) - 'sync_epoch' AS row FROM {name} t) rows WHERE NOT coalesce(row ->> 'action' LIKE 'backup.%', false)"
+            f"FROM (SELECT to_jsonb(t) - 'sync_epoch' - 'restored_backup_at' AS row FROM {name} t) rows WHERE NOT coalesce(row ->> 'action' LIKE 'backup.%', false)"
             for name in tables
         ]
         return {name: f"{count} rows, {digest}" for name, count, digest in query(" UNION ALL ".join(parts))}

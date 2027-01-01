@@ -30,6 +30,8 @@ paths:
     $ref: paths/retention.yaml#/settings
   /api/v1/retention/preview:
     $ref: paths/retention.yaml#/preview
+  /api/v1/retention/resume:
+    $ref: paths/retention.yaml#/resume
   /api/v1/legal-holds:
     $ref: paths/retention.yaml#/holds
   /api/v1/legal-holds/{legal_hold_id}/release:
