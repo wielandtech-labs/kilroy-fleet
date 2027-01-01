@@ -351,7 +351,7 @@ The app asks for no password when it opens, because drivers have to work without
 
 ### G11. Fleet data in the phone's storage
 
-The phone's database is not encrypted by the app. It relies on the phone's own encryption, which protects it while the phone is locked. On an iPhone the database is also part of backups, which [issue 76](https://github.com/wielandtech-labs/kilroy-fleet/issues/76) changes.
+The phone's database is not encrypted by the app. It relies on the phone's own encryption, which protects it while the phone is locked. The app tells iPhones to leave the database out of backups, and turns backups off on Android. iPhone backups still have the photos that are not sent yet, which [issue 119](https://github.com/wielandtech-labs/kilroy-fleet/issues/119) changes.
 
 ### G13. Floods of requests
 

@@ -239,3 +239,21 @@ test('a phone with an earlier version of the database gets everything again', as
   await fleet.apply([wholeFleet], at)
   expect((await fleet.vehicle('vehicle-1'))!.vehicle_status).toBe('ok')
 })
+
+test('a database from an earlier version of the app keeps its unsent work', async () => {
+  const later = migrations.splice(4)
+  const { db } = await FleetDatabase.open(kilroyUrl)
+  migrations.push(...later)
+  const record = '{"answers":[]}'
+  await db.runAsync(
+    `INSERT INTO submissions (id, user_id, walkaround_id, inspection_type, unit_number, signed_at, record)
+    VALUES ('inspection-1', 'dana', 'walkaround-1', 'pre_trip', 'T-1', '2026-12-28T06:00:00Z', ?)`,
+    record,
+  )
+  await db.runAsync(`INSERT INTO submission_photos (id, submission_id, sha256) VALUES ('photo-1', 'inspection-1', 'abc')`)
+  const fleet = await FleetDatabase.open(kilroyUrl)
+  expect(await fleet.db.getAllAsync('SELECT id, kind, record, sent_at FROM submissions')).toEqual([
+    { id: 'inspection-1', kind: 'inspection', record, sent_at: null },
+  ])
+  expect(await fleet.db.getAllAsync('SELECT id FROM submission_photos')).toEqual([{ id: 'photo-1' }])
+})

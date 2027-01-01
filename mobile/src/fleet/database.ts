@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite'
+import { defaultDatabaseDirectory, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite'
+import { Platform } from 'react-native'
 import type { SyncReference } from '../../api/client.gen'
+import { excludeFolder } from '../../modules/backup-exclusion'
 import { migrations } from './schema'
 import { withReports, type KnownVehicle, type ReportedDefect, type SavedVehicle } from './status'
 
@@ -8,6 +10,19 @@ export interface FleetSummary {
   vehicles: number
   /** Null until a sync has finished. */
   syncedAt: Date | null
+}
+
+/**
+ * Keeps the databases of all servers, and the files that SQLite puts beside them, out of iPhone backups.
+ * Runs at every start, because earlier versions of the app did not do this.
+ */
+export function keepOutOfBackups(): void {
+  if (Platform.OS !== 'ios') return
+  try {
+    excludeFolder(defaultDatabaseDirectory)
+  } catch {
+    // Drivers can still work, and the next start tries again.
+  }
 }
 
 async function connect(name: string, options?: { useNewConnection: boolean }): Promise<SQLiteDatabase> {

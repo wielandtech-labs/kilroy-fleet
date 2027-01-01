@@ -45,6 +45,7 @@ const mockFolder = mkdtempSync(join(tmpdir(), 'kilroy-'))
 const mockOpen = new Set<DatabaseSync>()
 
 jest.mock('expo-sqlite', () => ({
+  defaultDatabaseDirectory: '/app/Documents/SQLite',
   openDatabaseAsync: jest.fn(async (name: string) => {
     const { DatabaseSync: Database } = jest.requireActual<typeof import('node:sqlite')>('node:sqlite')
     const db = new Database(`${mockFolder}/${name}`)
@@ -92,6 +93,7 @@ export function fillStorage(full: boolean) {
   mockFull = full
 }
 
+jest.mock('../../modules/backup-exclusion', () => ({ excludeFolder: jest.fn() }))
 jest.mock('../../modules/server-check', () => ({ failureOf: jest.fn(async () => 'unreachable') }))
 
 const realFetch = globalThis.fetch

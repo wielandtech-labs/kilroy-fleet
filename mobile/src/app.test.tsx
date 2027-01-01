@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native'
 import { renderRouter, testRouter } from 'expo-router/testing-library'
+import { defaultDatabaseDirectory, openDatabaseAsync } from 'expo-sqlite'
 import { Alert, AppState } from 'react-native'
+import { excludeFolder } from '../modules/backup-exclusion'
 import { failureOf } from '../modules/server-check'
 import { FleetDatabase } from './fleet/database'
 import { text } from './text'
@@ -85,6 +87,24 @@ test('connects by address, confirms the organization, signs in and signs out', a
   expect(await screen.findByText('Signed in as Dana Reyes')).toBeTruthy()
   await press('Sign out')
   expect(await button('Sign in')).toBeTruthy()
+})
+
+test('every start keeps the databases out of iPhone backups', async () => {
+  jest.mocked(excludeFolder).mockClear()
+  await openApp()
+  await button('Connect')
+  expect(jest.mocked(excludeFolder).mock.calls).toEqual([[defaultDatabaseDirectory]])
+  // No other folder is given, so this is where the databases are.
+  await FleetDatabase.open(kilroyUrl)
+  expect(openDatabaseAsync).toHaveBeenCalled()
+  expect(jest.mocked(openDatabaseAsync).mock.calls.every(([, , folder]) => folder === undefined)).toBe(true)
+})
+
+test('opens even if the folder cannot be kept out of backups', async () => {
+  jest.mocked(excludeFolder).mockImplementationOnce(() => {
+    throw new Error('The phone is full')
+  })
+  await openHome()
 })
 
 test('each connection problem has its own message', async () => {

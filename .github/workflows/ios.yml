@@ -12,6 +12,8 @@ on:
       - '!mobile/api/**'
       - Makefile
       - scripts/check-ios-app.sh
+      - scripts/check-ios-backup.sh
+      - scripts/excluded-from-backup.swift
       - .github/workflows/ios.yml
   push:
     branches: [main]
