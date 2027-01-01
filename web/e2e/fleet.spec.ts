@@ -2,9 +2,9 @@
 
 // Sets up a fleet as an admin would, against the built server and a real database.
 import { readFile } from 'node:fs/promises'
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 import jsqr from 'jsqr'
-import { admin, checkPage, signIn, sizes } from './helpers.ts'
+import { admin, checkPage, signIn, sizes, test } from './helpers.ts'
 
 const header = 'unit_number,type,site,vin,serial_number,plate,meter_unit'
 const csv = (...rows: string[]) => ({ name: 'fleet.csv', mimeType: 'text/csv', buffer: Buffer.from([header, ...rows, ''].join('\r\n')) })
@@ -137,15 +137,18 @@ test('the enrollment code holds the address of the server', async ({ page }) => 
   await signIn(page, 'manager@example.com')
   await expect(page.getByText(process.env.KILROY_PUBLIC_URL!, { exact: true })).toBeVisible()
   await checkPage(page, 'enroll')
-  const code = await page.getByRole('img', { name: 'QR code with the address of this server' }).evaluate(async (svg) => {
+  const svg = await page.getByRole('img', { name: 'QR code with the address of this server' })
+    .evaluate((element) => new XMLSerializer().serializeToString(element))
+  const blank = await page.context().newPage() // the dashboard's policy allows no data: images
+  const code = await blank.evaluate(async (source) => {
     const image = new Image()
-    image.src = `data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}`
+    image.src = `data:image/svg+xml,${encodeURIComponent(source)}`
     await image.decode()
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 512
     const context = canvas.getContext('2d')!
     context.drawImage(image, 0, 0, 512, 512)
     return [...context.getImageData(0, 0, 512, 512).data]
-  })
+  }, svg)
   expect(jsqr.default(new Uint8ClampedArray(code), 512, 512)?.data).toBe(process.env.KILROY_PUBLIC_URL)
 })

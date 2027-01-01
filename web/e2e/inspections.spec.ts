@@ -3,8 +3,8 @@
 // Inspects the truck that tags.spec.ts tagged, as the driver app will, and looks at the result.
 import { createHash, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { expect, test, type Page } from '@playwright/test'
-import { admin, checkPage, signIn, sizes } from './helpers.ts'
+import { expect, type Page } from '@playwright/test'
+import { admin, checkPage, signIn, sizes, test } from './helpers.ts'
 
 /** A UUIDv7, which is what phones use for their records. */
 function newId(): string {
@@ -130,6 +130,11 @@ test('a manager finds an inspection and sees why it was not verified', async ({ 
   const photo = manager.getByRole('img', { name: 'Photo of Lights, 1 of 1' })
   await photo.scrollIntoViewIfNeeded()
   await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(320)
+  const popup = manager.waitForEvent('popup')
+  await photo.click()
+  const photoTab = await popup
+  await expect.poll(() => photoTab.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(320)
+  await photoTab.close()
   await manager.getByText('By the phone’s clock').last().scrollIntoViewIfNeeded()
   await expect(manager.getByText('Photo of the zone Rear and coupling, 1 of 1: not here.')).toBeVisible()
   await checkPage(manager, 'inspection')

@@ -11,12 +11,14 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/clock"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/dashboard"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/logs"
 )
 
@@ -105,6 +107,76 @@ func TestTagHelpPage(t *testing.T) {
 	}
 	if log := out.String(); strings.Contains(log, id) || strings.Contains(log, "04DE5F") {
 		t.Errorf("the log says which tag was opened: %s", log)
+	}
+}
+
+// Every answer says what a browser may do with it, errors too.
+func TestSecurityHeaders(t *testing.T) {
+	s := newTestServer(io.Discard)
+	var err error
+	s.Dashboard, err = dashboard.Handler(fstest.MapFS{
+		"index.html":      {Data: []byte("<!doctype html>")},
+		"assets/index.js": {Data: []byte("1")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := s.Handler()
+
+	const (
+		nothing = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		own     = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; " +
+			"connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	)
+	for _, tt := range []struct {
+		method, path string
+		status       int
+		policy       string
+	}{
+		{http.MethodGet, "/", http.StatusOK, own},
+		{http.MethodGet, "/vehicles/1", http.StatusOK, own},
+		{http.MethodGet, "/assets/index.js", http.StatusOK, own},
+		{http.MethodGet, "/assets/old.js", http.StatusNotFound, nothing},
+		{http.MethodGet, "/healthz", http.StatusOK, nothing},
+		{http.MethodGet, "/api/v1/missing", http.StatusNotFound, nothing},
+		{http.MethodGet, "/api/v1/users", http.StatusUnauthorized, nothing},
+		{http.MethodPost, "/api/v1/meta", http.StatusMethodNotAllowed, nothing},
+		{http.MethodGet, "/t/aebagbafaydqqcikbmga2dqpca", http.StatusOK, ""}, // checked below
+	} {
+		rec := do(t, h, tt.method, tt.path)
+		if rec.Code != tt.status {
+			t.Errorf("%s %s = %d, want %d", tt.method, tt.path, rec.Code, tt.status)
+		}
+		for name, want := range map[string]string{
+			"X-Frame-Options":           "DENY",
+			"X-Content-Type-Options":    "nosniff",
+			"Referrer-Policy":           "no-referrer",
+			"Strict-Transport-Security": "max-age=31536000",
+		} {
+			if got := rec.Header().Values(name); len(got) != 1 || got[0] != want {
+				t.Errorf("%s %s: %s = %q, want %q", tt.method, tt.path, name, got, want)
+			}
+		}
+		policy := rec.Header().Values("Content-Security-Policy")
+		if len(policy) != 1 || tt.policy != "" && policy[0] != tt.policy {
+			t.Errorf("%s %s: policy = %q, want %q", tt.method, tt.path, policy, tt.policy)
+			continue
+		}
+		// The tag page names its own style by its hash, and has no scripts.
+		for _, part := range []string{"default-src 'none'", "frame-ancestors 'none'"} {
+			if !strings.Contains(policy[0], part) {
+				t.Errorf("%s %s: policy %q lacks %s", tt.method, tt.path, policy[0], part)
+			}
+		}
+		if tt.policy == "" && strings.Contains(policy[0], "script-src") {
+			t.Errorf("%s %s: policy %q allows scripts", tt.method, tt.path, policy[0])
+		}
+	}
+
+	// Browsers ignore it without HTTPS, and only localhost may go without.
+	s.PublicURL = "http://localhost:8080"
+	if got := do(t, s.Handler(), http.MethodGet, "/").Header().Get("Strict-Transport-Security"); got != "" {
+		t.Errorf("Strict-Transport-Security = %q without HTTPS", got)
 	}
 }
 

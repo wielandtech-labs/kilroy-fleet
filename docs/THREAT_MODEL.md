@@ -221,10 +221,10 @@ When you add a feature, add the ways to abuse it here. Report a security problem
 
 ### O3. Steal a session in the browser
 
-- **Stops it:** Scripts cannot read the cookie, and other sites cannot use it. Changing the password ends the other sessions.
+- **Stops it:** Scripts cannot read the cookie, and other sites cannot use it. Browsers run only the dashboard's own scripts, and no site can show a page of Kilroy in a frame. Changing the password ends the other sessions.
 - **Reveals it:** The list of a user's devices.
-- **Not covered:** [G12](#g12-no-content-security-policy)
-- **Tests:** `TestDashboardSession`, `TestOtherSitesAreRefused`, `TestChangePassword`
+- **Not covered:** Nothing known.
+- **Tests:** `TestDashboardSession`, `TestSecurityHeaders`, `TestOtherSitesAreRefused`, `TestChangePassword`
 
 ### O4. Abuse the sign-in with a work account
 
@@ -352,10 +352,6 @@ The app asks for no password when it opens, because drivers have to work without
 ### G11. Fleet data in the phone's storage
 
 The phone's database is not encrypted by the app. It relies on the phone's own encryption, which protects it while the phone is locked. On an iPhone the database is also part of backups, which [issue 76](https://github.com/wielandtech-labs/kilroy-fleet/issues/76) changes.
-
-### G12. No content security policy
-
-The server does not tell browsers which scripts the dashboard may run, or that no other page may show it in a frame. If the dashboard had a flaw that lets someone insert a script, nothing else would stop that script. No such flaw is known. [Issue 112](https://github.com/wielandtech-labs/kilroy-fleet/issues/112) adds the headers.
 
 ### G13. Floods of requests
 

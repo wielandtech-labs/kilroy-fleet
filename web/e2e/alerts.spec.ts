@@ -2,8 +2,8 @@
 
 // Runs last. The server has no mail server here, and its webhook asks for an event that no test
 // causes, so nothing is sent.
-import { expect, test } from '@playwright/test'
-import { admin, checkPage, signIn, sizes } from './helpers.ts'
+import { expect } from '@playwright/test'
+import { admin, checkPage, signIn, sizes, test } from './helpers.ts'
 
 test('a mechanic chooses emails, and an admin sees the choice', async ({ page }) => {
   test.setTimeout(60_000) // checkPage looks at each screen twice

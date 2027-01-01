@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Repairs the defect that inspections.spec.ts reports, on a phone.
-import { expect, test, type Page } from '@playwright/test'
-import { admin, checkPage, password, signIn, sizes } from './helpers.ts'
+import { expect, type Page } from '@playwright/test'
+import { admin, checkPage, password, signIn, sizes, test } from './helpers.ts'
 
 const phone = { width: 390, height: 844 }
 const name = 'T-104, Lights (Front)'

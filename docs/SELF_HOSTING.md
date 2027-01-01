@@ -261,4 +261,4 @@ If several servers share one database, take the `max` of the last two over all o
 
 ## Use your own proxy
 
-The image `ghcr.io/wielandtech-labs/kilroy-fleet` also runs without `compose.yaml`. Give it the settings in the README, let your proxy add `X-Forwarded-For`, and set `KILROY_TRUSTED_PROXIES` to the proxy's address. The proxy must accept uploads of 10 MB. Run `kilroy migrate` before each new version starts.
+The image `ghcr.io/wielandtech-labs/kilroy-fleet` also runs without `compose.yaml`. Give it the settings in the README, let your proxy add `X-Forwarded-For`, and set `KILROY_TRUSTED_PROXIES` to the proxy's address. The proxy must accept uploads of 10 MB. Let it pass on the server's security headers, such as `Content-Security-Policy`, unchanged. One of them, `Strict-Transport-Security`, makes browsers open this address only over HTTPS for a year. Run `kilroy migrate` before each new version starts.

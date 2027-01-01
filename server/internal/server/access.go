@@ -209,7 +209,6 @@ func (s *Server) authorize(next http.Handler) http.Handler {
 	var csrf http.CrossOriginProtection
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
 		// Browsers say which site a request comes from, so this stops other sites from
 		// using the cookie of someone who visits them.
 		if err := csrf.Check(r); err != nil {

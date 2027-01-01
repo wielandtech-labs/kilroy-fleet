@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { expect, test } from '@playwright/test'
-import { admin, checkPage, password, signIn } from './helpers.ts'
+import { expect } from '@playwright/test'
+import { admin, checkPage, password, signIn, test } from './helpers.ts'
 
 test('an admin sets their password with the link from the command line, then adds people', async ({ page }) => {
   await page.goto(process.env.KILROY_RESET_LINK!)

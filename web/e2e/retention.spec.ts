@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { expect, test } from '@playwright/test'
-import { admin, checkPage, signIn, sizes } from './helpers.ts'
+import { expect } from '@playwright/test'
+import { admin, checkPage, signIn, sizes, test } from './helpers.ts'
 
 test('an admin shortens the retention period after a second look, and places a legal hold', async ({ page }) => {
   test.setTimeout(120_000) // checkPage looks at each screen twice

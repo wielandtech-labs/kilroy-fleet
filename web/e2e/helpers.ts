@@ -1,6 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { expect, type Page } from '@playwright/test'
+import { test as base, type BrowserContext, type Page, expect } from '@playwright/test'
 import axe from 'axe-core'
+
+/**
+ * Fails a test when any page in it breaks the content security policy. A test that breaks it
+ * on purpose takes the messages out of `policyProblems`.
+ */
+export const test = base.extend<{ policyProblems: string[] }>({
+  policyProblems: [async ({ browser }, use) => {
+    const problems: string[] = []
+    const watch = (context: BrowserContext) => {
+      context.on('console', (message) => {
+        if (message.text().includes('Content Security Policy')) problems.push(message.text())
+      })
+    }
+    browser.on('context', watch) // also those that a test opens itself
+    await use(problems)
+    browser.off('context', watch)
+    expect(problems, 'what the content security policy blocked').toEqual([])
+  }, { auto: true }],
+})
 
 export const password = 'correct horse battery'
 export const admin = 'dana@example.com'

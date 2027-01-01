@@ -33,10 +33,10 @@ const (
 	indexFile = "index.html"
 	assetsDir = "assets/" // where Vite puts files that have a hash of their content in the name
 
-	// The dashboard loads nothing from other servers, and no other site can show it in a
-	// frame. Photos chosen in a form are blob: addresses.
-	contentPolicy = "default-src 'self'; img-src 'self' blob: data:; object-src 'none'; " +
-		"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	// The dashboard uses its own scripts, styles, photos and API, and nothing else. No site
+	// can show it in a frame.
+	contentPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; " +
+		"connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 
 type file struct {
@@ -46,7 +46,7 @@ type file struct {
 
 // Handler answers GET and HEAD requests with the dashboard's files. Every address that is
 // not a file gets the page itself, which then shows the right screen or says that there is
-// none, so that reloading a screen works.
+// none, so that reloading a screen works. The server adds the other security headers.
 func Handler(files fs.FS) (http.Handler, error) {
 	loaded, err := load(files)
 	if err != nil {
@@ -74,7 +74,6 @@ func Handler(files fs.FS) (http.Handler, error) {
 		}
 		h.Set("ETag", f.etag)
 		h.Set("Content-Security-Policy", contentPolicy)
-		h.Set("X-Content-Type-Options", "nosniff")
 		http.ServeContent(w, r, path.Base(name), time.Time{}, bytes.NewReader(f.content))
 	}), nil
 }
