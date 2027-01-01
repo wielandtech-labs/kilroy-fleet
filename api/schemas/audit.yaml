@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+AuditActorKind:
+  type: string
+  enum: [user, command_line, system]
+  description: >-
+    `command_line` is someone who ran a command on the server itself. `system` is the server, in a
+    job that nobody started.
+
+AuditAction:
+  type: string
+  description: What was done. The server writes no entry with another action.
+  enum:
+    - org.created
+    - user.created
+    - user.updated
+    - user.deactivated
+    - user.reactivated
+    - user.password_reset_issued
+    - user.password_reset
+    - user.password_changed
+    - user.pin_issued
+    - user.pin_chosen
+    - user.pin_removed
+    - user.work_account_linked
+    - user.work_account_unlinked
+    - user.alerts_changed
+    - device.revoked
+    - phone.enrolled
+    - phone.removed
+    - sign_in_settings.updated
+    - vehicle.created
+    - vehicle.updated
+    - vehicle.retired
+    - vehicle.reactivated
+    - vehicle.held
+    - vehicle.hold_released
+    - vehicle.records_removed
+    - vehicle_type.created
+    - vehicle_type.updated
+    - site.created
+    - site.updated
+    - site.retired
+    - site.reactivated
+    - template_draft.created
+    - template_draft.updated
+    - template_version.published
+    - tag.created
+    - tag.assigned
+    - tag.retired
+    - tag_repair_task.closed
+    - schedule.created
+    - schedule.updated
+    - schedule.deleted
+    - site_holiday.created
+    - site_holiday.deleted
+    - unused_day.created
+    - unused_day.deleted
+    - expected_inspection.excused
+    - expected_inspection.excuse_undone
+    - inspection.submitted
+    - inspection.amended
+    - inspection.verdicts_recomputed
+    - report.reviewed
+    - defect.reported
+    - defect.still_present
+    - defect.status_changed
+    - defect.severity_changed
+    - defect.assigned
+    - defect.commented
+    - defect.work_recorded
+    - defect.certified
+    - export.created
+    - webhook.created
+    - webhook.updated
+    - webhook.deleted
+    - retention.changed
+    - retention.confirmed
+    - legal_hold.placed
+    - legal_hold.released
+    - backup.created
+    - backup.restored
+
+AuditRecordKind:
+  type: string
+  description: The kind of record that an entry is about.
+  enum:
+    - org
+    - user
+    - device
+    - phone
+    - vehicle
+    - vehicle_type
+    - site
+    - template_draft
+    - template_version
+    - tag
+    - tag_repair_task
+    - schedule
+    - site_holiday
+    - unused_day
+    - expected_inspection
+    - inspection
+    - report_review
+    - defect
+    - export
+    - webhook
+    - legal_hold
+
+AuditEntry:
+  type: object
+  required: [id, at, actor_kind, action, record_kind, record_id]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    at:
+      type: string
+      format: date-time
+    actor_kind:
+      $ref: "#/AuditActorKind"
+    actor_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: The user who did it. Only set if the actor is a `user`.
+    action:
+      $ref: "#/AuditAction"
+    record_kind:
+      $ref: "#/AuditRecordKind"
+    record_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: The record may be deleted by now.
+    vehicle_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: >-
+        The vehicle that the record belongs to. Not set if there is none, or if the record is gone
+        and the entry does not name its vehicle.
+    before:
+      x-go-type: json.RawMessage
+      x-go-type-import:
+        path: encoding/json
+      description: >-
+        The values before the change, usually an object. What it holds depends on the action.
+        Never a password, token, PIN, key or signature. Not set if there was nothing.
+    after:
+      x-go-type: json.RawMessage
+      x-go-type-import:
+        path: encoding/json
+      description: The values after the change, in the form of `before`.
+
+AuditLog:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/AuditEntry"
+    next_cursor:
+      $ref: common.yaml#/NextCursor

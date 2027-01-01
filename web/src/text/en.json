@@ -24,7 +24,8 @@
     "enroll": "Connect phones",
     "alerts": "Email alerts",
     "webhooks": "Webhooks",
-    "retention": "Record retention"
+    "retention": "Record retention",
+    "audit_log": "Audit log"
   },
   "sign_in": {
     "title": "Sign in",
@@ -1325,6 +1326,259 @@
       "pending": "Being made",
       "ready": "Ready",
       "failed": "Failed"
+    }
+  },
+  "audit": {
+    "title": "Audit log",
+    "text": "Everything that people change or sign, the latest first. Nobody can change or remove an entry here. Days and times are those of your device. Names are the ones that people, vehicles and sites have now.",
+    "at": "Date and time",
+    "who": "Who",
+    "what": "What they did",
+    "record": "Record",
+    "details": "Details",
+    "detail": "{{label}}: {{text}}",
+    "change": "from {{before}} to {{after}}",
+    "nothing": "nothing",
+    "no_limit": "no limit",
+    "replaced": "Replaced",
+    "unknown_name": "Unknown",
+    "unknown_field": "This page cannot show",
+    "only": "Show only this",
+    "only_named": "Show only this: {{record}}",
+    "record_named": "{{kind}}, {{name}}",
+    "record_person": "User, {{name}}",
+    "record_vehicle": "Vehicle, {{unit}}",
+    "record_site": "Site, {{name}}",
+    "record_chosen": "The one you chose",
+    "empty": "No entries yet",
+    "empty_text": "Entries appear here when someone changes or signs something.",
+    "actor": {
+      "command_line": "Command on the server",
+      "system": "The server itself"
+    },
+    "action": {
+      "org": {
+        "created": "Set up the organization"
+      },
+      "user": {
+        "created": "Added a user",
+        "updated": "Changed a user",
+        "deactivated": "Deactivated a user",
+        "reactivated": "Reactivated a user",
+        "password_reset_issued": "Made a link to reset a password",
+        "password_reset": "Reset their password with a link",
+        "password_changed": "Changed their password",
+        "pin_issued": "Gave a driver a PIN",
+        "pin_chosen": "Chose their own PIN",
+        "pin_removed": "Removed a PIN",
+        "work_account_linked": "Linked their work account",
+        "work_account_unlinked": "Unlinked a work account",
+        "alerts_changed": "Changed email alerts"
+      },
+      "device": {
+        "revoked": "Signed out a device"
+      },
+      "phone": {
+        "enrolled": "Set up a phone for PINs",
+        "removed": "Removed a phone for PINs"
+      },
+      "sign_in_settings": {
+        "updated": "Changed the sign-in settings"
+      },
+      "vehicle": {
+        "created": "Added a vehicle",
+        "updated": "Changed a vehicle",
+        "retired": "Retired a vehicle",
+        "reactivated": "Reactivated a vehicle",
+        "held": "Placed a hold",
+        "hold_released": "Released a hold",
+        "records_removed": "Removed old records"
+      },
+      "vehicle_type": {
+        "created": "Added a vehicle type",
+        "updated": "Changed a vehicle type"
+      },
+      "site": {
+        "created": "Added a site",
+        "updated": "Changed a site",
+        "retired": "Retired a site",
+        "reactivated": "Reactivated a site"
+      },
+      "template_draft": {
+        "created": "Started a template draft",
+        "updated": "Changed a template draft"
+      },
+      "template_version": {
+        "published": "Published a template"
+      },
+      "tag": {
+        "created": "Made a tag",
+        "assigned": "Put a tag in a zone",
+        "retired": "Retired a tag"
+      },
+      "tag_repair_task": {
+        "closed": "Closed a tag problem"
+      },
+      "schedule": {
+        "created": "Added a schedule",
+        "updated": "Changed a schedule",
+        "deleted": "Deleted a schedule"
+      },
+      "site_holiday": {
+        "created": "Added a holiday",
+        "deleted": "Deleted a holiday"
+      },
+      "unused_day": {
+        "created": "Marked a vehicle as not used on a day",
+        "deleted": "Took back that a vehicle is not used on a day"
+      },
+      "expected_inspection": {
+        "excused": "Excused an expected inspection",
+        "excuse_undone": "Took back an excuse for an inspection"
+      },
+      "inspection": {
+        "submitted": "Submitted an inspection",
+        "amended": "Added a note to an inspection",
+        "verdicts_recomputed": "Judged the scans of an inspection again"
+      },
+      "report": {
+        "reviewed": "Reviewed the last report"
+      },
+      "defect": {
+        "reported": "Reported a defect",
+        "still_present": "Reported that a defect is still there",
+        "status_changed": "Changed the status of a defect",
+        "severity_changed": "Changed the severity of a defect",
+        "assigned": "Assigned a defect",
+        "commented": "Commented on a defect",
+        "work_recorded": "Recorded work on a defect",
+        "certified": "Certified a defect"
+      },
+      "export": {
+        "created": "Asked for an export"
+      },
+      "webhook": {
+        "created": "Added a webhook",
+        "updated": "Changed a webhook",
+        "deleted": "Deleted a webhook"
+      },
+      "retention": {
+        "changed": "Changed how long records are kept",
+        "confirmed": "Continued the removal of old records"
+      },
+      "legal_hold": {
+        "placed": "Placed a legal hold",
+        "released": "Released a legal hold"
+      },
+      "backup": {
+        "created": "Made a backup",
+        "restored": "Restored a backup"
+      }
+    },
+    "kind": {
+      "org": "Organization",
+      "user": "User",
+      "device": "Device",
+      "phone": "Phone for PINs",
+      "vehicle": "Vehicle",
+      "vehicle_type": "Vehicle type",
+      "site": "Site",
+      "template_draft": "Template draft",
+      "template_version": "Template",
+      "tag": "Tag",
+      "tag_repair_task": "Tag problem",
+      "schedule": "Schedule",
+      "site_holiday": "Holiday",
+      "unused_day": "Day not used",
+      "expected_inspection": "Expected inspection",
+      "inspection": "Inspection",
+      "report_review": "Review of the last report",
+      "defect": "Defect",
+      "export": "Export",
+      "webhook": "Webhook",
+      "legal_hold": "Legal hold"
+    },
+    "field": {
+      "name": "Name",
+      "email": "Email address",
+      "driver_code": "Driver code",
+      "issuer": "Issuer address",
+      "client_id": "Client ID",
+      "new_client_secret": "Client secret",
+      "host": "Address",
+      "unit_number": "Unit number",
+      "vin": "VIN",
+      "serial_number": "Serial number",
+      "plate": "License plate",
+      "time_zone": "Time zone",
+      "public_id": "Code",
+      "reason": "Reason",
+      "number": "Version",
+      "starter": "From the starter template",
+      "starter_version": "Version of the starter template",
+      "pin_offline_days": "Days that PINs work without a connection",
+      "active": "Account",
+      "roles": "Roles",
+      "work_account_roles": "Roles that need a work account",
+      "permissions": "Can certify repairs",
+      "includes_tag_keys": "With the keys of the tags",
+      "severity": "Severity",
+      "status": "Status",
+      "kind": "Kind",
+      "rule_set": "Rule set",
+      "meter_unit": "Meter unit",
+      "inspection_type": "Inspection",
+      "inspection_types": "Inspections",
+      "confirmed_uncovered_items": "FMCSA items that no component covers",
+      "event_types": "Events",
+      "format": "File",
+      "weekdays": "Days of the week",
+      "inspections": "Inspections",
+      "day": "Day",
+      "from_day": "First day",
+      "to_day": "Last day",
+      "backup_created_at": "Backup from",
+      "restored_backup_at": "Restored backup from",
+      "keep_months": "Keep records",
+      "confirmed": "Confirmed for removal",
+      "removed": "Removed",
+      "sites": "Email alerts",
+      "user_id": "User",
+      "assignee_id": "Assigned to",
+      "emergency_admin_id": "Emergency admin",
+      "site_id": "Site",
+      "type_id": "Vehicle type",
+      "vehicle_type_id": "Vehicle type",
+      "vehicle_id": "Vehicle",
+      "zone_id": "Zone",
+      "new_tag_id": "Got a new tag",
+      "replaced_by_tag_id": "Replaced by another tag",
+      "verdict": "Verdict of a scan"
+    },
+    "certification": {
+      "repaired": "Repaired",
+      "repair_unnecessary": "No repair needed"
+    },
+    "weekday": {
+      "monday": "Monday",
+      "tuesday": "Tuesday",
+      "wednesday": "Wednesday",
+      "thursday": "Thursday",
+      "friday": "Friday",
+      "saturday": "Saturday",
+      "sunday": "Sunday"
+    },
+    "scheduled_one": "{{inspection}} by {{deadline}}, and {{count}} more minute",
+    "scheduled_other": "{{inspection}} by {{deadline}}, and {{count}} more minutes",
+    "alerts_at": "{{site}}: {{alerts}}",
+    "months_one": "{{count}} month",
+    "months_other": "{{count}} months",
+    "count": {
+      "inspections": "inspections: {{number}}",
+      "defects": "defects: {{number}}",
+      "report_reviews": "reviews: {{number}}",
+      "expected_inspections": "expected inspections: {{number}}",
+      "photos": "photos: {{number}}"
     }
   }
 }

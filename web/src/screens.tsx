@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { ReactNode } from 'react'
 import Alerts from './pages/alerts/Alerts.tsx'
+import AuditLog from './pages/audit/AuditLog.tsx'
 import DefectPage from './pages/defects/DefectPage.tsx'
 import Defects from './pages/defects/Defects.tsx'
 import Enroll from './pages/Enroll.tsx'
@@ -63,6 +64,7 @@ export const screens: Screen[] = [
   { path: '/users/:userId', roles: [], element: <UserPage /> },
   { path: '/sign-in-settings', roles: [], menu: t('nav.sign_in_settings'), element: <SignInSettings /> },
   { path: '/retention', roles: [], menu: t('nav.retention'), element: <Retention /> },
+  { path: '/audit-log', roles: [], menu: t('nav.audit_log'), element: <AuditLog /> },
   { path: '/enroll', roles: ['manager'], menu: t('nav.enroll'), element: <Enroll /> },
   { path: '/alerts', roles: ['manager', 'mechanic'], menu: t('nav.alerts'), element: <Alerts /> },
   { path: '/webhooks', roles: [], menu: t('nav.webhooks'), element: <Webhooks /> },

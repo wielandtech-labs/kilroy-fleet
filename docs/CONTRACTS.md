@@ -322,6 +322,14 @@ Store signer, UTC time, the exact statement shown, and the SHA-256 of the signed
 - Photos that only removed records named are released in the same transaction, if they were last sent more than 7 days ago. The daily job for photos finds the others. The content is deleted afterwards from the list in `removed_photos`, so a failed run leaves none behind.
 - Audit entries are never removed, and neither are the counters of tags that were read. A read could otherwise be sent again.
 
+## Audit log
+
+- An entry is written with `audit.Write` in the transaction of the change that it is about. `AuditAction` and `AuditRecordKind` in `api/schemas/audit.yaml` list every action and every kind of record, and an entry with another one is refused, and the change with it.
+- Only admins read it. The latest entry comes first, by the time of the action.
+- An entry never holds a password, token, PIN, key or signature. `GET /api/v1/audit-log` returns the values as they were stored, so they must be left out when the entry is written.
+- A new action needs a text in `audit.action` in `web/src/text/en.json`, and a new field in an entry one in `web/src/pages/audit/details.ts`. The page names a field that it does not know, but never shows its value.
+- An entry has no site, so its days are those of the reader's time zone.
+
 ## Design limits
 
 These are project decisions, listed in `docs/SPEC.md`. Do not build any of them, even as a helpful extra:
