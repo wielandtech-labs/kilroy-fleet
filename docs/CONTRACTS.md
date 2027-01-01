@@ -142,6 +142,7 @@ Reference: NXP application note AN12196.
 - A tag comes with the SHA-256 of its public ID, in lower-case hex, not the ID itself. The app hashes the ID that it scanned and looks for the result. A list of public IDs would be enough to print copies of every QR code.
 - A tag key, a chip's UID or another secret is never part of this feed.
 - The app has one database for each server address. Unsent work belongs to one user on one server.
+- Backups of the phone leave these databases out, so restoring one does not bring back unsent work.
 
 ## Submitted inspections
 

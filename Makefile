@@ -20,6 +20,7 @@ WEB_DEPS := web/node_modules/.package-lock.json
 MOBILE_DEPS := mobile/node_modules/.package-lock.json
 
 ANDROID_APP := mobile/android/app/build/outputs/apk/release/app-release.apk
+IOS_APP := mobile/ios/build/Build/Products/Release-iphonesimulator/KilroyFleet.app
 FAKE_SCANNER_APP := mobile/android/app/build/outputs/fake-scanner/app.apk
 
 .PHONY: generate generate-db generate-api check check-generated check-licenses check-server check-web check-mobile fuzz test-integration test-browser test-self-hosting test-android test-walkaround build build-android build-android-fake-scanner build-ios image scan-secrets scan-dependencies scan-image dev seed
@@ -145,8 +146,9 @@ build-ios: $(MOBILE_DEPS)
 	cd mobile/ios && pod install
 	cd mobile/ios && xcodebuild -quiet -workspace KilroyFleet.xcworkspace -scheme KilroyFleet \
 		-configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
-		CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build
-	./scripts/check-ios-app.sh mobile/ios/build/Build/Products/Release-iphonesimulator/KilroyFleet.app
+		CODE_SIGNING_ALLOWED=NO ARCHS=$$(uname -m) build
+	./scripts/check-ios-app.sh $(IOS_APP)
+	./scripts/check-ios-backup.sh $(IOS_APP)
 
 dev: $(WEB_DEPS)
 	./scripts/dev.sh

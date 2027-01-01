@@ -35,7 +35,7 @@ Issue 01 creates these. All work from the repo root.
 | `make scan-secrets` | Looks for passwords and keys in every commit |
 | `make scan-dependencies`, `make scan-image` | Look for known flaws in the libraries and in the container image. CI runs them when one of them changed, and once a day on `main` |
 | `make build` | Builds `server/bin/kilroy` with the dashboard inside |
-| `make build-android`, `make build-ios` | Build the driver app without signing keys, and check its permissions. CI runs the first when the app changed, and the second when its native code or settings changed and once a day on `main`; the second needs a Mac |
+| `make build-android`, `make build-ios` | Build the driver app without signing keys, and check its permissions. The second also starts the app in a simulator, and checks that iPhone backups leave out its database. CI runs the first when the app changed, and the second when its native code or settings changed and once a day on `main`; the second needs a Mac |
 | `make test-android` | Tries the app from `make build-android` on an Android emulator against a real server, and times the first sync |
 | `make build-android-fake-scanner` | Builds the app from `make build-android` again, with a scanner that takes a tag's text from the keyboard. Only for the next command; the two builds above fail if they contain it |
 | `make test-walkaround` | Inspects a tractor and its trailer without a connection, on an Android emulator, and checks that the server gets exactly that, once |
