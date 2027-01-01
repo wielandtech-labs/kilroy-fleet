@@ -141,12 +141,11 @@ function Editor({ draft, checked, previous, others, type, reload, reloadError }:
     onError: (error) => {
       if (hasCode(error, 'draft_changed')) setPublishing(false) // the page says what to do
     },
+    // Runs even if the page is gone by then, so closing and navigating belong in onPublished.
     onSuccess: async (version) => {
       void client.invalidateQueries({ queryKey: tagsKey }) // they list the zones of published templates
       await client.invalidateQueries({ queryKey: templatesKey })
       notify({ tone: 'success', text: t('publish.done', { name, number: version.number }) })
-      setPublishing(false)
-      await navigate(`/templates/versions/${version.id}`, { replace: true }) // the draft is gone
     },
   })
 
@@ -190,6 +189,10 @@ function Editor({ draft, checked, previous, others, type, reload, reloadError }:
         <PublishDialog
           content={content} checked={checked} type={type} number={(previous?.number ?? 0) + 1}
           publish={publish} onClose={() => { if (!publish.isPending) setPublishing(false) }}
+          onPublished={({ id }) => {
+            setPublishing(false)
+            void navigate(`/templates/versions/${id}`, { replace: true }) // the draft is gone
+          }}
         />
       )}
       <LeaveGuard unsaved={isChanged || formOpen} />

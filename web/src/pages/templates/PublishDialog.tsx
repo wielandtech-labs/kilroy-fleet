@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { UseMutationResult } from '@tanstack/react-query'
 import { useState } from 'react'
-import { VehicleLifecycle, type FmcsaItem, type TemplateCoverageProblem, type VehicleType } from '../../api/client.gen.ts'
+import { VehicleLifecycle, type FmcsaItem, type TemplateCoverageProblem, type TemplateVersion, type VehicleType } from '../../api/client.gen.ts'
 import { ApiError, hasCode } from '../../api/errors.ts'
 import Dialog from '../../components/Dialog.tsx'
 import { CheckboxField, Form } from '../../components/Form.tsx'
@@ -16,12 +17,14 @@ interface Props {
   type: VehicleType
   /** The number that the new version will have. */
   number: number
-  publish: { mutate: (confirmed: FmcsaItem[]) => void; isPending: boolean; error: Error | null }
+  publish: Pick<UseMutationResult<TemplateVersion, Error, FmcsaItem[]>, 'mutate' | 'isPending' | 'error'>
   onClose: () => void
+  /** Not called if the user has left the page by then. */
+  onPublished: (version: TemplateVersion) => void
 }
 
 /** Says what publishing affects and what is missing, before the version becomes final. */
-export default function PublishDialog({ content, checked, type, number, publish, onClose }: Props) {
+export default function PublishDialog({ content, checked, type, number, publish, onClose, onPublished }: Props) {
   const vehicles = useVehicles()
   const [confirmed, setConfirmed] = useState(false)
   const [asked, setAsked] = useState(false)
@@ -50,7 +53,7 @@ export default function PublishDialog({ content, checked, type, number, publish,
           submit={t('publish.submit')} busy={publish.isPending} error={publish.error}
           onSubmit={() => {
             setAsked(true)
-            if (uncovered.length === 0 || confirmed) publish.mutate(uncovered)
+            if (uncovered.length === 0 || confirmed) publish.mutate(uncovered, { onSuccess: onPublished })
           }}
           actions={<button type="button" onClick={onClose}>{t('form.cancel')}</button>}
         >

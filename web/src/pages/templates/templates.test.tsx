@@ -212,3 +212,33 @@ test.each([
   await new Promise((resolve) => setTimeout(resolve, 50))
   expect(window.location.pathname).toBe(path)
 })
+
+test.each([
+  { leaves: false, then: 'the new version opens', path: '/templates/versions/v1' },
+  { leaves: true, then: 'someone who went back stays where they are', path: '/templates' },
+])('when a draft that was published slowly is a version, $then', async ({ leaves, path }) => {
+  let finish = () => {}
+  const version = { ...draft, id: 'v1', number: 1, rule_set: 'fmcsa_396', published_at: '2026-12-28T09:00:00Z', uncovered_items: [] }
+  const server = open('/templates', 'admin', {
+    'GET /api/v1/template-versions/v1': () => Response.json(version),
+    'POST /api/v1/template-drafts/d1/publish': () => new Promise((resolve) => { finish = () => resolve(Response.json(version)) }),
+  })
+  await userEvent.click(await screen.findByRole('link', { name: /^Saved/ }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Publish' }))
+  const dialog = within(screen.getByRole('dialog'))
+  await userEvent.click(await dialog.findByLabelText('Publish without covering these items'))
+  await userEvent.click(dialog.getByRole('button', { name: 'Publish' }))
+  await expect.poll(() => sent(server, 'POST')).toHaveLength(1)
+  if (leaves) {
+    window.history.back()
+    await screen.findByRole('heading', { level: 1, name: 'Templates' })
+  }
+
+  server.answers['GET /api/v1/template-drafts'] = list([])
+  server.answers['GET /api/v1/template-versions'] = list([version])
+  finish()
+  await screen.findByText('Van, Pre-trip, version 1 is published.')
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(window.location.pathname).toBe(path)
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
