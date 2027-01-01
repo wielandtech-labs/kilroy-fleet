@@ -48,6 +48,15 @@ function Component({ inspection, zone, component, answer }: ComponentProps) {
   // letter, a slow phone would fall behind, and lose the end of the note if the app stopped.
   const waiting = useRef<{ note: string } | null>(null)
   const saveNote = (note: string) => {
+    console.log(`KN typed ${Date.now()} ${note.length}`)
+    if (note.startsWith('O')) {
+      // The old way, to compare both in one build.
+      void write(() => {
+        console.log(`KN saving ${Date.now()} ${note.length}`)
+        return { note }
+      }).then(() => console.log(`KN saved ${Date.now()} ${note.length}`))
+      return
+    }
     if (waiting.current !== null) {
       waiting.current.note = note
       return
@@ -60,8 +69,12 @@ function Component({ inspection, zone, component, answer }: ComponentProps) {
     // A save that fails may never have started.
     void write(() => {
       stopWaiting()
+      console.log(`KN saving ${Date.now()} ${next.note.length}`)
       return next
-    }).then(stopWaiting)
+    }).then(() => {
+      console.log(`KN saved ${Date.now()} ${next.note.length}`)
+      stopWaiting()
+    })
   }
   const { name } = component
   return (

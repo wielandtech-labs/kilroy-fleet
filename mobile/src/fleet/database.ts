@@ -65,11 +65,15 @@ export class FleetDatabase {
    * other code writes in the meantime would become part of the transaction.
    */
   private async transaction(task: (db: SQLiteDatabase) => Promise<void>): Promise<void> {
+    const t0 = Date.now()
     const db = await connect(this.name, { useNewConnection: true })
+    const t1 = Date.now()
     try {
       await db.withTransactionAsync(() => task(db))
     } finally {
+      const t2 = Date.now()
       await db.closeAsync()
+      console.log(`KN parts ${t1 - t0} ${t2 - t1} ${Date.now() - t2}`)
     }
   }
 
