@@ -16,7 +16,7 @@ LIMIT @max_rows;
 SELECT id, name, time_zone, status FROM sites WHERE org_id = @org_id AND id = ANY(@ids::uuid[]) ORDER BY id;
 
 -- name: SyncVehicleTypes :many
-SELECT id, name, inspection_types, rule_set FROM vehicle_types
+SELECT id, name, inspection_types, rule_set, can_tow, can_be_towed FROM vehicle_types
 WHERE org_id = @org_id AND id = ANY(@ids::uuid[])
 ORDER BY id;
 

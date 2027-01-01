@@ -7,7 +7,7 @@ import { FleetDatabase } from '../fleet/database'
 import { savePhoto } from '../photos/photos'
 import { hold, changes, FakeServer, json, kilroyUrl, tagText, vehicle, walkaroundFleet } from '../test/server'
 import { text } from '../text'
-import { canBeTowed, canTow, loadInspection, loadWalkarounds } from './walkaround'
+import { loadInspection, loadWalkarounds } from './walkaround'
 
 const dana = '01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3'
 
@@ -237,11 +237,21 @@ describe('trailers', () => {
     expect(screen.queryByRole('button', { name: 'Add a trailer' })).toBeNull()
   })
 
-  test('are told from trucks by the name of the type', () => {
-    expect(['Tractor', 'Straight truck', 'Semi'].map(canTow)).toEqual([true, true, true])
-    expect(['Trailer', 'Bus', 'Truck trailer'].map(canTow)).toEqual([false, false, false])
-    expect(['Trailer', 'Truck trailer', 'Dolly'].map(canBeTowed)).toEqual([true, true, true])
-    expect(['Tractor', 'Straight truck', 'Bus'].map(canBeTowed)).toEqual([false, false, false])
+  test('go by what the fleet says about the type, and not by its name', async () => {
+    const [tractor, trailer] = walkaroundFleet.vehicle_types
+    server.routes['GET /api/v1/sync/reference'] = () =>
+      json(200, {
+        ...walkaroundFleet,
+        vehicle_types: [
+          { ...tractor, name: 'Bus', can_tow: true },
+          { ...trailer, name: 'Truck', can_be_towed: true },
+        ],
+      })
+    await signIn()
+    await startByNumber()
+    await press('Add a trailer')
+    await press('T-3, No open defects')
+    expect(await button('Add to this walkaround')).toBeTruthy()
   })
 })
 

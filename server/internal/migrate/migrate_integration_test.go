@@ -330,9 +330,47 @@ func TestSyncOfOlderRecords(t *testing.T) {
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("changes = %q, %v, want %q", got, err, want)
 	}
-	// Migration 15 gives phones more about each vehicle, so they must get it again.
-	var latest string
-	if err := pool.QueryRow(t.Context(), "SELECT kind FROM sync_changes ORDER BY revision DESC LIMIT 1").Scan(&latest); err != nil || latest != "vehicle" {
-		t.Errorf("the latest change is to a %s, %v, want the vehicle", latest, err)
+	// Migration 15 gives phones more about each vehicle, and 24 about each type, so they must get both again.
+	rows, _ = pool.Query(t.Context(), "SELECT kind FROM sync_changes ORDER BY revision DESC LIMIT 2")
+	latest, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if want := []string{"vehicle_type", "vehicle"}; err != nil || !slices.Equal(latest, want) {
+		t.Errorf("the latest changes are to %q, %v, want %q", latest, err, want)
+	}
+}
+
+// Towing must stay as it was while the driver app decided by the name of the type.
+func TestTowingOfOlderTypes(t *testing.T) {
+	t.Parallel()
+	pool := testdb.NewEmpty(t)
+	conn := stdlib.OpenDBFromPool(pool)
+	defer conn.Close() //nolint:errcheck // the database is dropped anyway
+	provider, err := goose.NewProvider(goose.DialectPostgres, conn, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(t.Context(), 23); err != nil {
+		t.Fatal(err)
+	}
+	// Mobile tests the same names in mobile/src/fleet/database.test.ts.
+	want := []string{
+		"Tractor tows", "STRAIGHT TRUCK tows", "Trailer towed", "Truck trailer towed", "Bus", "Minibus", "Bus (school)",
+		"Semi tows towed", "Excavator tows towed", "Business van tows towed", "Bus_2 tows towed", "Busé",
+	}
+	_, err = pool.Exec(t.Context(), `
+		WITH org AS (INSERT INTO orgs (id, name, created_at) VALUES (gen_random_uuid(), 'Example Freight', now()) RETURNING id)
+		INSERT INTO vehicle_types (id, org_id, name, inspection_types, rule_set, created_at)
+		SELECT gen_random_uuid(), org.id, regexp_replace(line, '( tows)?( towed)?$', ''), '{pre_trip}', 'none', now() FROM org, unnest($1::text[]) line`, want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate.Up(t.Context(), pool, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := pool.Query(t.Context(), `SELECT name || CASE WHEN can_tow THEN ' tows' ELSE '' END || CASE WHEN can_be_towed THEN ' towed' ELSE '' END FROM vehicle_types`)
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	slices.Sort(got)
+	slices.Sort(want)
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("types = %q, %v, want %q", got, err, want)
 	}
 }

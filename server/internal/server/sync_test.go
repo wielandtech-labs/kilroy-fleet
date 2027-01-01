@@ -29,6 +29,7 @@ func TestSyncReferenceHoldsNoSecrets(t *testing.T) {
 		"reset", "cursor", "more", "removed_ids",
 		"sites", "sites.id", "sites.name", "sites.time_zone", "sites.status",
 		"vehicle_types", "vehicle_types.id", "vehicle_types.name", "vehicle_types.inspection_types", "vehicle_types.rule_set",
+		"vehicle_types.can_tow", "vehicle_types.can_be_towed",
 		"vehicles", "vehicles.id", "vehicles.unit_number", "vehicles.type_id", "vehicles.site_id", "vehicles.vin",
 		"vehicles.serial_number", "vehicles.plate", "vehicles.meter_unit", "vehicles.status", "vehicles.warnings",
 		"vehicles.vehicle_status", "vehicles.hold", hold + "id", hold + "reason", hold + "placed_by", hold + "placed_at",

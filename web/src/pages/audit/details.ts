@@ -96,6 +96,8 @@ const formats: Record<string, (value: unknown, lookups: Lookups, entry: AuditEnt
   status: (value, _, entry) => statusText(value, entry),
   kind: (value, _, entry) => word(entry.record_kind === 'device' ? 'devices' : 'audit.certification', value),
   rule_set: (value) => word('rule_set', value),
+  can_tow: yesOrNo,
+  can_be_towed: yesOrNo,
   meter_unit: (value) => word('meter_unit', value),
   inspection_types: (value) => list(value, (type) => word('inspection_type', type)),
   confirmed_uncovered_items: (value) => list(value, (item) => word('fmcsa_item', item)),

@@ -10,7 +10,6 @@ import { text } from '../text'
 import { useDriver, useWalkaround } from '../walkaround/context'
 import {
   addTrailer,
-  canBeTowed,
   hasStartingScan,
   loadCandidate,
   startWalkaround,
@@ -105,10 +104,10 @@ interface TrailerProps {
   onAdd: (walkaround: Walkaround) => void
 }
 
-function Trailer({ candidate: { vehicle, typeName, inspections }, walkaround, busy, onAdd }: TrailerProps) {
+function Trailer({ candidate: { vehicle, typeName, canBeTowed, inspections }, walkaround, busy, onAdd }: TrailerProps) {
   const problem = trailerProblem(walkaround, vehicle.id)
   if (problem !== null) return <Problem>{text(`begin.${problem}`)}</Problem>
-  if (!canBeTowed(typeName)) return <Problem>{text('begin.not_trailer', { unit: vehicle.unit_number, type: typeName })}</Problem>
+  if (!canBeTowed) return <Problem>{text('begin.not_trailer', { unit: vehicle.unit_number, type: typeName })}</Problem>
   if (!inspections.some(({ type, ready }) => type === walkaround.type && ready)) {
     return <Problem>{text('begin.trailer_type', { type: text(`type.${walkaround.type}`) })}</Problem>
   }

@@ -38,6 +38,8 @@ type starter struct {
 	Name               string               `yaml:"name"`
 	RuleSet            api.RuleSet          `yaml:"rule_set"`
 	InspectionTypes    []api.InspectionType `yaml:"inspection_types"`
+	CanTow             bool                 `yaml:"can_tow"`
+	CanBeTowed         bool                 `yaml:"can_be_towed"`
 	NotApplicableItems []struct {
 		Item   api.FmcsaItem `yaml:"item"`
 		Reason string        `yaml:"reason"`
@@ -144,7 +146,9 @@ func (s Store) add(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, by audit.Act
 	if err != nil {
 		return fleet.Type{}, nil, err
 	}
-	kind, err := s.fleet.FindOrCreateType(ctx, tx, orgID, by, file.Name, file.InspectionTypes, file.RuleSet)
+	kind, err := s.fleet.FindOrCreateType(ctx, tx, orgID, by, api.NewVehicleType{
+		Name: file.Name, InspectionTypes: file.InspectionTypes, RuleSet: file.RuleSet, CanTow: &file.CanTow, CanBeTowed: &file.CanBeTowed,
+	})
 	if err != nil {
 		return fleet.Type{}, nil, err
 	}

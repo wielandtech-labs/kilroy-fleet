@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # schema.json describes this file. Raise the version with each change.
-version: 1
+version: 2
 name: Bus
 rule_set: fmcsa_396
 inspection_types: [pre_trip, post_trip]
+can_tow: false
+can_be_towed: false
 not_applicable_items:
   - item: coupling_devices
     reason: The bus does not tow anything
