@@ -147,7 +147,7 @@ func (q *Queries) GetVehicleHold(ctx context.Context, arg GetVehicleHoldParams) 
 }
 
 const getVehicleType = `-- name: GetVehicleType :one
-SELECT id, name, inspection_types, rule_set FROM vehicle_types WHERE org_id = $1 AND id = $2
+SELECT id, name, inspection_types, rule_set, can_tow, can_be_towed FROM vehicle_types WHERE org_id = $1 AND id = $2
 `
 
 type GetVehicleTypeParams struct {
@@ -160,6 +160,8 @@ type GetVehicleTypeRow struct {
 	Name            string
 	InspectionTypes []string
 	RuleSet         string
+	CanTow          bool
+	CanBeTowed      bool
 }
 
 func (q *Queries) GetVehicleType(ctx context.Context, arg GetVehicleTypeParams) (GetVehicleTypeRow, error) {
@@ -170,12 +172,14 @@ func (q *Queries) GetVehicleType(ctx context.Context, arg GetVehicleTypeParams) 
 		&i.Name,
 		&i.InspectionTypes,
 		&i.RuleSet,
+		&i.CanTow,
+		&i.CanBeTowed,
 	)
 	return i, err
 }
 
 const getVehicleTypeByName = `-- name: GetVehicleTypeByName :one
-SELECT id, name, inspection_types, rule_set FROM vehicle_types WHERE org_id = $1 AND lower(name) = lower($2)
+SELECT id, name, inspection_types, rule_set, can_tow, can_be_towed FROM vehicle_types WHERE org_id = $1 AND lower(name) = lower($2)
 `
 
 type GetVehicleTypeByNameParams struct {
@@ -188,6 +192,8 @@ type GetVehicleTypeByNameRow struct {
 	Name            string
 	InspectionTypes []string
 	RuleSet         string
+	CanTow          bool
+	CanBeTowed      bool
 }
 
 func (q *Queries) GetVehicleTypeByName(ctx context.Context, arg GetVehicleTypeByNameParams) (GetVehicleTypeByNameRow, error) {
@@ -198,6 +204,8 @@ func (q *Queries) GetVehicleTypeByName(ctx context.Context, arg GetVehicleTypeBy
 		&i.Name,
 		&i.InspectionTypes,
 		&i.RuleSet,
+		&i.CanTow,
+		&i.CanBeTowed,
 	)
 	return i, err
 }
@@ -289,7 +297,8 @@ func (q *Queries) InsertVehicleHold(ctx context.Context, arg InsertVehicleHoldPa
 }
 
 const insertVehicleType = `-- name: InsertVehicleType :exec
-INSERT INTO vehicle_types (id, org_id, name, inspection_types, rule_set, created_at) VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO vehicle_types (id, org_id, name, inspection_types, rule_set, can_tow, can_be_towed, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type InsertVehicleTypeParams struct {
@@ -298,6 +307,8 @@ type InsertVehicleTypeParams struct {
 	Name            string
 	InspectionTypes []string
 	RuleSet         string
+	CanTow          bool
+	CanBeTowed      bool
 	CreatedAt       time.Time
 }
 
@@ -308,6 +319,8 @@ func (q *Queries) InsertVehicleType(ctx context.Context, arg InsertVehicleTypePa
 		arg.Name,
 		arg.InspectionTypes,
 		arg.RuleSet,
+		arg.CanTow,
+		arg.CanBeTowed,
 		arg.CreatedAt,
 	)
 	return err
@@ -421,7 +434,7 @@ func (q *Queries) ListVehicleHolds(ctx context.Context, arg ListVehicleHoldsPara
 }
 
 const listVehicleTypes = `-- name: ListVehicleTypes :many
-SELECT id, name, inspection_types, rule_set FROM vehicle_types
+SELECT id, name, inspection_types, rule_set, can_tow, can_be_towed FROM vehicle_types
 WHERE org_id = $1 AND id > $2
 ORDER BY id
 LIMIT $3
@@ -438,6 +451,8 @@ type ListVehicleTypesRow struct {
 	Name            string
 	InspectionTypes []string
 	RuleSet         string
+	CanTow          bool
+	CanBeTowed      bool
 }
 
 func (q *Queries) ListVehicleTypes(ctx context.Context, arg ListVehicleTypesParams) ([]ListVehicleTypesRow, error) {
@@ -454,6 +469,8 @@ func (q *Queries) ListVehicleTypes(ctx context.Context, arg ListVehicleTypesPara
 			&i.Name,
 			&i.InspectionTypes,
 			&i.RuleSet,
+			&i.CanTow,
+			&i.CanBeTowed,
 		); err != nil {
 			return nil, err
 		}
@@ -616,14 +633,17 @@ func (q *Queries) UpdateVehicle(ctx context.Context, arg UpdateVehicleParams) er
 }
 
 const updateVehicleType = `-- name: UpdateVehicleType :exec
-UPDATE vehicle_types SET name = $1, inspection_types = $2, rule_set = $3
-WHERE org_id = $4 AND id = $5
+UPDATE vehicle_types SET name = $1, inspection_types = $2, rule_set = $3,
+  can_tow = $4, can_be_towed = $5
+WHERE org_id = $6 AND id = $7
 `
 
 type UpdateVehicleTypeParams struct {
 	Name            string
 	InspectionTypes []string
 	RuleSet         string
+	CanTow          bool
+	CanBeTowed      bool
 	OrgID           uuid.UUID
 	ID              uuid.UUID
 }
@@ -633,6 +653,8 @@ func (q *Queries) UpdateVehicleType(ctx context.Context, arg UpdateVehicleTypePa
 		arg.Name,
 		arg.InspectionTypes,
 		arg.RuleSet,
+		arg.CanTow,
+		arg.CanBeTowed,
 		arg.OrgID,
 		arg.ID,
 	)

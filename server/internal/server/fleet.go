@@ -71,7 +71,7 @@ func (s *Server) ListVehicleTypes(ctx context.Context, req api.ListVehicleTypesR
 
 // CreateVehicleType adds a vehicle type to the actor's org.
 func (s *Server) CreateVehicleType(ctx context.Context, req api.CreateVehicleTypeRequestObject) (api.CreateVehicleTypeResponseObject, error) {
-	t, err := s.fleet().CreateType(ctx, actorFrom(ctx), req.Body.Name, req.Body.InspectionTypes, req.Body.RuleSet)
+	t, err := s.fleet().CreateType(ctx, actorFrom(ctx), *req.Body)
 	if err != nil {
 		return nil, fleetProblem(err)
 	}
@@ -82,6 +82,7 @@ func (s *Server) CreateVehicleType(ctx context.Context, req api.CreateVehicleTyp
 func (s *Server) UpdateVehicleType(ctx context.Context, req api.UpdateVehicleTypeRequestObject) (api.UpdateVehicleTypeResponseObject, error) {
 	t, err := s.fleet().UpdateType(ctx, actorFrom(ctx), req.VehicleTypeId, fleet.TypeChanges{
 		Name: req.Body.Name, InspectionTypes: req.Body.InspectionTypes, RuleSet: req.Body.RuleSet,
+		CanTow: req.Body.CanTow, CanBeTowed: req.Body.CanBeTowed,
 	})
 	if err != nil {
 		return nil, fleetProblem(err)
@@ -222,6 +223,7 @@ func apiSite(s fleet.Site) api.Site {
 func apiVehicleType(t fleet.Type) api.VehicleType {
 	return api.VehicleType{
 		Id: t.ID, Name: t.Name, InspectionTypes: convert[api.InspectionType](t.InspectionTypes), RuleSet: api.RuleSet(t.RuleSet),
+		CanTow: t.CanTow, CanBeTowed: t.CanBeTowed,
 	}
 }
 

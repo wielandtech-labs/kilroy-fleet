@@ -3,7 +3,7 @@
   "title": "Starter templates for one vehicle type",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "name", "rule_set", "inspection_types", "zones"],
+  "required": ["version", "name", "rule_set", "inspection_types", "can_tow", "can_be_towed", "zones"],
   "properties": {
     "version": {
       "description": "Goes up by one with each change to the file. The audit log keeps it.",
@@ -16,6 +16,14 @@
     },
     "rule_set": { "enum": ["fmcsa_396", "none"] },
     "inspection_types": { "$ref": "#/$defs/inspection_types" },
+    "can_tow": {
+      "description": "Whether trailers can be added to a walkaround that starts with such a vehicle.",
+      "type": "boolean"
+    },
+    "can_be_towed": {
+      "description": "Whether such a vehicle can be added to a walkaround as a trailer.",
+      "type": "boolean"
+    },
     "not_applicable_items": {
       "description": "FMCSA items that vehicles of this type do not have.",
       "type": "array",

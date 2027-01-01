@@ -2368,6 +2368,12 @@ type NewVehicle struct {
 
 // NewVehicleType defines model for NewVehicleType.
 type NewVehicleType struct {
+	// CanBeTowed Whether vehicles of this type can be added to a walkaround as a trailer.
+	CanBeTowed *bool `json:"can_be_towed,omitempty"`
+
+	// CanTow Whether trailers can be added to a walkaround that starts with a vehicle of this type.
+	CanTow *bool `json:"can_tow,omitempty"`
+
 	// InspectionTypes The inspections that vehicles of this type can have.
 	InspectionTypes AllowedInspectionTypes `json:"inspection_types"`
 
@@ -3793,6 +3799,12 @@ type VehicleStatus string
 
 // VehicleType defines model for VehicleType.
 type VehicleType struct {
+	// CanBeTowed Whether vehicles of this type can be added to a walkaround as a trailer.
+	CanBeTowed bool `json:"can_be_towed"`
+
+	// CanTow Whether trailers can be added to a walkaround that starts with a vehicle of this type.
+	CanTow bool `json:"can_tow"`
+
 	// Id A UUIDv7.
 	//
 	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
@@ -3808,6 +3820,12 @@ type VehicleType struct {
 
 // VehicleTypeChanges defines model for VehicleTypeChanges.
 type VehicleTypeChanges struct {
+	// CanBeTowed Whether vehicles of this type can be added to a walkaround as a trailer.
+	CanBeTowed *bool `json:"can_be_towed,omitempty"`
+
+	// CanTow Whether trailers can be added to a walkaround that starts with a vehicle of this type.
+	CanTow *bool `json:"can_tow,omitempty"`
+
 	// InspectionTypes The inspections that vehicles of this type can have.
 	InspectionTypes *AllowedInspectionTypes `json:"inspection_types,omitempty"`
 

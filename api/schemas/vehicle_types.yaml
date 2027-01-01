@@ -14,7 +14,7 @@ AllowedInspectionTypes:
 
 VehicleType:
   type: object
-  required: [id, name, inspection_types, rule_set]
+  required: [id, name, inspection_types, rule_set, can_tow, can_be_towed]
   properties:
     id:
       $ref: common.yaml#/Id
@@ -24,6 +24,12 @@ VehicleType:
       $ref: "#/AllowedInspectionTypes"
     rule_set:
       $ref: enums.yaml#/RuleSet
+    can_tow:
+      type: boolean
+      description: Whether trailers can be added to a walkaround that starts with a vehicle of this type.
+    can_be_towed:
+      type: boolean
+      description: Whether vehicles of this type can be added to a walkaround as a trailer.
 
 VehicleTypeList:
   type: object
@@ -46,6 +52,14 @@ NewVehicleType:
       $ref: "#/AllowedInspectionTypes"
     rule_set:
       $ref: enums.yaml#/RuleSet
+    can_tow:
+      type: boolean
+      default: false
+      description: Whether trailers can be added to a walkaround that starts with a vehicle of this type.
+    can_be_towed:
+      type: boolean
+      default: false
+      description: Whether vehicles of this type can be added to a walkaround as a trailer.
 
 VehicleTypeChanges:
   type: object
@@ -56,3 +70,9 @@ VehicleTypeChanges:
       $ref: "#/AllowedInspectionTypes"
     rule_set:
       $ref: enums.yaml#/RuleSet
+    can_tow:
+      type: boolean
+      description: Whether trailers can be added to a walkaround that starts with a vehicle of this type.
+    can_be_towed:
+      type: boolean
+      description: Whether vehicles of this type can be added to a walkaround as a trailer.

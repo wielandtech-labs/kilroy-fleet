@@ -62,12 +62,13 @@ func TestSchemaRefusesMistakes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, change := range [][2]string{
-		{"version: 1", "version: 0"},
+		{"version: 2", "version: 0"},
 		{"name: Trailer", "title: Trailer"},
 		{"item: horn", "item: radio"},
 		{"default_severity: minor", "default_severity: major"},
 		{"defect_needs_photo: true", "needs_photo: true"},
 		{"[pre_trip, post_trip]", "[weekly]"},
+		{"can_be_towed: true\n", ""},
 	} {
 		if !strings.Contains(string(file), change[0]) {
 			t.Fatalf("the file has no %q", change[0])

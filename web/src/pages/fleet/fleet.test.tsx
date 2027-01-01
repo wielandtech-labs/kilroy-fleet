@@ -14,7 +14,7 @@ beforeAll(() => {
 
 const sites = [{ id: 'north', name: 'North yard', time_zone: 'America/Chicago', status: 'active' }, { id: 'south', name: 'South yard', time_zone: 'UTC', status: 'active' }]
 const oldSite = { id: 'old', name: 'North yard', time_zone: 'UTC', status: 'retired' }
-const types = [{ id: 'tractor', name: 'Tractor', inspection_types: ['pre_trip', 'post_trip'], rule_set: 'fmcsa_396' }]
+const types = [{ id: 'tractor', name: 'Tractor', inspection_types: ['pre_trip', 'post_trip'], rule_set: 'fmcsa_396', can_tow: true, can_be_towed: false }]
 
 function vehicle(unit: string, changes: Partial<Vehicle> = {}): Vehicle {
   return {
@@ -123,7 +123,27 @@ test('a vehicle type needs an inspection, and saves what was chosen', async () =
   await userEvent.click(screen.getByLabelText('Pre-trip'))
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
   await screen.findByText('Bus is saved.')
-  expect(sent(server, 'POST', '/api/v1/vehicle-types')).toEqual({ name: 'Bus', inspection_types: ['pre_trip'], rule_set: 'none' })
+  expect(sent(server, 'POST', '/api/v1/vehicle-types')).toEqual({ name: 'Bus', inspection_types: ['pre_trip'], rule_set: 'none', can_tow: false, can_be_towed: false })
+})
+
+test('an admin says whether a vehicle type can tow or be towed', async () => {
+  const more = (name: string, can_tow: boolean, can_be_towed: boolean) => ({ ...types[0], id: name, name, can_tow, can_be_towed })
+  const server = open('/vehicle-types', 'admin', {
+    'GET /api/v1/vehicle-types': list([types[0], more('Bus', false, false), more('Dolly', true, true), more('Flatbed', false, true)]),
+    'PATCH /api/v1/vehicle-types/tractor': () => Response.json(types[0]),
+  })
+  for (const [name, towing] of [['Tractor', 'Can tow'], ['Bus', 'None'], ['Dolly', 'Can tow and be towed'], ['Flatbed', 'Can be towed']]) {
+    const row = (await screen.findByRole('rowheader', { name })).closest('tr')!
+    expect(within(row).getByText(towing)).toBeDefined()
+  }
+  await userEvent.click(screen.getByRole('button', { name: 'Edit Tractor' }))
+  const [tows, towed] = ['Can tow trailers', 'Can be towed'].map((label) => screen.getByLabelText<HTMLInputElement>(label))
+  expect([tows.checked, towed.checked]).toEqual([true, false])
+  await userEvent.click(tows)
+  await userEvent.click(towed)
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await screen.findByText('Tractor is saved.')
+  expect(sent(server, 'PATCH', '/api/v1/vehicle-types/tractor')).toMatchObject({ can_tow: false, can_be_towed: true })
 })
 
 test('a site name that is taken can be corrected', async () => {

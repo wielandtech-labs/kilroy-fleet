@@ -26,6 +26,8 @@ type Type struct {
 	Name            string
 	InspectionTypes []string
 	RuleSet         string
+	CanTow          bool // trailers can be added to its walkaround
+	CanBeTowed      bool // it can be added to a walkaround as a trailer
 }
 
 // TypeChanges holds the details to change. Nil means no change.
@@ -33,6 +35,8 @@ type TypeChanges struct {
 	Name            *string
 	InspectionTypes *[]api.InspectionType
 	RuleSet         *api.RuleSet
+	CanTow          *bool
+	CanBeTowed      *bool
 }
 
 // ListTypes returns up to limit vehicle types of an org whose ID comes after the given one.
@@ -53,8 +57,8 @@ func listTypes(ctx context.Context, q *db.Queries, orgID, after uuid.UUID, limit
 }
 
 // CreateType adds a vehicle type to the actor's org.
-func (s Store) CreateType(ctx context.Context, actor access.Actor, name string, inspections []api.InspectionType, rules api.RuleSet) (Type, error) {
-	created, err := newType(name, inspections, rules)
+func (s Store) CreateType(ctx context.Context, actor access.Actor, details api.NewVehicleType) (Type, error) {
+	created, err := newType(details)
 	if err != nil {
 		return Type{}, err
 	}
@@ -65,29 +69,33 @@ func (s Store) CreateType(ctx context.Context, actor access.Actor, name string, 
 
 // FindOrCreateType returns the vehicle type of an org with this name, ignoring case. If there
 // is none, it adds one. The caller's transaction must hold the lock on the org.
-func (s Store) FindOrCreateType(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, by audit.Actor, name string, inspections []api.InspectionType, rules api.RuleSet) (Type, error) {
-	row, err := db.New(tx).GetVehicleTypeByName(ctx, db.GetVehicleTypeByNameParams{OrgID: orgID, Name: name})
+func (s Store) FindOrCreateType(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, by audit.Actor, details api.NewVehicleType) (Type, error) {
+	row, err := db.New(tx).GetVehicleTypeByName(ctx, db.GetVehicleTypeByNameParams{OrgID: orgID, Name: details.Name})
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return Type(row), err
 	}
-	created, err := newType(name, inspections, rules)
+	created, err := newType(details)
 	if err != nil {
 		return Type{}, err
 	}
 	return created, s.insertType(ctx, tx, orgID, by, created)
 }
 
-func newType(name string, inspections []api.InspectionType, rules api.RuleSet) (Type, error) {
+func newType(details api.NewVehicleType) (Type, error) {
 	id, err := uuid.NewV7()
 	if err != nil {
 		return Type{}, err
 	}
-	return Type{ID: id}.with(TypeChanges{Name: &name, InspectionTypes: &inspections, RuleSet: &rules})
+	return Type{ID: id}.with(TypeChanges{
+		Name: &details.Name, InspectionTypes: &details.InspectionTypes, RuleSet: &details.RuleSet,
+		CanTow: details.CanTow, CanBeTowed: details.CanBeTowed,
+	})
 }
 
 func (s Store) insertType(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, by audit.Actor, t Type) error {
 	err := db.New(tx).InsertVehicleType(ctx, db.InsertVehicleTypeParams{
-		ID: t.ID, OrgID: orgID, Name: t.Name, InspectionTypes: t.InspectionTypes, RuleSet: t.RuleSet, CreatedAt: s.Clock.Now(),
+		ID: t.ID, OrgID: orgID, Name: t.Name, InspectionTypes: t.InspectionTypes, RuleSet: t.RuleSet,
+		CanTow: t.CanTow, CanBeTowed: t.CanBeTowed, CreatedAt: s.Clock.Now(),
 	})
 	if err != nil {
 		return refused(err)
@@ -108,7 +116,8 @@ func (s Store) UpdateType(ctx context.Context, actor access.Actor, id uuid.UUID,
 			return err
 		}
 		err = q.UpdateVehicleType(ctx, db.UpdateVehicleTypeParams{
-			Name: after.Name, InspectionTypes: after.InspectionTypes, RuleSet: after.RuleSet, OrgID: actor.OrgID, ID: id,
+			Name: after.Name, InspectionTypes: after.InspectionTypes, RuleSet: after.RuleSet,
+			CanTow: after.CanTow, CanBeTowed: after.CanBeTowed, OrgID: actor.OrgID, ID: id,
 		})
 		if err != nil {
 			return refused(err)
@@ -145,6 +154,12 @@ func (t Type) with(c TypeChanges) (Type, error) {
 		}
 		t.RuleSet = string(*c.RuleSet)
 	}
+	if c.CanTow != nil {
+		t.CanTow = *c.CanTow
+	}
+	if c.CanBeTowed != nil {
+		t.CanBeTowed = *c.CanBeTowed
+	}
 	return t, nil
 }
 
@@ -154,5 +169,7 @@ func (t Type) audited() any {
 		Name            string   `json:"name"`
 		InspectionTypes []string `json:"inspection_types"`
 		RuleSet         string   `json:"rule_set"`
-	}{t.Name, t.InspectionTypes, t.RuleSet}
+		CanTow          bool     `json:"can_tow"`
+		CanBeTowed      bool     `json:"can_be_towed"`
+	}{t.Name, t.InspectionTypes, t.RuleSet, t.CanTow, t.CanBeTowed}
 }

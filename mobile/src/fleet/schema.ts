@@ -179,4 +179,14 @@ export const migrations = [
   -- Vehicles now have their last report.
   UPDATE sync_state SET cursor = NULL;
   `,
+  `
+  -- Vehicle types now say whether they can tow or be towed. Until the next sync, their names decide,
+  -- as they did before. The added space lets "bus" also match at the end of a name.
+  UPDATE vehicle_types SET record = json_set(record,
+    '$.can_tow', json(CASE WHEN name LIKE '%trailer%' OR is_bus THEN 'false' ELSE 'true' END),
+    '$.can_be_towed', json(CASE WHEN name LIKE '%trailer%' OR NOT (name LIKE '%tractor%' OR name LIKE '%truck%' OR is_bus) THEN 'true' ELSE 'false' END))
+  FROM (SELECT id AS type_id, record->>'name' AS name, lower(record->>'name') || ' ' GLOB '*bus[^a-z0-9_]*' AS is_bus FROM vehicle_types) AS named
+  WHERE type_id = id;
+  UPDATE sync_state SET cursor = NULL;
+  `,
 ]

@@ -148,7 +148,7 @@ export const changes = (cursor: string, more: Partial<SyncReference> = {}): Sync
 export const wholeFleet = changes('1', {
   reset: true,
   sites: [{ id: id('site', 1), name: 'North', time_zone: 'America/Chicago', status: 'active' }],
-  vehicle_types: [{ id: id('type', 1), name: 'Tractor', inspection_types: ['pre_trip'], rule_set: 'none' }],
+  vehicle_types: [{ id: id('type', 1), name: 'Tractor', inspection_types: ['pre_trip'], rule_set: 'none', can_tow: true, can_be_towed: false }],
   vehicles: [vehicle(1), vehicle(2)],
   template_versions: [templateVersion(1)],
   tags: [tag(1)],
@@ -200,8 +200,8 @@ export const walkaroundFleet = changes('1', {
   reset: true,
   sites: wholeFleet.sites,
   vehicle_types: [
-    { id: id('type', 1), name: 'Tractor', inspection_types: ['pre_trip', 'post_trip', 'pre_shift'], rule_set: 'none' },
-    { id: id('type', 2), name: 'Trailer', inspection_types: ['pre_trip'], rule_set: 'none' },
+    { id: id('type', 1), name: 'Tractor', inspection_types: ['pre_trip', 'post_trip', 'pre_shift'], rule_set: 'none', can_tow: true, can_be_towed: false },
+    { id: id('type', 2), name: 'Trailer', inspection_types: ['pre_trip'], rule_set: 'none', can_tow: false, can_be_towed: true },
   ],
   vehicles: [vehicle(1), vehicle(2), ...[3, 4, 5, 6, 7].map((number) => vehicle(number, { type_id: id('type', 2) }))],
   template_versions: [

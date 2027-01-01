@@ -1317,6 +1317,10 @@ export const RuleSet = {
 } as const;
 
 export interface NewVehicleType {
+  /** Whether vehicles of this type can be added to a walkaround as a trailer. */
+  can_be_towed?: boolean;
+  /** Whether trailers can be added to a walkaround that starts with a vehicle of this type. */
+  can_tow?: boolean;
   inspection_types: AllowedInspectionTypes;
   name: VehicleTypeName;
   rule_set: RuleSet;
@@ -1713,6 +1717,10 @@ export interface TemplateDraftSummary {
 }
 
 export interface VehicleType {
+  /** Whether vehicles of this type can be added to a walkaround as a trailer. */
+  can_be_towed: boolean;
+  /** Whether trailers can be added to a walkaround that starts with a vehicle of this type. */
+  can_tow: boolean;
   id: Id;
   inspection_types: AllowedInspectionTypes;
   name: VehicleTypeName;
@@ -2270,6 +2278,10 @@ export interface VehicleReview {
 }
 
 export interface VehicleTypeChanges {
+  /** Whether vehicles of this type can be added to a walkaround as a trailer. */
+  can_be_towed?: boolean;
+  /** Whether trailers can be added to a walkaround that starts with a vehicle of this type. */
+  can_tow?: boolean;
   inspection_types?: AllowedInspectionTypes;
   name?: VehicleTypeName;
   rule_set?: RuleSet;

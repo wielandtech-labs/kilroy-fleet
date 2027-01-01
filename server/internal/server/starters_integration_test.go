@@ -210,9 +210,9 @@ func TestStarterImportIsAudited(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{fmt.Sprintf(`vehicle_type.created %s {"name": "Bus", "rule_set": "fmcsa_396", "inspection_types": ["post_trip", "pre_trip"]}`, got.VehicleType.Id)}
+	want := []string{fmt.Sprintf(`vehicle_type.created %s {"name": "Bus", "can_tow": false, "rule_set": "fmcsa_396", "can_be_towed": false, "inspection_types": ["post_trip", "pre_trip"]}`, got.VehicleType.Id)}
 	for _, d := range got.Drafts {
-		want = append(want, fmt.Sprintf(`template_draft.created %s {"starter": "bus", "inspection_type": %q, "starter_version": 1, "vehicle_type_id": %q}`, d.Id, d.InspectionType, got.VehicleType.Id))
+		want = append(want, fmt.Sprintf(`template_draft.created %s {"starter": "bus", "inspection_type": %q, "starter_version": 2, "vehicle_type_id": %q}`, d.Id, d.InspectionType, got.VehicleType.Id))
 	}
 	if !slices.Equal(entries, want) {
 		t.Errorf("entries:\n%s\nwant:\n%s", strings.Join(entries, "\n"), strings.Join(want, "\n"))

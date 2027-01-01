@@ -222,7 +222,7 @@ func (q *Queries) SyncTemplateVersions(ctx context.Context, arg SyncTemplateVers
 }
 
 const syncVehicleTypes = `-- name: SyncVehicleTypes :many
-SELECT id, name, inspection_types, rule_set FROM vehicle_types
+SELECT id, name, inspection_types, rule_set, can_tow, can_be_towed FROM vehicle_types
 WHERE org_id = $1 AND id = ANY($2::uuid[])
 ORDER BY id
 `
@@ -237,6 +237,8 @@ type SyncVehicleTypesRow struct {
 	Name            string
 	InspectionTypes []string
 	RuleSet         string
+	CanTow          bool
+	CanBeTowed      bool
 }
 
 func (q *Queries) SyncVehicleTypes(ctx context.Context, arg SyncVehicleTypesParams) ([]SyncVehicleTypesRow, error) {
@@ -253,6 +255,8 @@ func (q *Queries) SyncVehicleTypes(ctx context.Context, arg SyncVehicleTypesPara
 			&i.Name,
 			&i.InspectionTypes,
 			&i.RuleSet,
+			&i.CanTow,
+			&i.CanBeTowed,
 		); err != nil {
 			return nil, err
 		}

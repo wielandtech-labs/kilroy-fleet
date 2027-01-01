@@ -41,6 +41,12 @@ Names and rules that more than one issue depends on. If an issue and this file d
 - An active vehicle is always at an active site. So a site with active vehicles cannot be retired, and no vehicle can be added at, moved to or reactivated at a retired one. A retired vehicle can stay at a retired site.
 - Names are unique among active sites only, so a retired site can have the same name as another. CSV files name active sites.
 
+## Towing
+
+- A vehicle type says whether its vehicles can tow (`can_tow`) and whether they can be towed (`can_be_towed`). A type can be both, such as a dolly, or neither, such as a bus. The name of a type means nothing.
+- The app offers trailers only if the first vehicle of a walkaround can tow, and adds only vehicles that can be towed.
+- The server never refuses an inspection because of these settings, which can change while a phone has no signal.
+
 ## Inspection templates
 
 - A template belongs to one vehicle type and one inspection type. It has at most one draft, and published versions numbered from 1.

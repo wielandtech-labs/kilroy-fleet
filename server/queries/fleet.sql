@@ -19,22 +19,24 @@ UPDATE sites SET name = @name, time_zone = @time_zone, status = @status WHERE or
 SELECT count(*) FROM vehicles WHERE org_id = @org_id AND site_id = @site_id AND status = 'active';
 
 -- name: ListVehicleTypes :many
-SELECT id, name, inspection_types, rule_set FROM vehicle_types
+SELECT id, name, inspection_types, rule_set, can_tow, can_be_towed FROM vehicle_types
 WHERE org_id = @org_id AND id > @after_id
 ORDER BY id
 LIMIT @max_rows;
 
 -- name: GetVehicleType :one
-SELECT id, name, inspection_types, rule_set FROM vehicle_types WHERE org_id = $1 AND id = $2;
+SELECT id, name, inspection_types, rule_set, can_tow, can_be_towed FROM vehicle_types WHERE org_id = $1 AND id = $2;
 
 -- name: GetVehicleTypeByName :one
-SELECT id, name, inspection_types, rule_set FROM vehicle_types WHERE org_id = @org_id AND lower(name) = lower(@name);
+SELECT id, name, inspection_types, rule_set, can_tow, can_be_towed FROM vehicle_types WHERE org_id = @org_id AND lower(name) = lower(@name);
 
 -- name: InsertVehicleType :exec
-INSERT INTO vehicle_types (id, org_id, name, inspection_types, rule_set, created_at) VALUES ($1, $2, $3, $4, $5, $6);
+INSERT INTO vehicle_types (id, org_id, name, inspection_types, rule_set, can_tow, can_be_towed, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: UpdateVehicleType :exec
-UPDATE vehicle_types SET name = @name, inspection_types = @inspection_types, rule_set = @rule_set
+UPDATE vehicle_types SET name = @name, inspection_types = @inspection_types, rule_set = @rule_set,
+  can_tow = @can_tow, can_be_towed = @can_be_towed
 WHERE org_id = @org_id AND id = @id;
 
 -- name: ListVehicles :many

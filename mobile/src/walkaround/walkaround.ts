@@ -55,6 +55,8 @@ export interface Inspection {
   walkaroundId: string
   vehicle: KnownVehicle
   typeName: string
+  /** Whether its type can have trailers. */
+  canTow: boolean
   version: TemplateVersion
   /** The oldest comes first. */
   scans: Scan[]
@@ -72,21 +74,11 @@ export interface Walkaround {
 export interface Candidate {
   vehicle: KnownVehicle
   typeName: string
+  /** Whether its type can be added to a walkaround as a trailer. */
+  canBeTowed: boolean
   siteName: string
   /** The inspections of its type, and whether each has a checklist on this phone. */
   inspections: { type: InspectionType; ready: boolean }[]
-}
-
-/**
- * Vehicle types have no field for this, so their names decide. A type with a name of its own, such
- * as "Semi", gets both: a button too many is better than a trailer that cannot be added.
- */
-export function canTow(typeName: string): boolean {
-  return !/trailer|bus\b/i.test(typeName)
-}
-
-export function canBeTowed(typeName: string): boolean {
-  return /trailer/i.test(typeName) || !/tractor|truck|bus\b/i.test(typeName)
 }
 
 /** Text that was pasted can have characters that nobody sees, and that the server refuses. */
@@ -139,6 +131,7 @@ export async function loadCandidate(database: FleetDatabase, vehicleId: string):
   return {
     vehicle,
     typeName: type?.name ?? '',
+    canBeTowed: type?.can_be_towed ?? false,
     siteName: site === null ? '' : (JSON.parse(site.record) as Site).name,
     inspections,
   }
@@ -247,6 +240,7 @@ interface InspectionRow {
   vehicle_id: string
   version: string
   type_name: string | null
+  can_tow: number | null
 }
 
 async function readInspection(database: FleetDatabase, row: InspectionRow): Promise<Inspection> {
@@ -274,6 +268,7 @@ async function readInspection(database: FleetDatabase, row: InspectionRow): Prom
     walkaroundId: row.walkaround_id,
     vehicle,
     typeName: row.type_name ?? '',
+    canTow: row.can_tow === 1,
     version: JSON.parse(row.version) as TemplateVersion,
     scans: scans.map(({ tag_known, ...scan }) => ({ ...scan, tagKnown: tag_known === 1, photos: photosOf(scan.id) })),
     answers: new Map(answers.map((answer) => [answer.componentId, { ...answer, photos: photosOf(answer.id) }])),
@@ -281,7 +276,7 @@ async function readInspection(database: FleetDatabase, row: InspectionRow): Prom
 }
 
 const selectInspections = `SELECT inspections.id, walkaround_id, vehicle_id, template_versions.record AS version,
-    vehicle_types.record->>'name' AS type_name
+    vehicle_types.record->>'name' AS type_name, vehicle_types.record->>'can_tow' AS can_tow
   FROM inspections JOIN template_versions ON template_versions.id = template_version_id
   LEFT JOIN vehicle_types ON vehicle_types.id = template_versions.vehicle_type_id`
 

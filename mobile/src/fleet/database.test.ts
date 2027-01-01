@@ -221,6 +221,37 @@ test('vehicles are in the order of their numbers', async () => {
   expect(await fleet.vehicle('never-had')).toBeNull()
 })
 
+test('until the next sync, the name of a vehicle type still says whether it tows or is towed', async () => {
+  const later = migrations.splice(5)
+  const { db } = await FleetDatabase.open(kilroyUrl)
+  migrations.push(...later)
+  // TestTowingOfOlderTypes on the server has the same names.
+  const names: [string, boolean, boolean][] = [
+    ['Tractor', true, false],
+    ['STRAIGHT TRUCK', true, false],
+    ['Trailer', false, true],
+    ['Truck trailer', false, true],
+    ['Bus', false, false],
+    ['Minibus', false, false],
+    ['Bus (school)', false, false],
+    ['Semi', true, true],
+    ['Excavator', true, true],
+    ['Business van', true, true],
+    ['Bus_2', true, true],
+    ['Busé', false, false],
+  ]
+  for (const [name] of names) {
+    await db.runAsync('INSERT INTO vehicle_types (id, record) VALUES (?, ?)', name, JSON.stringify({ id: name, name }))
+  }
+  await db.runAsync('INSERT INTO sync_state VALUES (1, ?, ?)', '7', at.toISOString())
+  const fleet = await FleetDatabase.open(kilroyUrl)
+  const rows = await fleet.db.getAllAsync<{ record: string }>('SELECT record FROM vehicle_types ORDER BY rowid')
+  expect(rows.map(({ record }) => JSON.parse(record))).toEqual(
+    names.map(([name, can_tow, can_be_towed]) => ({ id: name, name, can_tow, can_be_towed })),
+  )
+  expect(await fleet.cursor()).toBeUndefined()
+})
+
 test('a phone with an earlier version of the database gets everything again', async () => {
   const later = migrations.splice(1)
   const { db } = await FleetDatabase.open(kilroyUrl)

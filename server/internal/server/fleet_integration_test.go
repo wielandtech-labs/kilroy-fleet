@@ -205,9 +205,9 @@ func TestVehicleTypes(t *testing.T) {
 	t.Parallel()
 	s := newUserServer(t)
 	dana := newFleet(t, s)
-	got := decode[api.VehicleType](t, send(t, s, dana, http.MethodPost, typesPath, `{"name":"Tractor","inspection_types":["pre_trip","post_trip","pre_trip"],"rule_set":"fmcsa_396"}`), http.StatusCreated)
+	got := decode[api.VehicleType](t, send(t, s, dana, http.MethodPost, typesPath, `{"name":"Tractor","inspection_types":["pre_trip","post_trip","pre_trip"],"rule_set":"fmcsa_396","can_tow":true}`), http.StatusCreated)
 	want := api.VehicleType{
-		Id: got.Id, Name: "Tractor", RuleSet: api.RuleSetFmcsa396,
+		Id: got.Id, Name: "Tractor", RuleSet: api.RuleSetFmcsa396, CanTow: true,
 		InspectionTypes: []api.InspectionType{api.InspectionTypePostTrip, api.InspectionTypePreTrip},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -218,6 +218,16 @@ func TestVehicleTypes(t *testing.T) {
 	got = decode[api.VehicleType](t, send(t, s, dana, http.MethodPatch, path, `{"name":"Loader","inspection_types":["pre_shift"],"rule_set":"none"}`), http.StatusOK)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("updated to %+v, want %+v", got, want)
+	}
+	// Each of the two changes on its own, and a type can be both.
+	for _, tt := range []struct {
+		body        string
+		tows, towed bool
+	}{{`{"can_be_towed":true}`, true, true}, {`{"can_tow":false}`, false, true}} {
+		want.CanTow, want.CanBeTowed = tt.tows, tt.towed
+		if got = decode[api.VehicleType](t, send(t, s, dana, http.MethodPatch, path, tt.body), http.StatusOK); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: updated to %+v, want %+v", tt.body, got, want)
+		}
 	}
 
 	bus := addType(t, s, dana, "Bus")
@@ -562,7 +572,7 @@ func TestFleetChangesAreAudited(t *testing.T) {
 	}
 	site := func(name string) string { return siteIn(name, "active") }
 	kind := func(rules string) string {
-		return fmt.Sprintf(`{"name": "Tractor", "rule_set": %q, "inspection_types": ["post_trip", "pre_trip"]}`, rules)
+		return fmt.Sprintf(`{"name": "Tractor", "can_tow": false, "rule_set": %q, "can_be_towed": false, "inspection_types": ["post_trip", "pre_trip"]}`, rules)
 	}
 	before, after, away := vehicle("T-1", "SN-1", "", "active"), vehicle("T-1", "SN-1", "NEW", "active"), vehicle("T-1", "SN-1", "NEW", "retired")
 	want := []string{

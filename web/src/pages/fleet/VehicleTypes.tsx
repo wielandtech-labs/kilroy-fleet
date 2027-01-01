@@ -6,7 +6,7 @@ import { call } from '../../api/errors.ts'
 import Dialog from '../../components/Dialog.tsx'
 import EmptyState from '../../components/EmptyState.tsx'
 import { Filters, useFilters } from '../../components/Filters.tsx'
-import { CheckboxGroup, Form, isFilled, SelectField, TextField } from '../../components/Form.tsx'
+import { CheckboxField, CheckboxGroup, Form, isFilled, SelectField, TextField } from '../../components/Form.tsx'
 import { useNotify } from '../../components/Notifications.tsx'
 import { Table, useLocalList } from '../../components/Table.tsx'
 import { contains, useVehicleTypes, vehicleTypesKey } from '../../lists.ts'
@@ -17,6 +17,12 @@ import { t } from '../../text/index.ts'
 
 // In the order of a day's work, which the server does not keep.
 const inspectionTypes = Object.values(InspectionType)
+
+function towing({ can_tow: tows, can_be_towed: towed }: VehicleType): string {
+  if (tows && towed) return t('vehicle_types.tows_and_towed')
+  if (tows) return t('vehicle_types.tows')
+  return t(towed ? 'vehicle_types.towed' : 'vehicle_types.no_towing')
+}
 
 export default function VehicleTypes() {
   const isAdmin = useIsAdmin()
@@ -40,6 +46,7 @@ export default function VehicleTypes() {
             cell: (type) => inspectionTypes.filter((i) => type.inspection_types.includes(i)).map((i) => t(`inspection_type.${i}`)).join(', '),
           },
           { header: t('vehicle_types.rule_set'), cell: (type) => t(`rule_set.${type.rule_set}`) },
+          { header: t('vehicle_types.towing'), cell: towing },
           ...(isAdmin ? [{
             header: t('table.actions'),
             cell: (type: VehicleType) => (
@@ -58,7 +65,10 @@ export default function VehicleTypes() {
 function VehicleTypeDialog({ type, onClose }: { type?: VehicleType; onClose: () => void }) {
   const notify = useNotify()
   const { register, handleSubmit, formState: { errors } } = useForm<NewVehicleType>({
-    defaultValues: { name: type?.name, inspection_types: type?.inspection_types ?? [], rule_set: type?.rule_set },
+    defaultValues: {
+      name: type?.name, inspection_types: type?.inspection_types ?? [], rule_set: type?.rule_set,
+      can_tow: type?.can_tow ?? false, can_be_towed: type?.can_be_towed ?? false,
+    },
   })
   const save = useSave({
     save: (values: NewVehicleType) => (type ? call(updateVehicleType(type.id, values)) : call(createVehicleType(values))),
@@ -82,6 +92,8 @@ function VehicleTypeDialog({ type, onClose }: { type?: VehicleType; onClose: () 
           options={Object.values(RuleSet).map((value) => ({ value, label: t(`rule_set.${value}`) }))}
           error={errors.rule_set?.message} {...register('rule_set', { required: t('form.required') })}
         />
+        <CheckboxField label={t('vehicle_types.can_tow')} hint={t('vehicle_types.can_tow_hint')} {...register('can_tow')} />
+        <CheckboxField label={t('vehicle_types.can_be_towed')} hint={t('vehicle_types.can_be_towed_hint')} {...register('can_be_towed')} />
       </Form>
     </Dialog>
   )

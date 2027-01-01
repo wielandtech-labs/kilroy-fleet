@@ -11,7 +11,7 @@ import { StatusLabel } from '../components/VehicleStatus'
 import { isFinished } from '../sending/sign'
 import { countedText, text } from '../text'
 import { useDelete, useWalkaround } from '../walkaround/context'
-import { canTow, maxTrailers, zoneState, type Inspection } from '../walkaround/walkaround'
+import { maxTrailers, zoneState, type Inspection } from '../walkaround/walkaround'
 
 /** The zones of every vehicle in a walkaround, in the order of the template. Any can be done first. */
 export default function WalkaroundScreen() {
@@ -77,7 +77,7 @@ export default function WalkaroundScreen() {
       ) : (
         <Paragraph quiet>{text('walkaround.not_ready')}</Paragraph>
       )}
-      {canTow(inspections[0].typeName) && inspections.length <= maxTrailers && (
+      {inspections[0].canTow && inspections.length <= maxTrailers && (
         <Button
           label={text('walkaround.add_trailer')}
           onPress={() => router.push({ pathname: '/pick', params: { walkaround: id } })}

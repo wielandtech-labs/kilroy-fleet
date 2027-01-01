@@ -35,9 +35,10 @@ test('an admin adds a site, imports vehicles and creates a driver; a manager onl
   await page.getByLabel('Pre-trip').check()
   await page.getByLabel('Post-trip').check()
   await page.getByLabel('Rule set').selectOption('fmcsa_396')
+  await page.getByLabel('Can tow trailers').check()
   await checkPage(page, 'vehicle-type-dialog')
   await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByRole('row', { name: /^Yard truck Pre-trip, Post-trip FMCSA/ })).toBeVisible()
+  await expect(page.getByRole('row', { name: /^Yard truck Pre-trip, Post-trip FMCSA.* Can tow / })).toBeVisible()
   await checkPage(page, 'vehicle-types')
 
   await page.getByRole('link', { name: 'Vehicles', exact: true }).click()
