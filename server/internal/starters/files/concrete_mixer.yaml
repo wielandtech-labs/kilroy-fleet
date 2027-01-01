@@ -1,0 +1,242 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# schema.json describes this file. Raise the version with each change.
+version: 1
+name: Concrete mixer
+rule_set: fmcsa_396
+inspection_types: [pre_trip, post_trip]
+can_tow: false
+can_be_towed: false
+not_applicable_items:
+  - item: coupling_devices
+    reason: The mixer does not tow anything.
+zones:
+  - name: Cab
+    components:
+      - name: Gauges and warning lights
+        instructions: Start the engine. The warning lights should come on and then go out, and every gauge should settle in its normal range.
+        default_severity: safety
+      - name: Air pressure
+        instructions: >-
+          With full pressure and the engine off, hold the brake pedal down. The needles should drop once and then hold, with no hiss.
+          Then turn the key back on, without starting the engine, and pump the pedal. The low-air warning should come on well before the pressure runs out.
+          Use "not applicable" for hydraulic brakes.
+        default_severity: safety
+        fmcsa_items: [service_brakes]
+        allow_not_applicable: true
+        inspection_types: [pre_trip]
+      - name: Service brakes
+        instructions: At walking pace, press the pedal. It should feel firm, and the truck should stop straight, without grinding or pulling to one side.
+        default_severity: safety
+        fmcsa_items: [service_brakes]
+      - name: Parking brake
+        instructions: On level ground, set the brake and pull gently against it in low gear. The truck should stay where it is.
+        default_severity: safety
+        fmcsa_items: [parking_brake]
+      - name: Steering
+        instructions: Turn the wheel both ways. It should have little play and move smoothly, without catching or squealing.
+        default_severity: safety
+        fmcsa_items: [steering]
+      - name: Horn
+        instructions: Sound it once. It should be loud and stop when you let go.
+        default_severity: safety
+        fmcsa_items: [horn]
+      - name: Wipers and washers
+        instructions: Run both. The blades should clear the glass without streaks, and the washers should reach it.
+        default_severity: safety
+        fmcsa_items: [wipers]
+      - name: Windshield and windows
+        instructions: Look for cracks, chips and anything else that blocks your view.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Seat and seat belt
+        instructions: The seat should lock in place. Pull the belt out, check it for cuts, and make sure it latches and releases.
+        default_severity: safety
+      - name: Emergency equipment
+        instructions: Find the fire extinguisher and check that it is charged and fastened down. Count three warning triangles, or the flares that your company uses instead.
+        default_severity: safety
+        fmcsa_items: [emergency_equipment]
+      - name: Vehicle papers
+        instructions: The registration, proof of insurance and proof of the last annual inspection should be on board and readable.
+        default_severity: minor
+        inspection_types: [pre_trip]
+      - name: Problems during the trip
+        instructions: Report anything the truck did today that it should not, such as pulling, shaking, a new noise, weak brakes or a warning light.
+        default_severity: safety
+        inspection_types: [post_trip]
+  - name: Front
+    components:
+      - name: Headlights and front signals
+        instructions: Switch on low beam, high beam, marker lights, both turn signals and the hazard lights. Each one should work, and its lens should be clean and whole.
+        default_severity: safety
+        fmcsa_items: [lights_reflectors]
+      - name: Engine compartment and leaks
+        instructions: Look for frayed belts, worn hoses and wet spots, and for fresh fluid on the ground below.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Steering linkage and front suspension
+        instructions: Look behind the front wheels. No joint, arm, spring or bolt should be loose, bent, cracked or missing.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [steering]
+      - name: Bumper, hood and body
+        instructions: The hood should latch, and nothing should hang loose. Report new damage.
+        default_severity: minor
+        defect_needs_photo: true
+  - name: Driver side
+    components: &side
+      - name: Mirrors
+        instructions: The glass should be clean, whole and held firmly, and set for the driver.
+        default_severity: safety
+        fmcsa_items: [mirrors]
+      - name: Front tire
+        instructions: Look for cuts, bulges, exposed cord and uneven wear, and listen for leaks. The main grooves need at least 4/32 inch of tread.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [tires]
+      - name: Rear tires
+        instructions: Check each tire, including those on lift axles, for cuts, bulges, leaks and low pressure, and for objects stuck between duals. The main grooves need at least 2/32 inch of tread.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [tires]
+      - name: Wheels, rims and hubs
+        instructions: Look for cracks, bent rims, and loose or missing lug nuts. Rust streaks around a nut can mean that it is loose. No hub should leak oil.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [wheels_rims]
+      - name: Brake parts at the wheels
+        instructions: Look at the hoses, lines and brake parts that you can see. Nothing should be cracked, worn through, loose or leaking.
+        default_severity: safety
+        defect_needs_photo: true
+        fmcsa_items: [service_brakes]
+      - name: Side lights and reflectors
+        instructions: The marker lights and turn signal should work. Reflectors should be in place, clean and whole.
+        default_severity: safety
+        fmcsa_items: [lights_reflectors]
+      - name: Frame and suspension
+        instructions: Look for cracks, broken springs, leaking air bags and loose bolts, and for loose mounts between the drum supports and the frame.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Fuel tank
+        instructions: The cap should be tight, the straps firm, and the tank and its lines dry.
+        default_severity: safety
+        defect_needs_photo: true
+        allow_not_applicable: true
+      - name: Door, steps and grab handles
+        instructions: The door should close and latch. Steps and handles should be firm and free of grease.
+        default_severity: minor
+      - name: Fenders and toolboxes
+        instructions: Look for loose or broken parts, and for toolbox doors that do not latch.
+        default_severity: minor
+        defect_needs_photo: true
+  - name: Rear
+    components:
+      - name: Rear lights and reflectors
+        instructions: Tail lights, brake lights and turn signals should work. Ask someone to press the pedal, or look for the glow on a wall. Reflectors should be clean and whole.
+        default_severity: safety
+        fmcsa_items: [lights_reflectors]
+      - name: Rear bumper or impact guard
+        instructions: It should be straight, whole and firmly attached.
+        default_severity: safety
+        defect_needs_photo: true
+        allow_not_applicable: true
+      - name: Exhaust
+        instructions: Look for loose or broken parts, and for soot that shows a leak.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Mud flaps
+        instructions: Both should be in place and hang clear of the tires.
+        default_severity: minor
+        allow_not_applicable: true
+      - name: Booster axle
+        instructions: >-
+          Look at the arms, pivots, cylinders, hoses, tires and wheels of the axle behind the truck. Nothing should be cracked, loose, worn through or leaking.
+          A raised axle should be locked or held up. Use "not applicable" if the truck has none.
+        default_severity: safety
+        defect_needs_photo: true
+        allow_not_applicable: true
+      - name: Backup alarm and camera
+        instructions: With the parking brake set, shift into reverse. The alarm should be loud, and the camera picture clear. Use "not applicable" if the truck has neither.
+        default_severity: safety
+        allow_not_applicable: true
+  - name: Passenger side
+    components: *side
+  - name: Drum and hopper
+    components:
+      - name: Drum shell
+        instructions: Stand clear of the moving drum. Look for cracks, holes, deep dents, loose bolts and a heavy crust of hardened concrete. Never reach or climb into the drum.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Drum rollers and drive
+        instructions: Stand clear and watch the drum turn. It should turn evenly, without grinding, and sit squarely on its rollers. With the drum stopped, look for loose mounts and worn rollers.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Drum hydraulics
+        instructions: Look at the pump, motor, cooler, tank and hoses. Nothing should leak, rub or be worn through. Never feel for a leak with your hand.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Guards
+        instructions: The guards and covers over the rollers, drive and other moving parts should be in place and firmly attached.
+        default_severity: safety
+        defect_needs_photo: true
+        allow_not_applicable: true
+      - name: Charge hopper
+        instructions: From the ground, look for cracks, loose bolts, and hardened concrete that could fall off on the road.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Ladder and platform
+        instructions: Steps, rails and the platform should be firm, whole and free of hardened concrete. A folding ladder should lock in place for driving.
+        default_severity: safety
+        defect_needs_photo: true
+  - name: Chutes
+    components:
+      - name: Main chute and pivot
+        instructions: Look for cracks, holes, worn or loose pivot parts, and hardened concrete that could fall off on the road.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Fold-over chute
+        instructions: The hinges and latches should be whole, and the chute should lock when folded. Keep your hands away from the hinge. Use "not applicable" if the truck has none.
+        default_severity: safety
+        defect_needs_photo: true
+        allow_not_applicable: true
+      - name: Extension chutes
+        instructions: Each one should be on its rack and held by its pin or latch, without cracks or bent hooks. Use "not applicable" if the truck carries none.
+        default_severity: safety
+        defect_needs_photo: true
+        allow_not_applicable: true
+      - name: Chute lock for driving
+        instructions: Lock the chute in its driving position and pull on it. It should not swing.
+        default_severity: safety
+      - name: Chute lift
+        instructions: Make sure nobody is near the chute, then raise and lower it. It should move smoothly and stay where you stop it. Look for leaks at the cylinder and hoses.
+        default_severity: safety
+        defect_needs_photo: true
+  - name: Rear controls and water system
+    components:
+      - name: Drum and chute controls
+        instructions: Each lever or button should be labeled and move freely. The drum and the chute should do what the control says, and stop when it is back in neutral.
+        default_severity: safety
+      - name: Emergency stop
+        instructions: Press it while the drum turns slowly. The drum should stop, and should not start again until you reset it. Use "not applicable" if the truck has none.
+        default_severity: safety
+        allow_not_applicable: true
+      - name: Work lights
+        instructions: Switch them on. Each one should work and be firmly attached.
+        default_severity: minor
+        allow_not_applicable: true
+      - name: Water tank and mounts
+        instructions: The tank and its straps or brackets should be whole and firm, without rust holes or leaks.
+        default_severity: safety
+        defect_needs_photo: true
+      - name: Water tank pressure and relief valve
+        instructions: >-
+          The pressure gauge should read in its normal range. The relief valve should be in place, undamaged and not blocked.
+          Never loosen a fitting or cap while the tank is under pressure. Use "not applicable" if the tank is not under pressure.
+        default_severity: safety
+        defect_needs_photo: true
+        allow_not_applicable: true
+      - name: Water hose, valves and level gauge
+        instructions: Open and close the valves and run the hose for a moment. Nothing should leak, the level should be readable, and the hose should be stored so that it cannot fall off.
+        default_severity: minor
+      - name: Loose tools and gear
+        instructions: Shovels, brooms, buckets and containers should be fastened down, so that nothing can fall off on the road.
+        default_severity: safety

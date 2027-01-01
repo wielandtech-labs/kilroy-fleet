@@ -1696,6 +1696,7 @@ export const StarterName = {
   trailer: 'trailer',
   straight_truck: 'straight_truck',
   bus: 'bus',
+  concrete_mixer: 'concrete_mixer',
 } as const;
 
 export interface StarterImport {

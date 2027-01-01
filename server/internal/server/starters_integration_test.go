@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -75,11 +76,11 @@ func TestLoadingStartersTwice(t *testing.T) {
 	load()
 	first, drafts := count(), listDrafts(t, s, dana)
 	// The zones are those of the spec: pre-trip and post-trip share them.
-	if first[0] != 4 || first[1] != 8 || first[2] != 5+4+5+6 {
-		t.Errorf("types, drafts and zones = %v, want 4, 8 and 20", first[:3])
+	if first[0] != 5 || first[1] != 10 || first[2] != 5+4+5+6+8 {
+		t.Errorf("types, drafts and zones = %v, want 5, 10 and 28", first[:3])
 	}
 	load()
-	for _, name := range []string{"tractor", "trailer", "straight_truck", "bus"} {
+	for _, name := range []string{"tractor", "trailer", "straight_truck", "bus", "concrete_mixer"} {
 		if got := importStarter(t, s, dana, name); len(got.Drafts) != 0 {
 			t.Errorf("importing %s again added %+v", name, got.Drafts)
 		}
@@ -96,7 +97,7 @@ func TestImportedStartersCanBePublished(t *testing.T) {
 	t.Parallel()
 	s := newUserServer(t)
 	y := yard{T: t, s: s, admin: newFleet(t, s)}
-	for _, name := range []string{"tractor", "trailer", "straight_truck", "bus"} {
+	for _, name := range []string{"tractor", "trailer", "straight_truck", "bus", "concrete_mixer"} {
 		got := importStarter(t, s, y.admin, name)
 		if len(got.Drafts) != 2 || got.Drafts[0].InspectionType != "pre_trip" || got.Drafts[1].InspectionType != "post_trip" {
 			t.Fatalf("%s: drafts = %+v, want pre-trip and post-trip", name, got.Drafts)
@@ -244,5 +245,60 @@ func TestStarterAccess(t *testing.T) {
 	}
 	if got := listDrafts(t, s, olga); !reflect.DeepEqual(got, hers.Drafts) {
 		t.Errorf("Olga has %+v, want %+v", got, hers.Drafts)
+	}
+}
+
+// A mixer from start to finish: the starter is published as it is, every zone gets a tag, and a
+// driver scans all of them and finds a cracked chute.
+func TestInspectingAConcreteMixer(t *testing.T) {
+	t.Parallel()
+	s := newUserServer(t)
+	g := newGarage(t, s, newFleet(t, s))
+	starter := importStarter(t, s, g.admin, "concrete_mixer")
+	draft := decode[api.TemplateDraft](t, send(t, s, g.admin, http.MethodGet, draftPath(starter.Drafts[0].Id), ""), http.StatusOK)
+	g.version = g.publish(draft)
+	if g.version.InspectionType != "pre_trip" {
+		t.Fatalf("published %s, want the pre-trip", g.version.InspectionType)
+	}
+	g.kind = starter.VehicleType
+	g.truck = g.add("M-1", "")
+	tags := g.create(len(g.version.Zones))
+	for i, zone := range g.version.Zones {
+		tags[i] = g.do(tags[i], "assign", place(g.truck, zone.Id, ""))
+	}
+	g.setClock(g.clock.Now().Add(24 * time.Hour))
+
+	sub := g.finished()
+	sub.Record.Scans = nil
+	for i, zone := range g.version.Zones {
+		sub.Record.Scans = append(sub.Record.Scans, g.scan(zone.Id, g.address(tags[i])))
+	}
+	chute, ok := zoneIDs(g.version.Zones)["Chutes: Main chute and pivot"]
+	if !ok {
+		t.Fatalf("zones = %+v, want a main chute", g.version.Zones)
+	}
+	found := &api.ReportedDefect{Id: newID(), Note: "Crack next to the pivot", PhotoIds: []uuid.UUID{}}
+	for i := range sub.Record.Answers {
+		if sub.Record.Answers[i].ComponentId == chute {
+			sub.Record.Answers[i].Result, sub.Record.Answers[i].Defect = api.AnswerResultDefect, found
+		}
+	}
+	// The template asks for a photo of a broken chute.
+	wantProblem(t, g.put(g.driver, sub), http.StatusUnprocessableEntity, "inspection_unfinished")
+	found.PhotoIds = []uuid.UUID{newID()}
+
+	got := g.submit(sub)
+	if len(got.UnscannedZoneIds) != 0 || got.VerificationLevel == nil || *got.VerificationLevel != api.ScanVerdictBasic {
+		t.Errorf("zones without a scan = %v and level = %v, want none and basic", got.UnscannedZoneIds, got.VerificationLevel)
+	}
+	d := g.read(found.Id).Defect
+	if d.VehicleId != g.truck.Id || *d.ZoneName != "Chutes" || *d.ComponentName != "Main chute and pivot" || d.Severity != api.DefectSeveritySafety || d.Note != found.Note {
+		t.Errorf("defect = %+v, want the cracked chute of M-1", d)
+	}
+	if queue := g.queue(""); !slices.Equal(queue, []uuid.UUID{found.Id}) {
+		t.Errorf("the mechanic sees %v, want only %s", queue, found.Id)
+	}
+	if status := g.vehicle(g.driver, g.truck.Id).VehicleStatus; status != api.VehicleStatusDoNotOperate {
+		t.Errorf("status = %s, want do_not_operate", status)
 	}
 }

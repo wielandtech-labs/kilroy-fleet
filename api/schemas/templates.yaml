@@ -242,7 +242,7 @@ TemplateCoverageProblem:
 
 StarterName:
   type: string
-  enum: [tractor, trailer, straight_truck, bus]
+  enum: [tractor, trailer, straight_truck, bus, concrete_mixer]
 
 StarterImport:
   type: object
