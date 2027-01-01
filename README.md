@@ -31,7 +31,7 @@ To run Kilroy for a fleet, follow the [self-hosting guide](docs/SELF_HOSTING.md)
 | Command | Does |
 | --- | --- |
 | `kilroy migrate` | Updates the database |
-| `kilroy admin create --org "Example Freight" --name "Dana Reyes" --email dana@example.com` | Adds the first organization and its first admin, once, with draft inspection templates for tractors, trailers, straight trucks and buses. Prints a link for choosing the admin's password |
+| `kilroy admin create --org "Example Freight" --name "Dana Reyes" --email dana@example.com` | Adds the first organization and its first admin, once, with draft inspection templates for tractors, trailers, straight trucks, buses and concrete mixers. Prints a link for choosing the admin's password |
 | `kilroy admin reset-link --email dana@example.com` | Prints a new link for choosing a user's password, if the first was lost or has expired |
 | `kilroy verdicts recompute` | Judges all scans again from the stored data, and prints each verdict that would change. Add `--save` to save the new verdicts too; the old ones stay on record. The server can keep running |
 | `kilroy serve` | Runs the server |

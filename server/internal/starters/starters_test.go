@@ -155,6 +155,7 @@ func TestZonesAreTheOnesInTheSpec(t *testing.T) {
 		"trailer":        {"Nose and connections", "Left side", "Rear", "Right side"},
 		"straight_truck": {"Cab", "Front", "Driver side", "Rear", "Passenger side"},
 		"bus":            {"Driver area", "Front", "Left side", "Rear", "Right side", "Passenger interior"},
+		"concrete_mixer": {"Cab", "Front", "Driver side", "Rear", "Passenger side", "Drum and hopper", "Chutes", "Rear controls and water system"},
 	}
 	got := map[api.StarterName][]string{}
 	for _, name := range all {
@@ -197,6 +198,21 @@ func TestStartersPassTheCoverageCheck(t *testing.T) {
 						t.Errorf("%s: covers an FMCSA item, but is %s", where, part.DefaultSeverity)
 					}
 				}
+			}
+		}
+	}
+}
+
+// The rules for road trucks say nothing about the parts that only a mixer has.
+func TestMixerPartsCoverNoFMCSAItem(t *testing.T) {
+	s, err := read(api.StarterNameConcreteMixer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, z := range s.Zones[5:] {
+		for _, part := range z.Components {
+			if len(part.FMCSAItems) > 0 {
+				t.Errorf("%s, %s covers %v, want nothing", z.Name, part.Name, part.FMCSAItems)
 			}
 		}
 	}

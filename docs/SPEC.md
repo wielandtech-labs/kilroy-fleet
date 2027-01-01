@@ -7,7 +7,7 @@ Last updated 2026-12-22.
 
 Kilroy Fleet ("Kilroy" for short) is a self-hosted, open source inspection system. Drivers tap an NFC tag at each zone of a truck or trailer, so a report cannot be filled in entirely from the cab.
 
-It covers both pre-trip and post-trip inspections. V1 supports tractor-trailers, straight trucks and buses; concrete mixers and heavy equipment (“yellow iron”) are a stretch goal.
+It covers both pre-trip and post-trip inspections. V1 supports tractor-trailers, straight trucks, buses and concrete mixers; heavy equipment (“yellow iron”) is a stretch goal.
 
 | Decision | Choice for v1 | Why |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ Four roles share one set of records. A person can hold more than one role.
 ### Fleet setup (admin)
 
 - **FLT-1** Create sites, each with a time zone, and vehicles with unit number, type, site, VIN or serial number, optional plate, and a meter in miles, kilometres or hours. Import and export as CSV.
-- **FLT-2** Define vehicle types. Starter types: tractor, trailer, straight truck and bus. Each type sets which inspections it uses (pre-trip, post-trip or pre-shift) and which rule set its templates are checked against.
+- **FLT-2** Define vehicle types. Starter types: tractor, trailer, straight truck, bus and concrete mixer. Each type sets which inspections it uses (pre-trip, post-trip or pre-shift) and which rule set its templates are checked against.
 - **FLT-3** For each type, define ordered zones, and the components to inspect in each zone.
 - **FLT-4** For each component, set instructions, allowed answers (OK, defect, not applicable), whether a defect needs a photo, and whether it is safety-critical by default.
 - **FLT-5** Publish templates as numbered versions. Published versions never change, and every inspection keeps the version it used.
@@ -107,8 +107,9 @@ Four roles share one set of records. A person can hold more than one role.
 | Trailer | Nose and connections, left side, rear, right side |
 | Straight truck | Cab, front, driver side, rear, passenger side |
 | Bus | Driver area, front, left side, rear, right side, passenger interior |
+| Concrete mixer | Cab, front, driver side, rear, passenger side, drum and hopper, chutes, rear controls and water system |
 
-**Stretch types:** concrete mixer (straight truck zones plus drum and hopper, chutes, and rear controls and water system), then excavator, wheel loader and dozer.
+**Stretch types:** excavator, wheel loader and dozer.
 
 ### Inspections (driver)
 

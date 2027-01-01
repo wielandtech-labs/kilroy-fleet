@@ -954,6 +954,7 @@ func (e SiteLifecycle) Valid() bool {
 // Defines values for StarterName.
 const (
 	StarterNameBus           StarterName = "bus"
+	StarterNameConcreteMixer StarterName = "concrete_mixer"
 	StarterNameStraightTruck StarterName = "straight_truck"
 	StarterNameTractor       StarterName = "tractor"
 	StarterNameTrailer       StarterName = "trailer"
@@ -963,6 +964,8 @@ const (
 func (e StarterName) Valid() bool {
 	switch e {
 	case StarterNameBus:
+		return true
+	case StarterNameConcreteMixer:
 		return true
 	case StarterNameStraightTruck:
 		return true

@@ -30,7 +30,7 @@ import (
 var files embed.FS
 
 // all lists the starters in the order that a new org gets them.
-var all = []api.StarterName{api.StarterNameTractor, api.StarterNameTrailer, api.StarterNameStraightTruck, api.StarterNameBus}
+var all = []api.StarterName{api.StarterNameTractor, api.StarterNameTrailer, api.StarterNameStraightTruck, api.StarterNameBus, api.StarterNameConcreteMixer}
 
 // starter is the content of one file.
 type starter struct {

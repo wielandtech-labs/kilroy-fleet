@@ -132,7 +132,7 @@ func TestAdminCreate(t *testing.T) {
 	err = pool.QueryRow(t.Context(), `
 		SELECT string_agg(t.name || ' ' || (SELECT count(*) FROM template_drafts d WHERE d.type_id = t.id), ', ' ORDER BY t.id)
 		FROM vehicle_types t`).Scan(&starters)
-	if want := "Tractor 2, Trailer 2, Straight truck 2, Bus 2"; err != nil || starters != want {
+	if want := "Tractor 2, Trailer 2, Straight truck 2, Bus 2, Concrete mixer 2"; err != nil || starters != want {
 		t.Errorf("types with their number of drafts = %q, %v; want %q", starters, err, want)
 	}
 
