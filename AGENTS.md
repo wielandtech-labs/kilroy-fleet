@@ -32,6 +32,8 @@ Issue 01 creates these. All work from the repo root.
 | `make test-browser` | Dashboard tests in Chromium against the built server and a real Postgres |
 | `make test-self-hosting` | Runs the commands of `docs/SELF_HOSTING.md`: installs, backs up, destroys the server, restores and compares, then upgrades from the previous release. Needs Docker and ports 80 and 443 |
 | `make image` | Builds the container image |
+| `make scan-secrets` | Looks for passwords and keys in every commit |
+| `make scan-dependencies`, `make scan-image` | Look for known flaws in the libraries and in the container image. CI runs them when one of them changed, and once a day on `main` |
 | `make build` | Builds `server/bin/kilroy` with the dashboard inside |
 | `make build-android`, `make build-ios` | Build the driver app without signing keys, and check its permissions. CI runs the first when the app changed, and the second when its native code or settings changed and once a day on `main`; the second needs a Mac |
 | `make test-android` | Tries the app from `make build-android` on an Android emulator against a real server, and times the first sync |
@@ -48,6 +50,7 @@ Issue 01 creates these. All work from the repo root.
 - Every endpoint needs a test that another org gets 404 and a test that a role without access gets 403.
 - Write an audit entry for every administrative or compliance action.
 - Submitted inspections, certifications and signatures are never updated or deleted by application code, apart from the retention job.
+- A new way to cheat or break in goes in `docs/THREAT_MODEL.md`, with its test or as an accepted gap. A new endpoint that takes an ID needs a request in `server/internal/server/attacks_integration_test.go`.
 - Never log passwords, tokens, PINs, tag keys or signature images.
 - Do not use the phrase "Kilroy was here" in the product, artwork or docs.
 - The app and dashboard never state that a vehicle is safe or compliant.

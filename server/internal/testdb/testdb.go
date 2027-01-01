@@ -42,6 +42,13 @@ func New(t testing.TB) *pgxpool.Pool {
 	return AsApp(t, create(t, template))
 }
 
+// Copy returns a pool like that of New, for a copy of the pool's database. Close that pool first,
+// because Postgres copies a database only while nothing is connected to it.
+func Copy(t testing.TB, pool *pgxpool.Pool) *pgxpool.Pool {
+	t.Helper()
+	return AsApp(t, create(t, pool.Config().ConnConfig.Database))
+}
+
 // AsApp returns another pool for the same database that works as the application role.
 func AsApp(t testing.TB, pool *pgxpool.Pool) *pgxpool.Pool {
 	t.Helper()

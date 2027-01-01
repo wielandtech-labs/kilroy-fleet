@@ -1,0 +1,4 @@
+# The example signature in the Standard Webhooks specification, which a test checks. It is public.
+# Once for the commit on main and once for the one on the branch it came from: CI fetches every branch.
+cc08d7e1c3e38d6a420e044c221b56e87d383da87f8868521fd3f9535f9b71c9:server/internal/webhooks/guide_test.go:generic-api-key:25
+5fa1a3059b790ffa4849c6cb185aaedfd5a32bbbea8137e336f28f100c8f586c:server/internal/webhooks/guide_test.go:generic-api-key:25

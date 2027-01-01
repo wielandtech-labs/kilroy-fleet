@@ -8,6 +8,7 @@ You need Go, Node, Docker, Git and `make`. The Makefile fetches every other tool
 | `make test-integration` | Server tests against a real Postgres in a container |
 | `make test-browser` | Dashboard tests in Chromium, against the built server and a Postgres container. Run `npm ci` and `npx playwright install chromium` in `web/` once |
 | `make test-self-hosting` | Runs the commands of the [self-hosting guide](docs/SELF_HOSTING.md) in containers. Needs Python, and ports 80 and 443. It refuses to start if this computer already has a Compose project named `kilroy` |
+| `make scan-secrets`, `make scan-dependencies`, `make scan-image` | Look for secrets in every commit, and for known flaws in the libraries and in the container image. To ignore one, give the reason in `osv-scanner.toml` |
 | `make build` | Builds `server/bin/kilroy` with the dashboard inside |
 | `make build-android`, `make build-ios` | Build the driver app for testing, without signing keys. The first needs the Android SDK and Java 17, the second a Mac with Xcode and CocoaPods |
 | `make generate` | Rebuilds generated code |
