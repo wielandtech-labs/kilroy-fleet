@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Starts a built iPhone app in a simulator, with the database folder that an earlier version left behind.
-# Fails if the folder is still part of backups afterwards, or if its files changed. Needs a Mac.
+# Starts a built iPhone app in a simulator, with the databases and unsent photos that an earlier version left
+# behind. Fails if a folder with them is still part of backups afterwards, or if the files changed. Needs a Mac.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -16,33 +16,40 @@ trap 'xcrun simctl delete "$phone"' EXIT
 xcrun simctl bootstatus "$phone" -b
 xcrun simctl install "$phone" "$app"
 
-folder=$(xcrun simctl get_app_container "$phone" "$id" data)/Documents/SQLite
-state() { xcrun simctl spawn "$phone" "$check" "$folder"; }
+documents=$(xcrun simctl get_app_container "$phone" "$id" data)/Documents
+files=(SQLite/fleet-old.db SQLite/fleet-old.db-wal SQLite/fleet-old.db-shm photos/old.jpg)
+state() {
+	for folder in SQLite photos; do
+		echo "$folder $(xcrun simctl spawn "$phone" "$check" "$documents/$folder")"
+	done
+}
+sums() { (cd "$documents" && cksum "${files[@]}"); }
 
-mkdir -p "$folder"
-for file in fleet-old.db fleet-old.db-wal fleet-old.db-shm; do
-	echo "unsent work in $file" >"$folder/$file"
+mkdir -p "$documents/SQLite" "$documents/photos"
+for file in "${files[@]}"; do
+	echo "unsent work in $file" >"$documents/$file"
 done
-before=$(cd "$folder" && cksum fleet-old.db*)
+before=$(sums)
 now=$(state)
-if [[ $now != included ]]; then
-	echo "Before the app starts, the folder should be part of backups, but is: $now" >&2
+if [[ $now != $'SQLite included\nphotos included' ]]; then
+	printf 'Before the app starts, both folders should be part of backups, but this is what iOS says:\n%s\n' "$now" >&2
 	exit 1
 fi
 
 xcrun simctl launch "$phone" "$id"
+wanted=$'SQLite excluded\nphotos excluded'
 for _ in {1..60}; do
 	now=$(state)
-	[[ $now == excluded ]] && break
+	[[ $now == "$wanted" ]] && break
 	sleep 1
 done
-if [[ $now != excluded ]]; then
-	echo "The app's database is part of iPhone backups." >&2
+if [[ $now != "$wanted" ]]; then
+	printf "The app's databases or photos are part of iPhone backups:\n%s\n" "$now" >&2
 	xcrun simctl spawn "$phone" log show --last 2m --style compact --predicate 'process == "KilroyFleet"' | tail -50 >&2
 	exit 1
 fi
-if [[ $(cd "$folder" && cksum fleet-old.db*) != "$before" ]]; then
+if [[ $(sums) != "$before" ]]; then
 	echo "The app changed the files of an earlier version." >&2
 	exit 1
 fi
-echo "The database folder is out of iPhone backups, and its files are unchanged."
+echo "The database and photo folders are out of iPhone backups, and their files are unchanged."

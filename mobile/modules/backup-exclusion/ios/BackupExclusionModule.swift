@@ -5,9 +5,9 @@ public class BackupExclusionModule: Module {
   public func definition() -> ModuleDefinition {
     Name("BackupExclusion")
 
-    Function("excludeFolder") { (path: String) in
-      var folder = URL(fileURLWithPath: path, isDirectory: true)
-      // Before the first database, so that its files are never in a backup.
+    Function("excludeFolder") { (url: URL) in
+      var folder = url
+      // Before the first file, so that no file is ever in a backup.
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
       var values = URLResourceValues()
       values.isExcludedFromBackup = true

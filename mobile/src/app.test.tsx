@@ -89,22 +89,24 @@ test('connects by address, confirms the organization, signs in and signs out', a
   expect(await button('Sign in')).toBeTruthy()
 })
 
-test('every start keeps the databases out of iPhone backups', async () => {
+test('every start keeps the databases and the photos out of iPhone backups', async () => {
   jest.mocked(excludeFolder).mockClear()
   await openApp()
   await button('Connect')
-  expect(jest.mocked(excludeFolder).mock.calls).toEqual([[defaultDatabaseDirectory]])
+  expect(jest.mocked(excludeFolder).mock.calls).toEqual([[defaultDatabaseDirectory], ['file:///app/Documents/photos']])
   // No other folder is given, so this is where the databases are.
   await FleetDatabase.open(kilroyUrl)
   expect(openDatabaseAsync).toHaveBeenCalled()
   expect(jest.mocked(openDatabaseAsync).mock.calls.every(([, , folder]) => folder === undefined)).toBe(true)
 })
 
-test('opens even if the folder cannot be kept out of backups', async () => {
+test('opens even if a folder cannot be kept out of backups, and still tries the other one', async () => {
+  jest.mocked(excludeFolder).mockClear()
   jest.mocked(excludeFolder).mockImplementationOnce(() => {
     throw new Error('The phone is full')
   })
   await openHome()
+  expect(excludeFolder).toHaveBeenLastCalledWith('file:///app/Documents/photos')
 })
 
 test('each connection problem has its own message', async () => {
