@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useRouter } from 'expo-router'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native'
 import type { AnswerResult, TemplateComponent, TemplateZone } from '../../api/client.gen'
 import { useFleet } from '../fleet/context'
@@ -39,10 +39,30 @@ function Component({ inspection, zone, component, answer }: ComponentProps) {
   const styles = useStyles()
   const { fleet } = useFleet()
   const [failed, setFailed] = useState(false)
-  const save = (change: AnswerChange) =>
-    void fleet
-      .write((database) => saveAnswer(database, inspection, zone, component, change))
+  const write = (change: () => AnswerChange) =>
+    fleet
+      .write((database) => saveAnswer(database, inspection, zone, component, change()))
       .then(() => setFailed(false), () => setFailed(true))
+  const save = (change: AnswerChange) => void write(() => change)
+  // The note that waits to be saved. What is typed meanwhile goes into it: with a save for every
+  // letter, a slow phone would fall behind, and lose the end of the note if the app stopped.
+  const waiting = useRef<{ note: string } | null>(null)
+  const saveNote = (note: string) => {
+    if (waiting.current !== null) {
+      waiting.current.note = note
+      return
+    }
+    const next = { note }
+    waiting.current = next
+    const stopWaiting = () => {
+      if (waiting.current === next) waiting.current = null
+    }
+    // A save that fails may never have started.
+    void write(() => {
+      stopWaiting()
+      return next
+    }).then(stopWaiting)
+  }
   const { name } = component
   return (
     <View style={styles.component}>
@@ -89,6 +109,7 @@ function Component({ inspection, zone, component, answer }: ComponentProps) {
           component={component}
           answer={answer}
           save={save}
+          saveNote={saveNote}
         />
       )}
     </View>
@@ -132,15 +153,16 @@ interface DefectProps {
   component: TemplateComponent
   answer: Answer
   save: (change: AnswerChange) => void
+  saveNote: (note: string) => void
 }
 
-function Defect({ inspection, component, answer, save }: DefectProps) {
+function Defect({ inspection, component, answer, save, saveNote }: DefectProps) {
   const router = useRouter()
   // What is typed shows at once. The database follows.
   const [note, setNote] = useState(answer.note)
   const { name } = component
   const isAnother = () => {
-    if (note === text('answer.still_there_note')) save({ note: '' })
+    if (note === text('answer.still_there_note')) saveNote('')
     save({ stillThere: null })
   }
   return (
@@ -156,7 +178,7 @@ function Defect({ inspection, component, answer, save }: DefectProps) {
         value={note}
         onChangeText={(value) => {
           setNote(value)
-          save({ note: value })
+          saveNote(value)
         }}
         multiline
         maxLength={2000}

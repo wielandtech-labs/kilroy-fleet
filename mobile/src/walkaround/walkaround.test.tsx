@@ -4,6 +4,7 @@ import { renderRouter, testRouter } from 'expo-router/testing-library'
 import type { Ref } from 'react'
 import { Alert } from 'react-native'
 import { FleetDatabase } from '../fleet/database'
+import { Fleet } from '../fleet/fleet'
 import { savePhoto } from '../photos/photos'
 import { hold, changes, FakeServer, json, kilroyUrl, tagText, vehicle, walkaroundFleet } from '../test/server'
 import { text } from '../text'
@@ -440,6 +441,33 @@ describe('answers', () => {
     expect([...(await saved())[0].answers.values()][0].note).toBe('Left')
   })
 
+  test('typing does not get ahead of a slow phone by more than one save', async () => {
+    await openFront()
+    await answer('Lights: Defect')
+    const field = await screen.findByLabelText('What is wrong with Lights?')
+    await settle()
+    // Every save waits until the test lets it finish.
+    const finish: (() => void)[] = []
+    const change = FleetDatabase.prototype.change
+    jest.spyOn(FleetDatabase.prototype, 'change').mockImplementation(async function (this: FleetDatabase, task) {
+      await new Promise<void>((resolve) => finish.push(resolve))
+      await change.call(this, task)
+    })
+    const typeAll = (note: string) =>
+      act(async () => {
+        for (let end = 1; end <= note.length; end++) field.props.onChangeText(note.slice(0, end))
+      })
+    await typeAll('L')
+    await typeAll('Left one is out')
+    for (const saves of [1, 2]) {
+      await waitFor(() => expect(finish).toHaveLength(saves))
+      await act(async () => finish[saves - 1]())
+      await settle()
+    }
+    expect([...(await saved())[0].answers.values()][0].note).toBe('Left one is out')
+    expect(finish).toHaveLength(2)
+  })
+
   test('say so when they cannot be saved', async () => {
     await openFront()
     await screen.findByRole('radio', { name: 'Lights: OK' })
@@ -448,6 +476,19 @@ describe('answers', () => {
     expect(await screen.findByText(text('answer.not_saved'))).toBeTruthy()
     await answer('Lights: OK')
     await waitFor(() => expect(screen.queryByText(text('answer.not_saved'))).toBeNull())
+  })
+
+  test('a note is saved again after a save that could not start', async () => {
+    await openFront()
+    await answer('Lights: Defect')
+    await screen.findByLabelText('What is wrong with Lights?')
+    await settle()
+    jest.spyOn(Fleet.prototype, 'write').mockRejectedValueOnce(new Error('closed'))
+    await type('What is wrong with Lights?', 'Left')
+    expect(await screen.findByText(text('answer.not_saved'))).toBeTruthy()
+    await type('What is wrong with Lights?', 'Left one')
+    await waitFor(() => expect(screen.queryByText(text('answer.not_saved'))).toBeNull())
+    expect([...(await saved())[0].answers.values()][0].note).toBe('Left one')
   })
 })
 
