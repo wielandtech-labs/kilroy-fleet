@@ -19,11 +19,12 @@ export interface SavedPhoto {
   sha256: string
 }
 
-const folder = () => new Directory(Paths.document, 'photos')
+/** Where photos wait until they are sent. */
+export const photoFolder = () => new Directory(Paths.document, 'photos')
 
 /** Where a saved photo is. */
 export function photoFile(id: string): File {
-  return new File(folder(), `${id}.jpg`)
+  return new File(photoFolder(), `${id}.jpg`)
 }
 
 /** Deletes the file of a photo that nothing on the phone needs any more. */
@@ -48,7 +49,7 @@ export async function savePhoto(id: string, cameraUri: string): Promise<SavedPho
     resized.delete()
   }
 
-  folder().create({ intermediates: true, idempotent: true })
+  photoFolder().create({ intermediates: true, idempotent: true })
   const file = photoFile(id)
   await file.write(photo)
   // A full iPhone can fail to write without an error.

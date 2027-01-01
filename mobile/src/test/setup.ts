@@ -19,7 +19,8 @@ jest.mock('expo-secure-store', () => ({
 }))
 
 jest.mock('expo-file-system', () => ({
-  Paths: { document: 'document' },
+  Paths: { document: 'file:///app/Documents' },
+  Directory: jest.fn((folder: string, name: string) => ({ uri: `${folder}/${name}` })),
   File: jest.fn((_folder: string, name: string) => ({
     get exists() {
       return mockFiles.has(name)

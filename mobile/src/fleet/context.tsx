@@ -3,7 +3,8 @@ import { createContext, use, useEffect, useRef, useState, useSyncExternalStore, 
 import { AppState } from 'react-native'
 import { Queue, type QueueState } from '../sending/queue'
 import { useSession } from '../session/context'
-import { keepOutOfBackups, type FleetDatabase } from './database'
+import { keepOutOfBackups } from './backups'
+import type { FleetDatabase } from './database'
 import { Fleet, type FleetState } from './fleet'
 
 const FleetContext = createContext<Fleet | null>(null)

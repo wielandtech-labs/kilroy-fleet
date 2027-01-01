@@ -5,7 +5,7 @@ import { ImageManipulator } from 'expo-image-manipulator'
 import { Session } from '../session/session'
 import { FakeServer, json, kilroyUrl, refuse } from '../test/server'
 import { removeMetadata } from './metadata'
-import { photoFile, savePhoto, sendPhoto } from './photos'
+import { photoFile, photoFolder, savePhoto, sendPhoto } from './photos'
 
 const mockFiles = new Map<string, Uint8Array>()
 let mockFull = false
@@ -112,7 +112,8 @@ test('refuses what is not a complete JPEG', () => {
 
 test('saves a small photo without the location, and deletes the original', async () => {
   const saved = await savePhoto(id, cameraUri)
-  expect([...mockFiles.keys()]).toEqual([`file:///documents/photos/${id}.jpg`])
+  // Not in another folder: this one is kept out of iPhone backups.
+  expect([...mockFiles.keys()]).toEqual([`${photoFolder().uri}/${id}.jpg`])
   const bytes = await photoFile(id).bytes()
   expect(latin1(bytes)).toBe(latin1(removeMetadata(withLocation)))
   expect(saved).toEqual({ id, sha256: mockSha256(bytes) })
