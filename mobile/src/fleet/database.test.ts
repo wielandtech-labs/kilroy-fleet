@@ -221,25 +221,6 @@ test('vehicles are in the order of their numbers', async () => {
   expect(await fleet.vehicle('never-had')).toBeNull()
 })
 
-test('a phone with an earlier version of the database gets everything again', async () => {
-  const later = migrations.splice(1)
-  const { db } = await FleetDatabase.open(kilroyUrl)
-  migrations.push(...later)
-  const { last_report: _report, unreviewed_defects: _unreviewed, ...before } = vehicle(1)
-  const { vehicle_status: _status, hold: _hold, pending_defects: _defects, ...old } = before
-  await db.runAsync('INSERT INTO vehicles (id, unit_number, record) VALUES (?, ?, ?)', old.id, old.unit_number, JSON.stringify(old))
-  await db.runAsync('INSERT INTO sync_state VALUES (1, ?, ?)', '7', at.toISOString())
-  const fleet = await FleetDatabase.open(kilroyUrl)
-  expect(await fleet.cursor()).toBeUndefined()
-  expect((await fleet.summary()).syncedAt).toEqual(at)
-
-  // Until then, its vehicles are there, but the phone does not claim to know their status.
-  const known = { ...before, vehicle_status: null, reports: [], removed: false }
-  expect(await fleet.vehicles()).toEqual([known])
-  await fleet.apply([wholeFleet], at)
-  expect((await fleet.vehicle('vehicle-1'))!.vehicle_status).toBe('ok')
-})
-
 test('until the next sync, the name of a vehicle type still says whether it tows or is towed', async () => {
   const later = migrations.splice(5)
   const { db } = await FleetDatabase.open(kilroyUrl)
@@ -269,4 +250,23 @@ test('until the next sync, the name of a vehicle type still says whether it tows
     names.map(([name, can_tow, can_be_towed]) => ({ id: name, name, can_tow, can_be_towed })),
   )
   expect(await fleet.cursor()).toBeUndefined()
+})
+
+test('a phone with an earlier version of the database gets everything again', async () => {
+  const later = migrations.splice(1)
+  const { db } = await FleetDatabase.open(kilroyUrl)
+  migrations.push(...later)
+  const { last_report: _report, unreviewed_defects: _unreviewed, ...before } = vehicle(1)
+  const { vehicle_status: _status, hold: _hold, pending_defects: _defects, ...old } = before
+  await db.runAsync('INSERT INTO vehicles (id, unit_number, record) VALUES (?, ?, ?)', old.id, old.unit_number, JSON.stringify(old))
+  await db.runAsync('INSERT INTO sync_state VALUES (1, ?, ?)', '7', at.toISOString())
+  const fleet = await FleetDatabase.open(kilroyUrl)
+  expect(await fleet.cursor()).toBeUndefined()
+  expect((await fleet.summary()).syncedAt).toEqual(at)
+
+  // Until then, its vehicles are there, but the phone does not claim to know their status.
+  const known = { ...before, vehicle_status: null, reports: [], removed: false }
+  expect(await fleet.vehicles()).toEqual([known])
+  await fleet.apply([wholeFleet], at)
+  expect((await fleet.vehicle('vehicle-1'))!.vehicle_status).toBe('ok')
 })
