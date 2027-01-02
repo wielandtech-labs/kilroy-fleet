@@ -142,6 +142,32 @@ test('a manager finds an inspection and sees why it was not verified', async ({ 
   await manager.getByRole('link', { name: 'Download PDF' }).click()
   expect((await download).suggestedFilename()).toMatch(/^Post-trip T-104 \d{4}-\d{2}-\d{2}\.pdf$/)
   expect((await readFile(await (await download).path())).subarray(0, 5).toString()).toBe('%PDF-')
+
+  // The same inspection, as if the camera had not worked. Another defect would change what later tests count.
+  const withoutPhoto = { photo_ids: [], no_photo_reason: 'camera_broken' }
+  const noPhoto = 'There is no photo. The driver said that the camera does not work.'
+  await manager.route(`**/api/v1/inspections/${id}`, async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    for (const answer of body.record.answers) if (answer.defect) Object.assign(answer.defect, withoutPhoto)
+    await route.fulfill({ response, json: body })
+  })
+  await manager.reload()
+  await expect(manager.getByText(noPhoto)).toBeVisible()
+  await checkPage(manager, 'inspection-no-photo')
+  await manager.route('**/api/v1/defects/*', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    for (const report of [body.defect, body.events[0]]) Object.assign(report, withoutPhoto)
+    await route.fulfill({ response, json: body })
+  })
+  const list = manager.url()
+  const { items: [defect] } = await get('defects')
+  await manager.goto(`/defects/${defect.id}`)
+  await expect(manager.getByText(noPhoto)).toHaveCount(2)
+  await checkPage(manager, 'defect-no-photo')
+  await manager.goBack()
+  await expect(manager).toHaveURL(list)
   await manager.getByRole('link', { name: 'All inspections' }).click()
   await expect(manager.getByLabel('Verification')).toHaveValue('rejected')
   await context.close()

@@ -19,8 +19,8 @@ var (
 )
 
 const insertAnswer = `-- name: InsertAnswer :batchexec
-INSERT INTO answers (id, org_id, inspection_id, component_id, result, defect_id, defect_note, defect_photo_ids, existing_defect_id, tracked_defect_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO answers (id, org_id, inspection_id, component_id, result, defect_id, defect_note, defect_photo_ids, no_photo_reason, existing_defect_id, tracked_defect_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 `
 
 type InsertAnswerBatchResults struct {
@@ -38,6 +38,7 @@ type InsertAnswerParams struct {
 	DefectID         *uuid.UUID
 	DefectNote       *string
 	DefectPhotoIds   []uuid.UUID
+	NoPhotoReason    *string
 	ExistingDefectID *uuid.UUID
 	TrackedDefectID  *uuid.UUID
 }
@@ -54,6 +55,7 @@ func (q *Queries) InsertAnswer(ctx context.Context, arg []InsertAnswerParams) *I
 			a.DefectID,
 			a.DefectNote,
 			a.DefectPhotoIds,
+			a.NoPhotoReason,
 			a.ExistingDefectID,
 			a.TrackedDefectID,
 		}

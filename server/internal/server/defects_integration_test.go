@@ -5,6 +5,7 @@
 package server
 
 import (
+	"encoding/hex"
 	"fmt"
 	"math/rand/v2"
 	"net/http"
@@ -22,6 +23,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/access"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/defects"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/records"
 )
 
 const (
@@ -181,6 +183,62 @@ func TestDefectFromInspection(t *testing.T) {
 	refused.Record.Signature.Id = sub.Record.Signature.Id
 	wantProblem(t, g.put(g.driver, refused), http.StatusConflict, "id_in_use")
 	wantProblem(t, send(t, s, g.mechanic, http.MethodGet, defectPath(d.Id, ""), ""), http.StatusNotFound, "not_found")
+}
+
+// A driver whose camera does not work can still report a defect that needs a photo.
+func TestReasonReplacesPhoto(t *testing.T) {
+	t.Parallel()
+	s := newUserServer(t)
+	g := newGarage(t, s, newFleet(t, s))
+	draft := g.draft(g.kind, "pre_trip", &g.version.Id)
+	content := edited(t, draft)
+	content.Zones[0].Components[0].DefectNeedsPhoto = new(true)
+	g.version = g.publish(g.save(draft, content))
+
+	sub, d := g.broken("Cracked")
+	d.PhotoIds = []uuid.UUID{}
+	rec := g.put(g.driver, sub)
+	wantProblem(t, rec, http.StatusUnprocessableEntity, "inspection_unfinished")
+	if got := decode[api.InspectionUnfinishedProblem](t, rec, http.StatusUnprocessableEntity).Missing; len(got) != 1 || got[0].Missing != api.MissingPartPhoto {
+		t.Errorf("missing = %+v, want the photo", got)
+	}
+	d.NoPhotoReason = new(api.NoPhotoReason("lazy"))
+	wantProblem(t, g.put(g.driver, sub), http.StatusBadRequest, "bad_request")
+	d.NoPhotoReason, d.PhotoIds = new(api.NoPhotoReasonCameraBlocked), []uuid.UUID{newID()}
+	wantProblem(t, g.put(g.driver, sub), http.StatusBadRequest, "bad_request")
+
+	d.PhotoIds = []uuid.UUID{}
+	saved := g.submit(sub)
+	if got := saved.Record.Answers[0].Defect; !reflect.DeepEqual(got, d) {
+		t.Errorf("the record has %+v, want %+v", got, d)
+	}
+	// What is read back must still have the hash that was signed.
+	if hash, err := records.Hash(saved.Record); err != nil || hex.EncodeToString(hash[:]) != saved.RecordSha256 {
+		t.Errorf("the record has the hash %x, %v, but record_sha256 is %s", hash, err, saved.RecordSha256)
+	}
+
+	// A later report has its own reason, and the first one stays.
+	again, still := g.broken("Still cracked")
+	still.ExistingDefectId, still.PhotoIds, still.NoPhotoReason = &d.Id, []uuid.UUID{}, new(api.NoPhotoReasonOther)
+	g.submit(again)
+	got := g.read(d.Id)
+	if r := got.Defect.NoPhotoReason; r == nil || *r != api.NoPhotoReasonCameraBlocked {
+		t.Errorf("the defect has the reason %v, want that of the first report", r)
+	}
+	if len(got.Events) != 2 || !reflect.DeepEqual(got.Events[0].NoPhotoReason, d.NoPhotoReason) || !reflect.DeepEqual(got.Events[1].NoPhotoReason, still.NoPhotoReason) {
+		t.Errorf("events = %+v, want both reasons", got.Events)
+	}
+	list := decode[api.DefectList](t, send(t, s, g.mechanic, http.MethodGet, defectsPath, ""), http.StatusOK)
+	if len(list.Items) != 1 || !reflect.DeepEqual(list.Items[0], got.Defect) {
+		t.Errorf("the list has %+v, want %+v", list.Items, got.Defect)
+	}
+
+	// A certification signs the reasons too.
+	c := g.apply(g.certifier(), d.Id, "certifications", repaired).Certifications[0]
+	check := decode[api.CertificationCheck](t, send(t, s, g.mechanic, http.MethodGet, defectPath(d.Id, "certifications/"+c.Id.String()+"/check"), ""), http.StatusOK)
+	if !check.Matches || !reflect.DeepEqual(check.Record.Events[0].NoPhotoReason, d.NoPhotoReason) {
+		t.Errorf("check = %+v, want a match with the reason", check)
+	}
 }
 
 func TestAlreadyReported(t *testing.T) {

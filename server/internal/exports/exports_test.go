@@ -100,6 +100,9 @@ func (m *maker) report(at time.Time, kind api.InspectionType, rules api.RuleSet,
 				if n%3 == 0 {
 					a.Defect.PhotoIds = []uuid.UUID{m.id()}
 				}
+				if n == 1 {
+					a.Defect.NoPhotoReason = new(api.NoPhotoReasonCameraBroken)
+				}
 			} else if j == 7 {
 				a.Result = api.AnswerResultNotApplicable
 			}
@@ -136,7 +139,7 @@ func (m *maker) tracked(d defect, r report, story int) defects.Detail {
 		t.Events = append(t.Events, e)
 		at = at.Add(47 * time.Minute)
 	}
-	add(defects.Event{Kind: api.DefectEventKindReported, ActorID: &m.driver, Text: &d.Report.Note, Status: &t.Status, Severity: &t.Severity})
+	add(defects.Event{Kind: api.DefectEventKindReported, ActorID: &m.driver, Text: &d.Report.Note, NoPhotoReason: d.Report.NoPhotoReason, Status: &t.Status, Severity: &t.Severity})
 	if story == 0 {
 		return t
 	}
@@ -521,6 +524,7 @@ func TestTexts(t *testing.T) {
 	want("verdict.", "pending", "strong", "basic", "unverified", "rejected", "none")
 	want("reason.", "tag_missing", "tag_unreadable", "phone_no_nfc", "other",
 		verdict.UnknownTag, verdict.WrongZone, verdict.RetiredTag, verdict.BadCode, verdict.Replay)
+	want("no_photo.", "camera_broken", "camera_blocked", "other")
 	want("flag.", verdict.CounterOrder, verdict.ClockSkew, verdict.SecureTagBasicScan)
 	want("certification.", "repaired", "repair_unnecessary")
 	want("meter.", "mi", "km", "h")

@@ -54,6 +54,10 @@ Defect:
       description: What the first report said.
     photo_ids:
       $ref: inspections.yaml#/PhotoIds
+    no_photo_reason:
+      allOf:
+        - $ref: inspections.yaml#/NoPhotoReason
+      description: Why the first report has no photo. Only set if the driver gave a reason.
     last_certification:
       allOf:
         - $ref: "#/Certification"
@@ -151,6 +155,10 @@ DefectEvent:
       description: The inspection that reported it, for `reported` and `still_present`.
     photo_ids:
       $ref: inspections.yaml#/PhotoIds
+    no_photo_reason:
+      allOf:
+        - $ref: inspections.yaml#/NoPhotoReason
+      description: Why the driver took no photo, for `reported` and `still_present`. Only set if they gave a reason.
     work:
       $ref: "#/DefectWork"
     certification_id:

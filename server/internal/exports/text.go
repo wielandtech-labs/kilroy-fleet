@@ -121,5 +121,8 @@ func (d document) describe(e defects.Event) string {
 	if len(e.PhotoIDs) > 0 {
 		lines = append(lines, counted("photos", len(e.PhotoIDs)))
 	}
+	if e.NoPhotoReason != nil {
+		lines = append(lines, text("event.no_photo", "reason", text("no_photo."+string(*e.NoPhotoReason))))
+	}
 	return strings.Join(lines, "\n")
 }

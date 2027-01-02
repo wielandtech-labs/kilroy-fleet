@@ -383,6 +383,54 @@ describe('answers', () => {
     expect(await screen.findByText('Do not operate')).toBeTruthy()
   })
 
+  test.each<[string, string, () => void]>([
+    ['is blocked', 'This app may not use the camera', () => (mockPermission = { granted: false, canAskAgain: false })],
+    ['is broken', 'The camera does not work', () => (mockBroken = true)],
+  ])('a reason takes the place of a needed photo when the camera %s', async (_, reason, prepare) => {
+    await openFront()
+    prepare()
+    await answer('Lights: OK')
+    await answer('Glass: Defect')
+    await type('What is wrong with Glass?', 'Cracked')
+    await press('Take a photo of Glass')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Take the photo' })).toBeNull())
+    await press('Continue without a photo')
+    await press("I can't take a photo of Glass")
+    await press('Back to the zones')
+    expect(await button('Front, Not done, 1 defect')).toBeTruthy()
+    await press('Front, Not done, 1 defect')
+    await press("I can't take a photo of Glass")
+    await answer(`Glass, no photo: ${reason}`)
+    await chosen(`Glass, no photo: ${reason}`)
+    expect(screen.queryByText(text('answer.photo_needed'))).toBeNull()
+    await restart()
+    await chosen(`Glass, no photo: ${reason}`)
+    await press('Back to the zones')
+    expect(await button('Front, Done, 1 defect')).toBeTruthy()
+  })
+
+  test('a photo replaces the reason for having none, for good', async () => {
+    await openFront()
+    await answer('Glass: Defect')
+    await press("I can't take a photo of Glass")
+    await answer('Glass, no photo: Something else')
+    await chosen('Glass, no photo: Something else')
+    await press('Take a photo of Glass')
+    await press('Take the photo')
+    await screen.findByLabelText('Photo 1 of Glass')
+    await waitFor(() => expect(screen.queryByText(text('answer.no_photo_why'))).toBeNull())
+    await press('Remove photo 1')
+    expect(await screen.findByText(text('answer.photo_needed'))).toBeTruthy()
+    expect([...(await saved())[0].answers.values()][0]).toMatchObject({ noPhotoReason: null, photos: [] })
+  })
+
+  test('no reason is asked for where the template needs no photo', async () => {
+    await openFront()
+    await answer('Lights: Defect')
+    expect(await button('Take a photo of Lights')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: "I can't take a photo of Lights" })).toBeNull()
+  })
+
   test('going back while a photo is saved leaves the driver where they went', async () => {
     let finish = () => {}
     await openFront()

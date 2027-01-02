@@ -441,6 +441,9 @@ func (w *writer) defect(d document, r report, n int, f defect) {
 	if len(f.Report.PhotoIds) > 0 {
 		w.row(x, text("defects.photos"), counted("photos", len(f.Report.PhotoIds)))
 	}
+	if reason := f.Report.NoPhotoReason; reason != nil {
+		w.row(x, text("defects.photos"), text("no_photo."+string(*reason)))
+	}
 	w.row(x, text("defects.severity"), text("severity."+string(f.Tracked.Severity)))
 	w.row(x, text("defects.status"), text("status."+string(f.Tracked.Status)))
 	if f.Tracked.ID != f.Report.Id { // it was added to a defect that was there already

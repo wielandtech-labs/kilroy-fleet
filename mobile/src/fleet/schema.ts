@@ -189,4 +189,8 @@ export const migrations = [
   WHERE type_id = id;
   UPDATE sync_state SET cursor = NULL;
   `,
+  `
+  -- Why the driver took no photo of a defect. It only counts for a defect without one.
+  ALTER TABLE answers ADD COLUMN no_photo_reason TEXT;
+  `,
 ]

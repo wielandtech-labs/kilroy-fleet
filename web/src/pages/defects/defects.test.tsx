@@ -223,6 +223,14 @@ test('one tap starts, pauses, resumes and stops work, and the keyboard stays in 
   expect(history).toEqual(['Kim Park stopped work.', 'Kim Park resumed work.', 'Kim Park paused the work to wait for parts.', 'Kim Park started work.', 'Robin Diaz reported the defect.'])
 })
 
+test('a defect without a photo says why', async () => {
+  const reason = { photo_ids: [], no_photo_reason: 'camera_blocked' as const }
+  open('/defects/d1', mechanic, { 'GET /api/v1/defects/d1': () => Response.json(detail(reason, [{ ...reported, ...reason }])) })
+  const shown = await screen.findAllByText('There is no photo. The driver said that the app may not use the camera.')
+  expect(shown).toHaveLength(2) // in the report and in the history
+  expect(screen.queryByRole('img', { name: /Photo of/ })).toBeNull()
+})
+
 test('a mechanic takes a defect and gives it back', async () => {
   let assignee: string | undefined
   const server = open('/defects/d1', mechanic, {

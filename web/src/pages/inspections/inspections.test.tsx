@@ -205,6 +205,15 @@ test('an inspection shows answers, photos, the signature and amendments', async 
   expect(within(screen.getByRole('main')).queryAllByRole('button')).toEqual([]) // nothing here can be changed
 })
 
+test('an inspection says that a photo is missing, and why', async () => {
+  const [lights, ...others] = inspection.record.answers
+  const answers = [{ ...lights, defect: { id: 'd1', note: 'Left low beam is out', photo_ids: [], no_photo_reason: 'camera_broken' as const } }, ...others]
+  open('/inspections/one', 'manager', { 'GET /api/v1/inspections/one': () => Response.json({ ...inspection, record: { ...inspection.record, answers } }) })
+  await screen.findByText('Left low beam is out')
+  zone('Front').getByText('There is no photo. The driver said that the camera does not work.')
+  expect(screen.queryByRole('img', { name: /Lights/ })).toBeNull()
+})
+
 test('an inspection can be downloaded as a PDF', async () => {
   open('/inspections/one', 'manager')
   expect((await screen.findByRole('link', { name: 'Download PDF' })).getAttribute('href')).toBe('/api/v1/inspections/one/pdf')

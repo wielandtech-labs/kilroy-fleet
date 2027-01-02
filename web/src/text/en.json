@@ -1026,6 +1026,12 @@
     "replay": "Another scan had already used this read of the tag. A secure tag gives a new code each time it is read, so two scans should not have the same one.",
     "unknown": "The server gave a reason that this page cannot explain yet: {{code}}"
   },
+  "no_photo_reason": {
+    "camera_broken": "There is no photo. The driver said that the camera does not work.",
+    "camera_blocked": "There is no photo. The driver said that the app may not use the camera.",
+    "other": "There is no photo. The driver could not take one, and chose “other” as the reason.",
+    "unknown": "There is no photo. The driver gave a reason that this page cannot explain yet: {{code}}"
+  },
   "scan_flag": {
     "counter_order": "Check the times of the other scans of this tag. The tag counts its reads, and that count does not match the order of the scan times. A phone clock that was changed can cause this, and it does not show which scan has the wrong time.",
     "clock_skew": "Check the date and time settings of the phone. Its clock was more than 5 minutes off when it sent this inspection. The corrected times allow for that.",

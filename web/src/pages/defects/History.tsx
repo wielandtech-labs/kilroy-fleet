@@ -3,6 +3,7 @@ import { DefectEventKind, DefectStatus, type DefectEvent, type DefectWork } from
 import { siteTime } from '../../text/dates.ts'
 import { t } from '../../text/index.ts'
 import Photos from '../inspections/Photos.tsx'
+import { noPhotoText } from '../inspections/reasons.ts'
 
 interface Props {
   events: DefectEvent[]
@@ -23,6 +24,7 @@ export default function History({ events, nameOf, timeZone }: Props) {
             {event.text && <p className="as-written">{event.text}</p>}
             {event.work && <Work work={event.work} />}
             <Photos ids={event.photo_ids} what={t(event.work ? 'defect.photo_work' : 'defect.photo_report')} />
+            {event.no_photo_reason && <p className="hint">{noPhotoText(event.no_photo_reason)}</p>}
             <p className="hint">{siteTime(event.at, timeZone)}</p>
           </li>
         )).reverse()}
