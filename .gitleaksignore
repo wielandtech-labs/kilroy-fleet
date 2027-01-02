@@ -2,5 +2,6 @@
 # Once for the commit on main and once for the one on the branch it came from: CI fetches every branch.
 cc08d7e1c3e38d6a420e044c221b56e87d383da87f8868521fd3f9535f9b71c9:server/internal/webhooks/guide_test.go:generic-api-key:25
 5fa1a3059b790ffa4849c6cb185aaedfd5a32bbbea8137e336f28f100c8f586c:server/internal/webhooks/guide_test.go:generic-api-key:25
-# A made-up token in a test that secrets are taken out of crash reports. The test no longer holds it in one piece.
+# A made-up token in a test that secrets are taken out of crash reports. Once for each commit that had it.
 91b3b79e75af701fc9375e9dbc7f0b1f902a01606491975ec7b0636ee3bd5e5e:server/internal/devices/crashes_test.go:generic-api-key:15
+a301b5cab6001d58ac98ac1b0e330eb972b234b0e2f614c8dcd5731eb100f16f:server/internal/devices/crashes_test.go:generic-api-key:14

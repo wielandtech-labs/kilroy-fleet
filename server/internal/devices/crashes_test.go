@@ -10,12 +10,12 @@ import (
 // An error can quote what someone typed, scanned or got from the server.
 func TestCrashReportsHoldNoSecrets(t *testing.T) {
 	t.Parallel()
-	// Made up, and in two parts so that the search for secrets in this repository does not find it.
-	const token = "KZ7Q2XW4T6P3N" + "5M2R7V4B6C2DA"
+	// As long as a token, but simple, so that the search for secrets in this repository leaves it alone.
+	token := strings.Repeat("K7", 13)
 	for text, secret := range map[string]string{
 		`The password "correct horse battery" is wrong: {"password":"correct horse battery"}`: `"password":"correct`,
-		`{"access_token":"` + token + `"}`:                                                   "KZ7Q2XW4",
-		"header " + token + "." + token:                                                      "2XW4T6P3",
+		`{"access_token":"` + token + `"}`:                                                   "K7K7",
+		"header " + token + "." + token:                                                      "K7K7",
 		`Authorization: Bearer abc.def-ghi`:                                                  "abc.def",
 		`fetch failed with bearer abcdef`:                                                    "abcdef",
 		`Cannot parse https://kilroy.example.com/t/abcdefghijklmnopqrstuvwxyz`:               "abcdefghij",
