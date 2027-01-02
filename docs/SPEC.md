@@ -117,7 +117,7 @@ Four roles share one set of records. A person can hold more than one role.
 - **INS-2** Before a pre-trip, show the last defect report and repair certification, and collect a signature when one is needed.
 - **INS-3** Scan a zone to open its checklist. Zones can be done in any order.
 - **INS-4** If a scan fails, continue with a reason and a photo taken in the app. The zone is marked unverified.
-- **INS-5** Answer each component. A defect needs a note, plus a photo if the template asks for one.
+- **INS-5** Answer each component. A defect needs a note, plus a photo if the template asks for one. A driver who cannot take the photo gives a reason instead.
 - **INS-6** Show defects already open on the vehicle, so the driver can confirm one is still there instead of reporting it twice.
 - **INS-7** Sign and submit. The record locks; later corrections are added as amendments.
 - **INS-8** Every step from INS-1 to INS-7 works without signal for vehicles already on the phone. Unsent work survives an app restart and is never sent twice.

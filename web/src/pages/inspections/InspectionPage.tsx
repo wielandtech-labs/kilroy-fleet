@@ -14,7 +14,7 @@ import { siteTime } from '../../text/dates.ts'
 import { t } from '../../text/index.ts'
 import { NotFound } from '../NotFound.tsx'
 import Photos from './Photos.tsx'
-import { flagText, reasonText } from './reasons.ts'
+import { flagText, noPhotoText, reasonText } from './reasons.ts'
 
 const clockSkew = 'clock_skew'
 
@@ -197,6 +197,7 @@ function Answer({ name, answer }: { name: string; answer?: InspectionAnswer }) {
         {defect && <p className="as-written">{defect.note}</p>}
         {defect?.existing_defect_id && <p className="hint">{t('inspection.existing_defect')}</p>}
         {defect && <Photos ids={defect.photo_ids} what={name} />}
+        {defect?.no_photo_reason && <p className="hint">{noPhotoText(defect.no_photo_reason)}</p>}
       </div>
       {answer && (defect ? <span className="badge warning">{t('answer.defect')}</span> : <span>{t(`answer.${answer.result}`)}</span>)}
     </li>

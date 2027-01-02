@@ -93,7 +93,7 @@ func (q *Queries) CountDefects(ctx context.Context, arg CountDefectsParams) (Cou
 
 const getDefect = `-- name: GetDefect :one
 SELECT d.id, d.vehicle_id, d.component_id, d.zone_name, d.component_name, d.reported_at, d.status, d.severity, d.assignee_id, d.revision,
-  e.actor_id, e.inspection_id, e.text, e.photo_ids
+  e.actor_id, e.inspection_id, e.text, e.photo_ids, e.no_photo_reason
 FROM defects d JOIN defect_events e ON e.org_id = d.org_id AND e.defect_id = d.id AND e.number = 1
 WHERE d.org_id = $1 AND d.id = $2
 `
@@ -118,6 +118,7 @@ type GetDefectRow struct {
 	InspectionID  *uuid.UUID
 	Text          *string
 	PhotoIds      []uuid.UUID
+	NoPhotoReason *string
 }
 
 func (q *Queries) GetDefect(ctx context.Context, arg GetDefectParams) (GetDefectRow, error) {
@@ -138,6 +139,7 @@ func (q *Queries) GetDefect(ctx context.Context, arg GetDefectParams) (GetDefect
 		&i.InspectionID,
 		&i.Text,
 		&i.PhotoIds,
+		&i.NoPhotoReason,
 	)
 	return i, err
 }
@@ -215,8 +217,8 @@ func (q *Queries) InsertDefect(ctx context.Context, arg InsertDefectParams) erro
 }
 
 const insertDefectEvent = `-- name: InsertDefectEvent :exec
-INSERT INTO defect_events (org_id, defect_id, number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work, certification_id, review_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+INSERT INTO defect_events (org_id, defect_id, number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, no_photo_reason, work, certification_id, review_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 `
 
 type InsertDefectEventParams struct {
@@ -232,6 +234,7 @@ type InsertDefectEventParams struct {
 	Text            *string
 	InspectionID    *uuid.UUID
 	PhotoIds        []uuid.UUID
+	NoPhotoReason   *string
 	Work            []byte
 	CertificationID *uuid.UUID
 	ReviewID        *uuid.UUID
@@ -251,6 +254,7 @@ func (q *Queries) InsertDefectEvent(ctx context.Context, arg InsertDefectEventPa
 		arg.Text,
 		arg.InspectionID,
 		arg.PhotoIds,
+		arg.NoPhotoReason,
 		arg.Work,
 		arg.CertificationID,
 		arg.ReviewID,
@@ -314,7 +318,7 @@ func (q *Queries) ListCertifications(ctx context.Context, arg ListCertifications
 }
 
 const listDefectEvents = `-- name: ListDefectEvents :many
-SELECT number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work, certification_id, review_id FROM defect_events
+SELECT number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, no_photo_reason, work, certification_id, review_id FROM defect_events
 WHERE org_id = $1 AND defect_id = $2
 ORDER BY number
 `
@@ -335,6 +339,7 @@ type ListDefectEventsRow struct {
 	Text            *string
 	InspectionID    *uuid.UUID
 	PhotoIds        []uuid.UUID
+	NoPhotoReason   *string
 	Work            []byte
 	CertificationID *uuid.UUID
 	ReviewID        *uuid.UUID
@@ -360,6 +365,7 @@ func (q *Queries) ListDefectEvents(ctx context.Context, arg ListDefectEventsPara
 			&i.Text,
 			&i.InspectionID,
 			&i.PhotoIds,
+			&i.NoPhotoReason,
 			&i.Work,
 			&i.CertificationID,
 			&i.ReviewID,
@@ -376,7 +382,7 @@ func (q *Queries) ListDefectEvents(ctx context.Context, arg ListDefectEventsPara
 
 const listDefects = `-- name: ListDefects :many
 SELECT d.id, d.vehicle_id, d.component_id, d.zone_name, d.component_name, d.reported_at, d.status, d.severity, d.assignee_id, d.revision,
-  e.actor_id, e.inspection_id, e.text, e.photo_ids
+  e.actor_id, e.inspection_id, e.text, e.photo_ids, e.no_photo_reason
 FROM defects d
   JOIN defect_events e ON e.org_id = d.org_id AND e.defect_id = d.id AND e.number = 1
   JOIN vehicles v ON v.org_id = d.org_id AND v.id = d.vehicle_id
@@ -432,6 +438,7 @@ type ListDefectsRow struct {
 	InspectionID  *uuid.UUID
 	Text          *string
 	PhotoIds      []uuid.UUID
+	NoPhotoReason *string
 }
 
 // Safety defects first, and then the oldest, or just the newest first. After the first page, the
@@ -476,6 +483,7 @@ func (q *Queries) ListDefects(ctx context.Context, arg ListDefectsParams) ([]Lis
 			&i.InspectionID,
 			&i.Text,
 			&i.PhotoIds,
+			&i.NoPhotoReason,
 		); err != nil {
 			return nil, err
 		}

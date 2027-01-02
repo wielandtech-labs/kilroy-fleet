@@ -136,9 +136,17 @@ func normalizeAnswer(a *api.InspectionAnswer) error {
 		return err
 	}
 	var err error
-	d.PhotoIds, err = normalPhotos(d.PhotoIds)
+	if d.PhotoIds, err = normalPhotos(d.PhotoIds); err != nil {
+		return err
+	}
+	if d.NoPhotoReason != nil && !d.NoPhotoReason.Valid() {
+		return users.InvalidError("there is no reason for a missing photo with this name")
+	}
+	if d.NoPhotoReason != nil && len(d.PhotoIds) > 0 {
+		return users.InvalidError("a defect with a photo cannot have a reason for a missing one")
+	}
 	a.Defect = &d
-	return err
+	return nil
 }
 
 // normalPhotos never returns nil, which would be null in JSON.
@@ -223,7 +231,7 @@ func checkAgainst(r api.InspectionRecord, c templates.Content) error {
 			if isBlank(a.Defect.Note) {
 				add(api.MissingPartNote)
 			}
-			if component.DefectNeedsPhoto && len(a.Defect.PhotoIds) == 0 {
+			if component.DefectNeedsPhoto && len(a.Defect.PhotoIds) == 0 && a.Defect.NoPhotoReason == nil {
 				add(api.MissingPartPhoto)
 			}
 		}

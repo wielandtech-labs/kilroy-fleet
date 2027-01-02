@@ -45,7 +45,8 @@ func sample() api.InspectionRecord {
 }
 
 // Hashes are stored for good. If this test fails, older signatures no longer match their
-// records. The expected hash was calculated without this code.
+// records. The expected hash was calculated without this code, and before a defect could have a
+// reason for a missing photo, which its defect does not have.
 func TestRecordHashStaysTheSame(t *testing.T) {
 	r, err := normal(sample())
 	if err != nil {
@@ -106,6 +107,8 @@ func TestRecordHashCoversEverything(t *testing.T) {
 		func(r *api.InspectionRecord) { r.Answers[0].Defect.Note += " " },
 		func(r *api.InspectionRecord) { r.Answers[0].Defect.PhotoIds = []uuid.UUID{id(99)} },
 		func(r *api.InspectionRecord) { r.Answers[0].Defect.ExistingDefectId = ptr(id(99)) },
+		func(r *api.InspectionRecord) { r.Answers[0].Defect.NoPhotoReason = ptr(api.NoPhotoReasonCameraBroken) },
+		func(r *api.InspectionRecord) { r.Answers[0].Defect.NoPhotoReason = ptr(api.NoPhotoReasonOther) },
 		func(r *api.InspectionRecord) { r.Signature.Id = id(99) },
 		func(r *api.InspectionRecord) { r.Signature.SignerId = id(99) },
 		func(r *api.InspectionRecord) { r.Signature.SignedAt = r.Signature.SignedAt.Add(time.Second) },
@@ -144,6 +147,10 @@ func TestMalformedRecordsAreRefused(t *testing.T) {
 		func(r *api.InspectionRecord) { r.Answers[1].Result = "defect" },
 		func(r *api.InspectionRecord) { r.Answers[0].Defect.Id = uuid.Nil },
 		func(r *api.InspectionRecord) { r.Answers[0].Defect.ExistingDefectId = &uuid.Nil },
+		func(r *api.InspectionRecord) { r.Answers[0].Defect.NoPhotoReason = ptr(api.NoPhotoReason("lazy")) },
+		func(r *api.InspectionRecord) {
+			r.Answers[0].Defect.PhotoIds, r.Answers[0].Defect.NoPhotoReason = []uuid.UUID{id(20)}, ptr(api.NoPhotoReasonOther)
+		},
 		func(r *api.InspectionRecord) { r.Answers[0].Defect.Note = "a\x00b" },
 		func(r *api.InspectionRecord) { r.Answers[0].Defect.Note = strings.Repeat("a", maxText+1) },
 		func(r *api.InspectionRecord) {
@@ -197,6 +204,11 @@ func TestCheckAgainstTemplate(t *testing.T) {
 	}
 	if err := checkAgainst(finished(), c); err != nil {
 		t.Errorf("a finished record: %v", err)
+	}
+	explained := finished()
+	explained.Answers[0].Defect.PhotoIds, explained.Answers[0].Defect.NoPhotoReason = nil, ptr(api.NoPhotoReasonCameraBroken)
+	if err := checkAgainst(explained, c); err != nil {
+		t.Errorf("a reason instead of the photo: %v", err)
 	}
 	for i, spoil := range []func(*api.InspectionRecord){
 		func(r *api.InspectionRecord) { r.Answers[1].Result = "not_applicable" },

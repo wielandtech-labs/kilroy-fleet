@@ -239,6 +239,7 @@ func insertAnswers(ctx context.Context, q *db.Queries, orgID uuid.UUID, r api.In
 		rows[i] = db.InsertAnswerParams{ID: a.Id, OrgID: orgID, InspectionID: r.Id, ComponentID: a.ComponentId, Result: string(a.Result)}
 		if d := a.Defect; d != nil {
 			rows[i].DefectID, rows[i].DefectNote, rows[i].DefectPhotoIds = &d.Id, &d.Note, d.PhotoIds
+			rows[i].NoPhotoReason = (*string)(d.NoPhotoReason)
 			rows[i].ExistingDefectID, rows[i].TrackedDefectID = d.ExistingDefectId, new(tracked[d.Id])
 		}
 	}
@@ -256,7 +257,7 @@ func reports(r api.InspectionRecord, c templates.Content) []defects.Report {
 		for _, component := range z.Components {
 			if d := found[component.ID]; d != nil {
 				out = append(out, defects.Report{
-					ID: d.Id, Existing: d.ExistingDefectId, Severity: component.DefaultSeverity, Note: d.Note, PhotoIDs: d.PhotoIds,
+					ID: d.Id, Existing: d.ExistingDefectId, Severity: component.DefaultSeverity, Note: d.Note, PhotoIDs: d.PhotoIds, NoPhotoReason: d.NoPhotoReason,
 					Component: defects.Component{ID: component.ID, ZoneName: z.Name, Name: component.Name},
 				})
 			}
@@ -364,7 +365,10 @@ func get(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Inspection, e
 	for i, a := range answers {
 		r.Answers[i] = api.InspectionAnswer{Id: a.ID, ComponentId: a.ComponentID, Result: api.AnswerResult(a.Result)}
 		if a.DefectID != nil && a.DefectNote != nil {
-			r.Answers[i].Defect = &api.ReportedDefect{Id: *a.DefectID, Note: *a.DefectNote, PhotoIds: a.DefectPhotoIds, ExistingDefectId: a.ExistingDefectID}
+			r.Answers[i].Defect = &api.ReportedDefect{
+				Id: *a.DefectID, Note: *a.DefectNote, PhotoIds: a.DefectPhotoIds,
+				NoPhotoReason: (*api.NoPhotoReason)(a.NoPhotoReason), ExistingDefectId: a.ExistingDefectID,
+			}
 			tracked[*a.DefectID] = *a.TrackedDefectID // a defect always has one
 		}
 	}

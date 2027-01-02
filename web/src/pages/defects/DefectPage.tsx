@@ -17,6 +17,7 @@ import RoleGate from '../../shell/RoleGate.tsx'
 import { siteTime } from '../../text/dates.ts'
 import { t } from '../../text/index.ts'
 import Photos from '../inspections/Photos.tsx'
+import { noPhotoText } from '../inspections/reasons.ts'
 import { NotFound } from '../NotFound.tsx'
 import CertifyDialog from './CertifyDialog.tsx'
 import CommentForm from './CommentForm.tsx'
@@ -71,6 +72,7 @@ function Detail({ detail, vehicle, site, user, nameOf }: Props) {
         <h2>{t('defect.report')}</h2>
         <p className="as-written">{defect.note}</p>
         <Photos ids={defect.photo_ids} what={t('defect.photo_report')} />
+        {defect.no_photo_reason && <p className="hint">{noPhotoText(defect.no_photo_reason)}</p>}
         <dl className="details">
           <div><dt>{t('defect.reported_at')}</dt><dd>{siteTime(defect.reported_at, site.time_zone)}</dd></div>
           <div><dt>{t('defect.reported_by')}</dt><dd>{nameOf(defect.reported_by)}</dd></div>

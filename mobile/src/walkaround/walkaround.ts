@@ -2,6 +2,7 @@
 import type {
   AnswerResult,
   InspectionType,
+  NoPhotoReason,
   NoScanReason,
   ScanMethod,
   Site,
@@ -47,6 +48,8 @@ export interface Answer {
   note: string
   /** The defect that the driver says is still there, or null for a new problem. */
   existingDefectId: string | null
+  /** Why the driver took no photo. It only counts while there is none. */
+  noPhotoReason: NoPhotoReason | null
   photos: SavedPhoto[]
 }
 
@@ -87,7 +90,7 @@ export const printable = (value: string): string => value.replace(/[^\P{Cc}\r\n\
 export function isAnswered(component: TemplateComponent, answer: Answer | undefined): boolean {
   if (answer === undefined) return false
   if (answer.result !== 'defect') return true
-  return printable(answer.note) !== '' && (!component.defect_needs_photo || answer.photos.length > 0)
+  return printable(answer.note) !== '' && (!component.defect_needs_photo || answer.photos.length > 0 || answer.noPhotoReason !== null)
 }
 
 /** Whether the checklist can be opened: a failed scan counts too, once the driver gave a reason. */
@@ -260,7 +263,7 @@ async function readInspection(database: FleetDatabase, row: InspectionRow): Prom
   )
   const answers = await db.getAllAsync<Omit<Answer, 'photos'>>(
     `SELECT id, component_id AS componentId, result, defect_id AS defectId, note,
-      existing_defect_id AS existingDefectId FROM answers WHERE inspection_id = ?`,
+      existing_defect_id AS existingDefectId, no_photo_reason AS noPhotoReason FROM answers WHERE inspection_id = ?`,
     row.id,
   )
   return {
@@ -404,6 +407,7 @@ export const reportOf = (
 export type AnswerChange =
   | { result: AnswerResult }
   | { note: string }
+  | { noPhotoReason: NoPhotoReason }
   /** The driver says that a defect is still there. The note only counts if there is none yet. */
   | { stillThere: string; note: string }
   /** It is another problem after all. */
@@ -452,6 +456,13 @@ export async function saveAnswer(
         inspectionId,
         component.id,
       )
+    } else if ('noPhotoReason' in change) {
+      await db.runAsync(
+        'UPDATE answers SET no_photo_reason = ? WHERE inspection_id = ? AND component_id = ?',
+        change.noPhotoReason,
+        inspectionId,
+        component.id,
+      )
     } else {
       await db.runAsync(
         'UPDATE answers SET note = ? WHERE inspection_id = ? AND component_id = ?',
@@ -476,9 +487,13 @@ export async function saveAnswer(
 /** What a photo shows: a zone that could not be scanned, or a defect. */
 export type PhotoOwner = { scanId: string } | { answerId: string }
 
-export async function addPhoto({ db }: FleetDatabase, { id, sha256 }: SavedPhoto, owner: PhotoOwner): Promise<void> {
+/** Saves a photo. If the driver had given a reason for having none, that is gone. */
+export async function addPhoto(database: FleetDatabase, { id, sha256 }: SavedPhoto, owner: PhotoOwner): Promise<void> {
   const [column, ownerId] = 'scanId' in owner ? ['scan_id', owner.scanId] : ['answer_id', owner.answerId]
-  await db.runAsync(`INSERT INTO photos (id, sha256, ${column}) VALUES (?, ?, ?)`, id, sha256, ownerId)
+  await database.change(async ({ db }) => {
+    await db.runAsync(`INSERT INTO photos (id, sha256, ${column}) VALUES (?, ?, ?)`, id, sha256, ownerId)
+    if ('answerId' in owner) await db.runAsync('UPDATE answers SET no_photo_reason = NULL WHERE id = ?', ownerId)
+  })
 }
 
 export async function removePhoto({ db }: FleetDatabase, id: string): Promise<void> {

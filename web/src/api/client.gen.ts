@@ -324,6 +324,18 @@ export const DefectEventKind = {
 } as const;
 
 /**
+ * Why a defect has no photo, as the driver says. It takes the place of a photo that the template asks for, and is only allowed if `photo_ids` is empty. `camera_blocked` means that the app may not use the camera.
+ */
+export type NoPhotoReason = typeof NoPhotoReason[keyof typeof NoPhotoReason];
+
+
+export const NoPhotoReason = {
+  camera_broken: 'camera_broken',
+  camera_blocked: 'camera_blocked',
+  other: 'other',
+} as const;
+
+/**
  * The photos do not have to be uploaded yet.
  */
 export type PhotoIds = Id[];
@@ -389,6 +401,8 @@ export interface DefectEvent {
   /** The inspection that reported it, for `reported` and `still_present`. */
   inspection_id?: Id;
   kind: DefectEventKind;
+  /** Why the driver took no photo, for `reported` and `still_present`. Only set if they gave a reason. */
+  no_photo_reason?: NoPhotoReason;
   /** Counts from 1 for each defect. It gives the order, even if the server's clock was set back. */
   number: number;
   photo_ids: PhotoIds;
@@ -510,6 +524,8 @@ export interface Defect {
   inspection_id?: Id;
   /** The latest one, if anyone ever certified the defect. It counts only while the defect is resolved or closed; otherwise the defect was reopened after it. */
   last_certification?: Certification;
+  /** Why the first report has no photo. Only set if the driver gave a reason. */
+  no_photo_reason?: NoPhotoReason;
   /** What the first report said. */
   note: string;
   photo_ids: PhotoIds;
@@ -780,6 +796,7 @@ export interface ReportedDefect {
   /** Set this if the driver says that the problem was already reported as this defect. The report is then added to it. If it does not fit, for example because the defect was resolved before the inspection arrived, the report becomes a new defect with the ID in `id`, and causes no error. docs/CONTRACTS.md has the rules. */
   existing_defect_id?: Id;
   id: Id;
+  no_photo_reason?: NoPhotoReason;
   /**
      * @minLength 1
      * @maxLength 2000
@@ -971,7 +988,7 @@ export interface InspectionSubmission {
 }
 
 /**
- * `note` and `photo` are missing from a defect.
+ * `note` and `photo` are missing from a defect. A `no_photo_reason` can take the place of the photo.
  */
 export type MissingPart = typeof MissingPart[keyof typeof MissingPart];
 

@@ -61,6 +61,8 @@ type Defect struct {
 	InspectionID *uuid.UUID // nil if a manager reported it
 	Note         string
 	PhotoIDs     []uuid.UUID
+	// NoPhotoReason is why the driver took no photo. Nil if they gave no reason.
+	NoPhotoReason *api.NoPhotoReason
 	// LastCertification counts only while the defect is not pending. Nil if there never was one.
 	LastCertification *Certification
 }
@@ -83,7 +85,9 @@ type Event struct {
 	Text         *string
 	InspectionID *uuid.UUID
 	PhotoIDs     []uuid.UUID
-	Work         *api.DefectWork
+	// NoPhotoReason is why the driver took no photo. Nil if they gave no reason.
+	NoPhotoReason *api.NoPhotoReason
+	Work          *api.DefectWork
 	// CertificationID is set if the event resolved the defect.
 	CertificationID *uuid.UUID
 	// ReviewID is set if the event closed the defect.
@@ -94,7 +98,8 @@ type Event struct {
 func (e Event) API() api.DefectEvent {
 	return api.DefectEvent{
 		Number: int(e.Number), Kind: e.Kind, ActorId: e.ActorID, At: e.At.UTC(), Status: e.Status, Severity: e.Severity,
-		AssigneeId: e.AssigneeID, Text: e.Text, InspectionId: e.InspectionID, PhotoIds: e.PhotoIDs, Work: e.Work,
+		AssigneeId: e.AssigneeID, Text: e.Text, InspectionId: e.InspectionID, PhotoIds: e.PhotoIDs,
+		NoPhotoReason: e.NoPhotoReason, Work: e.Work,
 		CertificationId: e.CertificationID, ReviewId: e.ReviewID,
 	}
 }
@@ -436,6 +441,8 @@ type Report struct {
 	Severity  api.DefectSeverity
 	Note      string
 	PhotoIDs  []uuid.UUID
+	// NoPhotoReason is why the driver took no photo. Nil if they gave no reason.
+	NoPhotoReason *api.NoPhotoReason
 }
 
 // Inspection is where reports come from.
@@ -454,7 +461,7 @@ func AddReports(ctx context.Context, tx pgx.Tx, in Inspection, reports []Report)
 	tracked := make(map[uuid.UUID]uuid.UUID, len(reports))
 	for _, r := range reports {
 		event := reported(in.DriverID, in.ReceivedAt, r.Severity, r.Note, r.PhotoIDs)
-		event.InspectionID = &in.ID
+		event.InspectionID, event.NoPhotoReason = &in.ID, r.NoPhotoReason
 		if r.Existing != nil {
 			d, err := detail(ctx, q, in.OrgID, *r.Existing)
 			if err != nil && !errors.Is(err, ErrNotFound) {
@@ -575,7 +582,7 @@ func insertEvent(ctx context.Context, q *db.Queries, orgID, id uuid.UUID, e Even
 	params := db.InsertDefectEventParams{
 		OrgID: orgID, DefectID: id, Number: e.Number, Kind: string(e.Kind), ActorID: e.ActorID, At: e.At,
 		Status: (*string)(e.Status), Severity: (*string)(e.Severity), AssigneeID: e.AssigneeID, Text: e.Text,
-		InspectionID: e.InspectionID, PhotoIds: append([]uuid.UUID{}, e.PhotoIDs...),
+		InspectionID: e.InspectionID, PhotoIds: append([]uuid.UUID{}, e.PhotoIDs...), NoPhotoReason: (*string)(e.NoPhotoReason),
 		CertificationID: e.CertificationID, ReviewID: e.ReviewID,
 	}
 	if e.Work != nil {
@@ -645,6 +652,7 @@ func defect(row db.GetDefectRow, signed []Certification) Defect {
 		ID: row.ID, VehicleID: row.VehicleID, Revision: row.Revision,
 		State:      State{api.DefectStatus(row.Status), api.DefectSeverity(row.Severity), row.AssigneeID},
 		ReportedAt: row.ReportedAt, ReportedBy: *row.ActorID, InspectionID: row.InspectionID, Note: *row.Text, PhotoIDs: row.PhotoIds,
+		NoPhotoReason: (*api.NoPhotoReason)(row.NoPhotoReason),
 	}
 	if row.ComponentID != nil {
 		d.Component = &Component{*row.ComponentID, *row.ZoneName, *row.ComponentName}
@@ -675,7 +683,8 @@ func detail(ctx context.Context, q *db.Queries, orgID, id uuid.UUID) (Detail, er
 		found.Events[i] = Event{
 			Number: row.Number, Kind: api.DefectEventKind(row.Kind), ActorID: row.ActorID, At: row.At,
 			Status: (*api.DefectStatus)(row.Status), Severity: (*api.DefectSeverity)(row.Severity), AssigneeID: row.AssigneeID,
-			Text: row.Text, InspectionID: row.InspectionID, PhotoIDs: row.PhotoIds, CertificationID: row.CertificationID, ReviewID: row.ReviewID,
+			Text: row.Text, InspectionID: row.InspectionID, PhotoIDs: row.PhotoIds,
+			NoPhotoReason: (*api.NoPhotoReason)(row.NoPhotoReason), CertificationID: row.CertificationID, ReviewID: row.ReviewID,
 		}
 		if row.Work != nil {
 			if err := json.Unmarshal(row.Work, &found.Events[i].Work); err != nil {

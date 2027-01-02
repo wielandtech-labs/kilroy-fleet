@@ -780,6 +780,27 @@ func (e MissingPart) Valid() bool {
 	}
 }
 
+// Defines values for NoPhotoReason.
+const (
+	NoPhotoReasonCameraBlocked NoPhotoReason = "camera_blocked"
+	NoPhotoReasonCameraBroken  NoPhotoReason = "camera_broken"
+	NoPhotoReasonOther         NoPhotoReason = "other"
+)
+
+// Valid indicates whether the value is a known member of the NoPhotoReason enum.
+func (e NoPhotoReason) Valid() bool {
+	switch e {
+	case NoPhotoReasonCameraBlocked:
+		return true
+	case NoPhotoReasonCameraBroken:
+		return true
+	case NoPhotoReasonOther:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NoScanReason.
 const (
 	NoScanReasonOther         NoScanReason = "other"
@@ -1394,6 +1415,9 @@ type Defect struct {
 	// LastCertification The latest one, if anyone ever certified the defect. It counts only while the defect is resolved or closed; otherwise the defect was reopened after it.
 	LastCertification *Certification `json:"last_certification,omitempty"`
 
+	// NoPhotoReason Why the first report has no photo. Only set if the driver gave a reason.
+	NoPhotoReason *NoPhotoReason `json:"no_photo_reason,omitempty"`
+
 	// Note What the first report said.
 	Note string `json:"note"`
 
@@ -1471,6 +1495,9 @@ type DefectEvent struct {
 	// InspectionId The inspection that reported it, for `reported` and `still_present`.
 	InspectionId *Id             `json:"inspection_id,omitempty"`
 	Kind         DefectEventKind `json:"kind"`
+
+	// NoPhotoReason Why the driver took no photo, for `reported` and `still_present`. Only set if they gave a reason.
+	NoPhotoReason *NoPhotoReason `json:"no_photo_reason,omitempty"`
 
 	// Number Counts from 1 for each defect. It gives the order, even if the server's clock was set back.
 	Number int `json:"number"`
@@ -2119,7 +2146,7 @@ type MissingFromInspection struct {
 	ComponentId   Id     `json:"component_id"`
 	ComponentName string `json:"component_name"`
 
-	// Missing `note` and `photo` are missing from a defect.
+	// Missing `note` and `photo` are missing from a defect. A `no_photo_reason` can take the place of the photo.
 	Missing MissingPart `json:"missing"`
 
 	// ZoneId A UUIDv7.
@@ -2129,7 +2156,7 @@ type MissingFromInspection struct {
 	ZoneName string `json:"zone_name"`
 }
 
-// MissingPart `note` and `photo` are missing from a defect.
+// MissingPart `note` and `photo` are missing from a defect. A `no_photo_reason` can take the place of the photo.
 type MissingPart string
 
 // NewAmendment defines model for NewAmendment.
@@ -2399,6 +2426,9 @@ type NewWebhook struct {
 // NextCursor Send this as `cursor` to get the next page. Null on the last page.
 type NextCursor = string
 
+// NoPhotoReason Why a defect has no photo, as the driver says. It takes the place of a photo that the template asks for, and is only allowed if `photo_ids` is empty. `camera_blocked` means that the app may not use the camera.
+type NoPhotoReason string
+
 // NoScanReason Why there was no scan. Needed for the method `none`, and only allowed there.
 type NoScanReason string
 
@@ -2614,6 +2644,9 @@ type ReportedDefect struct {
 	//
 	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
 	Id Id `json:"id"`
+
+	// NoPhotoReason Why a defect has no photo, as the driver says. It takes the place of a photo that the template asks for, and is only allowed if `photo_ids` is empty. `camera_blocked` means that the app may not use the camera.
+	NoPhotoReason *NoPhotoReason `json:"no_photo_reason,omitempty"`
 
 	// Note Example: Left low beam is out
 	Note string `json:"note"`

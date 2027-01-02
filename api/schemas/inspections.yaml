@@ -92,6 +92,8 @@ ReportedDefect:
       example: Left low beam is out
     photo_ids:
       $ref: "#/PhotoIds"
+    no_photo_reason:
+      $ref: "#/NoPhotoReason"
     existing_defect_id:
       allOf:
         - $ref: common.yaml#/Id
@@ -100,6 +102,14 @@ ReportedDefect:
         report is then added to it. If it does not fit, for example because the defect was resolved
         before the inspection arrived, the report becomes a new defect with the ID in `id`, and
         causes no error. docs/CONTRACTS.md has the rules.
+
+NoPhotoReason:
+  type: string
+  description: >-
+    Why a defect has no photo, as the driver says. It takes the place of a photo that the template
+    asks for, and is only allowed if `photo_ids` is empty. `camera_blocked` means that the app may
+    not use the camera.
+  enum: [camera_broken, camera_blocked, other]
 
 InspectionSignature:
   type: object
@@ -385,5 +395,5 @@ MissingFromInspection:
 
 MissingPart:
   type: string
-  description: "`note` and `photo` are missing from a defect."
+  description: "`note` and `photo` are missing from a defect. A `no_photo_reason` can take the place of the photo."
   enum: [answer, note, photo]

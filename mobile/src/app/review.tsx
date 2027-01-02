@@ -89,6 +89,7 @@ function Defects({ inspection }: { inspection: Inspection }) {
       {text('vehicle.defect', { zone: zone.name, component: component.name, note: answer.note.trim() })}
       {before(inspection, answer)}
       {answer.photos.length > 0 && `\n${countedText('review.photos', answer.photos.length)}`}
+      {answer.photos.length === 0 && answer.noPhotoReason !== null && `\n${text('review.no_photo', { reason: text(`no_photo_reason.${answer.noPhotoReason}`) })}`}
     </Problem>
   ))
 }

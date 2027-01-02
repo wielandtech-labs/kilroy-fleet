@@ -2,7 +2,7 @@
 import { useRouter } from 'expo-router'
 import { useRef, useState } from 'react'
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native'
-import type { AnswerResult, TemplateComponent, TemplateZone } from '../../api/client.gen'
+import type { AnswerResult, NoPhotoReason, TemplateComponent, TemplateZone } from '../../api/client.gen'
 import { useFleet } from '../fleet/context'
 import { deletePhotoFile, photoFile, type SavedPhoto } from '../photos/photos'
 import { text } from '../text'
@@ -185,7 +185,6 @@ function Defect({ inspection, component, answer, save, saveNote }: DefectProps) 
       />
       {note.trim() === '' && <Paragraph>{text('answer.note_needed')}</Paragraph>}
       <Photos photos={answer.photos} describe={(number) => text('answer.photo_number', { number, component: name })} />
-      {component.defect_needs_photo && answer.photos.length === 0 && <Paragraph>{text('answer.photo_needed')}</Paragraph>}
       <Button
         label={text('answer.photo_for', { component: name })}
         onPress={() =>
@@ -193,6 +192,50 @@ function Defect({ inspection, component, answer, save, saveNote }: DefectProps) 
         }
         secondary
       />
+      {component.defect_needs_photo && answer.photos.length === 0 && <NoPhoto name={name} reason={answer.noPhotoReason} save={save} />}
+    </>
+  )
+}
+
+const noPhotoReasons: NoPhotoReason[] = ['camera_broken', 'camera_blocked', 'other']
+
+interface NoPhotoProps {
+  /** Of the component. */
+  name: string
+  reason: NoPhotoReason | null
+  save: (change: AnswerChange) => void
+}
+
+/** Lets a driver whose camera does not work give a reason instead of a photo that is needed. */
+function NoPhoto({ name, reason, save }: NoPhotoProps) {
+  const styles = useStyles()
+  const [asked, setAsked] = useState(false)
+  const question = text('answer.no_photo_why')
+  return (
+    <>
+      {reason === null && <Paragraph>{text('answer.photo_needed')}</Paragraph>}
+      {reason === null && !asked ? (
+        <Button label={text('answer.no_photo_for', { component: name })} onPress={() => setAsked(true)} secondary />
+      ) : (
+        <>
+          <Paragraph>{question}</Paragraph>
+          <View accessibilityRole="radiogroup" accessibilityLabel={question} style={styles.answers}>
+            {noPhotoReasons.map((one) => {
+              const shown = text(`no_photo_reason.${one}`)
+              return (
+                <Choice
+                  key={one}
+                  label={text('answer.no_photo_reason', { component: name, reason: shown })}
+                  shown={shown}
+                  defect={false}
+                  chosen={reason === one}
+                  onPress={() => save({ noPhotoReason: one })}
+                />
+              )
+            })}
+          </View>
+        </>
+      )}
     </>
   )
 }

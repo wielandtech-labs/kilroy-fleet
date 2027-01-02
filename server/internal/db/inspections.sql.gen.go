@@ -343,7 +343,7 @@ func (q *Queries) ListAmendments(ctx context.Context, arg ListAmendmentsParams) 
 }
 
 const listAnswers = `-- name: ListAnswers :many
-SELECT id, component_id, result, defect_id, defect_note, defect_photo_ids, existing_defect_id, tracked_defect_id FROM answers
+SELECT id, component_id, result, defect_id, defect_note, defect_photo_ids, no_photo_reason, existing_defect_id, tracked_defect_id FROM answers
 WHERE org_id = $1 AND inspection_id = $2
 ORDER BY id
 `
@@ -360,6 +360,7 @@ type ListAnswersRow struct {
 	DefectID         *uuid.UUID
 	DefectNote       *string
 	DefectPhotoIds   []uuid.UUID
+	NoPhotoReason    *string
 	ExistingDefectID *uuid.UUID
 	TrackedDefectID  *uuid.UUID
 }
@@ -380,6 +381,7 @@ func (q *Queries) ListAnswers(ctx context.Context, arg ListAnswersParams) ([]Lis
 			&i.DefectID,
 			&i.DefectNote,
 			&i.DefectPhotoIds,
+			&i.NoPhotoReason,
 			&i.ExistingDefectID,
 			&i.TrackedDefectID,
 		); err != nil {

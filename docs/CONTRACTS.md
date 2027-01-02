@@ -155,7 +155,9 @@ Reference: NXP application note AN12196.
 - An inspection is sent as one signed record, with the phone's time at sync beside it. The server puts the record in one form: times in UTC and cut to microseconds, and every list in the order of its IDs. It returns the record in this form, and `record_sha256` in the signature is the hash of exactly that.
 - Two requests with one inspection ID are the same if their records have the same hash. The phone's time at sync differs between retries, so it does not count, and the server keeps the first one.
 - The signer is the user in whose session the phone sends the record. On a shared phone, that can be another one than the driver who uses it now.
-- A record is finished when every component of its template version has an answer, and every defect has a note, and a photo ID if the template asks for a photo. Missing scans and photos that have not arrived yet do not matter.
+- A record is finished when every component of its template version has an answer, and every defect has a note, and a photo ID or a reason if the template asks for a photo. Missing scans and photos that have not arrived yet do not matter.
+- A driver who cannot take a photo gives one of these reasons in `no_photo_reason` of the defect: `camera_broken`, `camera_blocked` if the app may not use the camera, or `other`. A defect with a photo cannot have a reason. The template does not matter for this: a reason is also accepted where no photo is needed. The history of the defect keeps the reason too.
+- A field added later to the record is left out of the JSON when it is not set. Otherwise earlier hashes no longer match.
 - The time an inspection was completed is the time of its signature, corrected as scan times are, but never later than when the server received it.
 - The template version must be for a vehicle type that the vehicle has or once had, because the type can change while a phone is offline. A retired vehicle and an older version are fine.
 - A walkaround has one driver, and one inspection for each vehicle.

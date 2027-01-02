@@ -180,7 +180,7 @@ func (s *Server) defects() defects.Store { return defects.Store{Pool: s.Pool, Cl
 func apiDefect(d defects.Defect) api.Defect {
 	out := api.Defect{
 		Id: d.ID, Revision: int(d.Revision), VehicleId: d.VehicleID, Status: d.Status, Severity: d.Severity, AssigneeId: d.AssigneeID,
-		ReportedAt: d.ReportedAt.UTC(), ReportedBy: d.ReportedBy, InspectionId: d.InspectionID, Note: d.Note, PhotoIds: d.PhotoIDs,
+		ReportedAt: d.ReportedAt.UTC(), ReportedBy: d.ReportedBy, InspectionId: d.InspectionID, Note: d.Note, PhotoIds: d.PhotoIDs, NoPhotoReason: d.NoPhotoReason,
 	}
 	if c := d.Component; c != nil {
 		out.ComponentId, out.ZoneName, out.ComponentName = &c.ID, &c.ZoneName, &c.Name
