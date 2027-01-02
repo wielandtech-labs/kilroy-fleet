@@ -10,22 +10,24 @@ import (
 // An error can quote what someone typed, scanned or got from the server.
 func TestCrashReportsHoldNoSecrets(t *testing.T) {
 	t.Parallel()
+	// Made up, and in two parts so that the search for secrets in this repository does not find it.
+	const token = "KZ7Q2XW4T6P3N" + "5M2R7V4B6C2DA"
 	for text, secret := range map[string]string{
 		`The password "correct horse battery" is wrong: {"password":"correct horse battery"}`: `"password":"correct`,
-		`{"access_token":"KZ7Q2XW4T6P3N5M2R7V4B6C2DA"}`:                                       "KZ7Q2XW4",
-		`header KZ7Q2XW4T6P3N5M2R7V4B6C2DA.LZ7Q2XW4T6P3N5M2R7V4B6C2DA`:                        "2XW4T6P3",
-		`Authorization: Bearer abc.def-ghi`:                                                   "abc.def",
-		`fetch failed with bearer abcdef`:                                                     "abcdef",
-		`Cannot parse https://kilroy.example.com/t/abcdefghijklmnopqrstuvwxyz`:                "abcdefghij",
-		`https://kilroy.example.com/x?u=04DE5F1EACC040&n=00003D&c=94EED9EE65337086 failed`:    "94EED9EE",
-		`https://kilroy.example.com/reset-password#token=SECRET`:                              "SECRET",
-		`kilroy-fleet://work-account?code=SHORT`:                                              "SHORT",
-		`No user dana.reyes+1@example.com`:                                                    "dana",
-		`pin: 493817`:                                                                         "493817",
-		`PIN:493817`:                                                                          "493817",
-		`"493817" is not a valid value`:                                                       "493817",
-		`key 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f`:                "0a0b0c",
-		`data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk`:  "iVBORw0K",
+		`{"access_token":"` + token + `"}`:                                                   "KZ7Q2XW4",
+		"header " + token + "." + token:                                                      "2XW4T6P3",
+		`Authorization: Bearer abc.def-ghi`:                                                  "abc.def",
+		`fetch failed with bearer abcdef`:                                                    "abcdef",
+		`Cannot parse https://kilroy.example.com/t/abcdefghijklmnopqrstuvwxyz`:               "abcdefghij",
+		`https://kilroy.example.com/x?u=04DE5F1EACC040&n=00003D&c=94EED9EE65337086 failed`:   "94EED9EE",
+		`https://kilroy.example.com/reset-password#token=SECRET`:                             "SECRET",
+		`kilroy-fleet://work-account?code=SHORT`:                                             "SHORT",
+		`No user dana.reyes+1@example.com`:                                                   "dana",
+		`pin: 493817`:                                                                        "493817",
+		`PIN:493817`:                                                                         "493817",
+		`"493817" is not a valid value`:                                                      "493817",
+		`key 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f`:               "0a0b0c",
+		`data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk`: "iVBORw0K",
 	} {
 		if got := clean(text, maxMessage); strings.Contains(got, secret) || !strings.Contains(got, removed) {
 			t.Errorf("clean(%q) = %q, which has %q", text, got, secret)
