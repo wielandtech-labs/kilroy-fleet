@@ -24,12 +24,18 @@ export async function loadPlace({ db }: FleetDatabase, user: string): Promise<Op
   return row === null ? [] : (JSON.parse(row.screens) as OpenScreen[])
 }
 
-/** Whose screens are open again. Until then, the current ones must not replace the saved ones. */
-const PlaceContext = createContext<RefObject<string | null> | null>(null)
+/** Whose screens are saved, and the names of those that are still being opened again. */
+interface Restored {
+  user: string
+  opening: string[]
+}
+
+/** Null until the saved screens were read. Until then, the current ones must not replace them. */
+const PlaceContext = createContext<RefObject<Restored | null> | null>(null)
 
 /** Remembers the screens that a driver has open, so that they are there after the app was closed. */
 export function PlaceProvider({ children }: { children: ReactNode }) {
-  return <PlaceContext value={useRef<string | null>(null)}>{children}</PlaceContext>
+  return <PlaceContext value={useRef<Restored | null>(null)}>{children}</PlaceContext>
 }
 
 /**
@@ -45,11 +51,16 @@ interface NavigationState {
 
 /** Gives a function that saves the open screens. Call it whenever they change. */
 export function useSavePlace(): (state: NavigationState | undefined) => void {
-  const restored = use(PlaceContext)!
+  const placeRef = use(PlaceContext)!
   const { fleet } = useFleet()
   return (state) => {
-    const user = restored.current
-    if (user === null || state?.routes[0]?.name !== 'home') return
+    if (placeRef.current === null || state?.routes[0]?.name !== 'home') return
+    const { user, opening } = placeRef.current
+    // The router can report the home screen once more before it opens the saved screens above it. If that
+    // replaced them and the phone stopped the app right then, the driver's place would be lost.
+    const above = state.routes.slice(1)
+    if (above.length < opening.length && above.every(({ name }, index) => name === opening[index])) return
+    placeRef.current = { user, opening: [] }
     const kept = state.routes.filter(({ name }) => !notSaved.includes(name))
     const screens = kept.map(({ name, params }) => ({ name, params: params as OpenScreen['params'] }))
     // Losing the place is not worth an error message: the answers are saved by themselves.
@@ -59,7 +70,7 @@ export function useSavePlace(): (state: NavigationState | undefined) => void {
 
 /** For the home screen: opens the saved screens again above it. Returns whether that is done. */
 export function useRestorePlace(): boolean {
-  const restored = use(PlaceContext)!
+  const placeRef = use(PlaceContext)!
   const { fleet } = useFleet()
   const { state } = useSession()
   const router = useRouter()
@@ -70,15 +81,15 @@ export function useRestorePlace(): boolean {
     let wanted = true
     const open = (screens: OpenScreen[]) => {
       if (!wanted) return
-      restored.current = user
+      placeRef.current = { user, opening: screens.map(({ name }) => name) }
       for (const { name, params } of screens) router.push({ pathname: `/${name}`, params } as Parameters<typeof router.push>[0])
       setDone(true)
     }
     void fleet.read((database) => loadPlace(database, user)).then((screens) => open(screens ?? []), () => open([]))
     return () => {
       wanted = false
-      restored.current = null
+      placeRef.current = null
     }
-  }, [fleet, restored, router, user])
+  }, [fleet, placeRef, router, user])
   return done
 }
