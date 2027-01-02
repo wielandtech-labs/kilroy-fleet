@@ -1,0 +1,47 @@
+# Temporary, for issue #108. Removed again before review.
+name: Probe
+on:
+  push:
+    branches: [claude/project-thread-spks05]
+    paths: [probe/**, .github/workflows/probe.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/build-cache-1
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            ~/.cache/ccache
+          key: android-native-${{ hashFiles('mobile/package-lock.json', 'mobile/app.json', 'mobile/modules/**') }}
+          restore-keys: android-native-
+      - run: sudo apt-get update && sudo apt-get install -y ccache
+      - run: cd mobile && npm ci && cd .. && python3 probe/instrument.py
+      - run: JAVA_HOME="$JAVA_HOME_17_X64" make build-android
+        env:
+          GRADLE_OPTS: -Dorg.gradle.caching=true
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CCACHE_DIR: /home/runner/.cache/ccache
+          CCACHE_COMPILERCHECK: content
+          CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - run: sudo chmod 666 /dev/kvm && ./scripts/start-emulator.sh
+      - run: cd server && go build -trimpath -o bin/kilroy ./cmd/kilroy
+      - run: ./scripts/with-server.sh python3 probe/probe.py mobile/android/app/build/outputs/apk/release/app-release.apk
