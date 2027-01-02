@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+CrashSource:
+  type: string
+  enum: [app, dashboard]
+
+NewCrashReport:
+  type: object
+  required: [source, version, platform, message, stack, happened_at, phone_time_at_sync]
+  properties:
+    source:
+      $ref: "#/CrashSource"
+    version:
+      type: string
+      description: Of the app, or of the server that the dashboard came from.
+      example: 1.4.0
+    platform:
+      type: string
+      description: The phone's system and its version, or the browser's name for itself.
+      example: android 36
+    screen:
+      type: string
+      description: The path of the screen that was open, without its query.
+      example: /zone
+    message:
+      type: string
+      description: The error. The server keeps the first 1000 characters.
+    stack:
+      type: string
+      description: Where in the code it happened. The server keeps the first 20000 characters.
+    happened_at:
+      type: string
+      format: date-time
+      description: By the clock of the phone or computer.
+    phone_time_at_sync:
+      type: string
+      format: date-time
+      description: The same clock when it sends this request.
+    phone_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: The phone, by the ID with which it says what it holds.
+
+CrashReport:
+  type: object
+  required: [id, source, version, platform, message, stack, happened_at, received_at, user_id]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    source:
+      $ref: "#/CrashSource"
+    version:
+      type: string
+    platform:
+      type: string
+    screen:
+      type: string
+    message:
+      type: string
+    stack:
+      type: string
+    happened_at:
+      type: string
+      format: date-time
+      description: Corrected by how far off the clock was.
+    received_at:
+      type: string
+      format: date-time
+    user_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: >-
+        Who was signed in when the report was sent. On a shared phone, this can be another driver than
+        the one who saw the crash.
+    phone_name:
+      type: string
+      description: Not set for the dashboard, or if the phone is not on the list of phones.
+
+CrashReportList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/CrashReport"
+    next_cursor:
+      $ref: common.yaml#/NextCursor

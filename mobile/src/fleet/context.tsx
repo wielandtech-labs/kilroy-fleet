@@ -2,6 +2,7 @@
 import { createContext, use, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { AppState } from 'react-native'
 import { Queue, type QueueState } from '../sending/queue'
+import { Reporter } from '../sending/reporter'
 import { useSession } from '../session/context'
 import { keepOutOfBackups } from './backups'
 import type { FleetDatabase } from './database'
@@ -15,22 +16,26 @@ export function FleetProvider({ children }: { children: ReactNode }) {
   const { session } = useSession()
   const [fleet] = useState(() => new Fleet(session))
   const [queue] = useState(() => new Queue(session, fleet))
+  const [reporter] = useState(() => new Reporter(session, fleet))
 
   useEffect(() => {
     keepOutOfBackups()
     const stopFleet = fleet.start()
     const stopQueue = queue.start()
+    const stopReporter = reporter.start()
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return
       void fleet.sync()
       void queue.send()
+      reporter.repeat()
     })
     return () => {
       subscription.remove()
+      stopReporter()
       stopQueue()
       stopFleet()
     }
-  }, [fleet, queue])
+  }, [fleet, queue, reporter])
 
   return (
     <FleetContext value={fleet}>

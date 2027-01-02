@@ -83,6 +83,7 @@ const (
 	AuditActionLegalHoldReleased              AuditAction = "legal_hold.released"
 	AuditActionOrgCreated                     AuditAction = "org.created"
 	AuditActionPhoneEnrolled                  AuditAction = "phone.enrolled"
+	AuditActionPhoneForgotten                 AuditAction = "phone.forgotten"
 	AuditActionPhoneRemoved                   AuditAction = "phone.removed"
 	AuditActionReportReviewed                 AuditAction = "report.reviewed"
 	AuditActionRetentionChanged               AuditAction = "retention.changed"
@@ -177,6 +178,8 @@ func (e AuditAction) Valid() bool {
 	case AuditActionOrgCreated:
 		return true
 	case AuditActionPhoneEnrolled:
+		return true
+	case AuditActionPhoneForgotten:
 		return true
 	case AuditActionPhoneRemoved:
 		return true
@@ -387,6 +390,24 @@ func (e CertificationKind) Valid() bool {
 	case CertificationKindRepairUnnecessary:
 		return true
 	case CertificationKindRepaired:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CrashSource.
+const (
+	CrashSourceApp       CrashSource = "app"
+	CrashSourceDashboard CrashSource = "dashboard"
+)
+
+// Valid indicates whether the value is a known member of the CrashSource enum.
+func (e CrashSource) Valid() bool {
+	switch e {
+	case CrashSourceApp:
+		return true
+	case CrashSourceDashboard:
 		return true
 	default:
 		return false
@@ -1023,6 +1044,24 @@ func (e TagStatus) Valid() bool {
 	}
 }
 
+// Defines values for UnsentKind.
+const (
+	UnsentKindInspection UnsentKind = "inspection"
+	UnsentKindReview     UnsentKind = "review"
+)
+
+// Valid indicates whether the value is a known member of the UnsentKind enum.
+func (e UnsentKind) Valid() bool {
+	switch e {
+	case UnsentKindInspection:
+		return true
+	case UnsentKindReview:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for VehicleLifecycle.
 const (
 	VehicleLifecycleActive  VehicleLifecycle = "active"
@@ -1365,6 +1404,41 @@ type CertificationStatement struct {
 type CertificationStatements struct {
 	Statements []CertificationStatement `json:"statements"`
 }
+
+// CrashReport defines model for CrashReport.
+type CrashReport struct {
+	// HappenedAt Corrected by how far off the clock was.
+	HappenedAt time.Time `json:"happened_at"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id      Id     `json:"id"`
+	Message string `json:"message"`
+
+	// PhoneName Not set for the dashboard, or if the phone is not on the list of phones.
+	PhoneName  *string     `json:"phone_name,omitempty"`
+	Platform   string      `json:"platform"`
+	ReceivedAt time.Time   `json:"received_at"`
+	Screen     *string     `json:"screen,omitempty"`
+	Source     CrashSource `json:"source"`
+	Stack      string      `json:"stack"`
+
+	// UserId Who was signed in when the report was sent. On a shared phone, this can be another driver than the one who saw the crash.
+	UserId  Id     `json:"user_id"`
+	Version string `json:"version"`
+}
+
+// CrashReportList defines model for CrashReportList.
+type CrashReportList struct {
+	Items []CrashReport `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// CrashSource defines model for CrashSource.
+type CrashSource string
 
 // CreatedWebhook defines model for CreatedWebhook.
 type CreatedWebhook struct {
@@ -1796,6 +1870,32 @@ type FmcsaItem string
 // FmcsaItems The FMCSA items that this component covers. Left out if there are none.
 type FmcsaItems = []FmcsaItem
 
+// HeldReport A signed inspection or review that the server does not have completely.
+type HeldReport struct {
+	// DriverId A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	DriverId Id `json:"driver_id"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id Id `json:"id"`
+
+	// Kind A signed inspection, or a signed review of a vehicle's last report.
+	Kind UnsentKind `json:"kind"`
+
+	// NeedsAttention Whether it was refused, or signed more than 24 hours ago.
+	NeedsAttention bool `json:"needs_attention"`
+
+	// Refusal See `UnsentReport`.
+	Refusal *string `json:"refusal,omitempty"`
+
+	// SignedAt Corrected by how far off the phone's clock was.
+	SignedAt   time.Time `json:"signed_at"`
+	UnitNumber string    `json:"unit_number"`
+}
+
 // HoldReason defines model for HoldReason.
 type HoldReason struct {
 	// Reason Everyone in the organization can read it.
@@ -2185,6 +2285,40 @@ type NewCertification struct {
 	StatementVersion int `json:"statement_version"`
 }
 
+// NewCrashReport defines model for NewCrashReport.
+type NewCrashReport struct {
+	// HappenedAt By the clock of the phone or computer.
+	HappenedAt time.Time `json:"happened_at"`
+
+	// Message The error. The server keeps the first 1000 characters.
+	Message string `json:"message"`
+
+	// PhoneId The phone, by the ID with which it says what it holds.
+	PhoneId *Id `json:"phone_id,omitempty"`
+
+	// PhoneTimeAtSync The same clock when it sends this request.
+	PhoneTimeAtSync time.Time `json:"phone_time_at_sync"`
+
+	// Platform The phone's system and its version, or the browser's name for itself.
+	//
+	// Example: android 36
+	Platform string `json:"platform"`
+
+	// Screen The path of the screen that was open, without its query.
+	//
+	// Example: /zone
+	Screen *string     `json:"screen,omitempty"`
+	Source CrashSource `json:"source"`
+
+	// Stack Where in the code it happened. The server keeps the first 20000 characters.
+	Stack string `json:"stack"`
+
+	// Version Of the app, or of the server that the dashboard came from.
+	//
+	// Example: 1.4.0
+	Version string `json:"version"`
+}
+
 // NewDefect defines model for NewDefect.
 type NewDefect struct {
 	// ComponentId A component from any published template of the vehicle's type.
@@ -2498,6 +2632,27 @@ type PersonList struct {
 	NextCursor *NextCursor `json:"next_cursor"`
 }
 
+// Phone defines model for Phone.
+type Phone struct {
+	AppVersion string `json:"app_version"`
+
+	// Held The earliest signed comes first. What has arrived since the phone reported is not in it.
+	Held []HeldReport `json:"held"`
+
+	// Id A UUIDv7.
+	//
+	// Example: 01932c07-9a3e-7b52-8f4d-2c6e1a90b7d3
+	Id       Id     `json:"id"`
+	Name     string `json:"name"`
+	Platform string `json:"platform"`
+
+	// ReportedAt When the phone last said what it holds. Nobody knows what it signed since.
+	ReportedAt time.Time `json:"reported_at"`
+
+	// ReportedBy The user in whose session the phone last reported.
+	ReportedBy Id `json:"reported_by"`
+}
+
 // PhoneEnrollment defines model for PhoneEnrollment.
 type PhoneEnrollment struct {
 	// Phone A phone on which drivers can sign in with a PIN.
@@ -2505,6 +2660,36 @@ type PhoneEnrollment struct {
 
 	// PhoneSecret Proves that a request comes from this phone. It cannot be shown again.
 	PhoneSecret string `json:"phone_secret"`
+}
+
+// PhoneList defines model for PhoneList.
+type PhoneList struct {
+	Items []Phone `json:"items"`
+
+	// NextCursor Send this as `cursor` to get the next page. Null on the last page.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// PhoneReport defines model for PhoneReport.
+type PhoneReport struct {
+	// AppVersion Example: 1.4.0
+	AppVersion string `json:"app_version"`
+
+	// Name The phone's own name.
+	//
+	// Example: Dana's Pixel 9
+	Name string `json:"name"`
+
+	// PhoneTimeAtSync The phone's clock when it sends this request.
+	PhoneTimeAtSync time.Time `json:"phone_time_at_sync"`
+
+	// Platform The system and its version.
+	//
+	// Example: android 36
+	Platform string `json:"platform"`
+
+	// Unsent At most 200, the earliest signed first.
+	Unsent []UnsentReport `json:"unsent"`
 }
 
 // PhotoIds The photos do not have to be uploaded yet.
@@ -3498,6 +3683,9 @@ type Today struct {
 	// MissedInspections In the inspection log, with the result `missed`.
 	MissedInspections int `json:"missed_inspections"`
 
+	// PhonesNeedingAttention In the list of phones, with a report that needs attention. Phones belong to no site, so a site changes nothing here.
+	PhonesNeedingAttention int `json:"phones_needing_attention"`
+
 	// RejectedInspections In the inspection log, with the verification level `rejected`.
 	RejectedInspections int `json:"rejected_inspections"`
 
@@ -3521,6 +3709,33 @@ type UnitNumber = string
 
 // UnreviewedDefects Defects that are certified and that no driver has reviewed since, apart from those in the last report. Safety defects come first.
 type UnreviewedDefects = []ReviewDefect
+
+// UnsentKind A signed inspection, or a signed review of a vehicle's last report.
+type UnsentKind string
+
+// UnsentReport An inspection or a review that a driver signed, and that the phone still holds, or some of its photos.
+type UnsentReport struct {
+	// DriverId Who signed it.
+	DriverId Id `json:"driver_id"`
+
+	// Id The ID of the inspection or the review.
+	Id Id `json:"id"`
+
+	// Kind A signed inspection, or a signed review of a vehicle's last report.
+	Kind UnsentKind `json:"kind"`
+
+	// PhotoIds The photos that the phone could not send.
+	PhotoIds []Id `json:"photo_ids"`
+
+	// Refusal The code of the error with which the server refused the record or one of its photos for good, or `photo_damaged`. Not set if the phone will try again by itself.
+	Refusal *string `json:"refusal,omitempty"`
+
+	// SignedAt By the phone's clock.
+	SignedAt time.Time `json:"signed_at"`
+
+	// UnitNumber The vehicle's unit number, as the phone knew it.
+	UnitNumber string `json:"unit_number"`
+}
 
 // UnusedDay A day on which a vehicle is not used.
 type UnusedDay struct {
@@ -4107,6 +4322,15 @@ type ListAuditEntriesParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListCrashReportsParams defines parameters for ListCrashReports.
+type ListCrashReportsParams struct {
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // CountDefectsParams defines parameters for CountDefects.
 type CountDefectsParams struct {
 	// Severity Leave out defects with another severity.
@@ -4328,6 +4552,15 @@ type StartWorkAccountSignInParams struct {
 
 // ListPeopleParams defines parameters for ListPeople.
 type ListPeopleParams struct {
+	// Limit The most items to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the previous page. Leave it out for the first page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListPhonesParams defines parameters for ListPhones.
+type ListPhonesParams struct {
 	// Limit The most items to return.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -4571,6 +4804,9 @@ type RefreshAppSessionJSONRequestBody = RefreshRequest
 // SignInWorkAccountJSONRequestBody defines body for SignInWorkAccount for application/json ContentType.
 type SignInWorkAccountJSONRequestBody = WorkAccountCode
 
+// ReportCrashJSONRequestBody defines body for ReportCrash for application/json ContentType.
+type ReportCrashJSONRequestBody = NewCrashReport
+
 // CreateDefectJSONRequestBody defines body for CreateDefect for application/json ContentType.
 type CreateDefectJSONRequestBody = NewDefect
 
@@ -4621,6 +4857,9 @@ type ConfirmPasswordJSONRequestBody = PasswordConfirmation
 
 // ResetPasswordJSONRequestBody defines body for ResetPassword for application/json ContentType.
 type ResetPasswordJSONRequestBody = PasswordReset
+
+// ReportPhoneJSONRequestBody defines body for ReportPhone for application/json ContentType.
+type ReportPhoneJSONRequestBody = PhoneReport
 
 // SubmitReportReviewJSONRequestBody defines body for SubmitReportReview for application/json ContentType.
 type SubmitReportReviewJSONRequestBody = ReportReviewSubmission
@@ -4744,6 +4983,12 @@ type ServerInterface interface {
 	// ListCertificationStatements Get the statements to sign
 	// (GET /api/v1/certification-statements)
 	ListCertificationStatements(w http.ResponseWriter, r *http.Request)
+	// ListCrashReports List crashes of the driver app and the dashboard
+	// (GET /api/v1/crash-reports)
+	ListCrashReports(w http.ResponseWriter, r *http.Request, params ListCrashReportsParams)
+	// ReportCrash Report a crash
+	// (PUT /api/v1/crash-reports/{crash_report_id})
+	ReportCrash(w http.ResponseWriter, r *http.Request, crashReportId Id)
 	// CountDefects Count the pending and the fixed defects
 	// (GET /api/v1/defect-counts)
 	CountDefects(w http.ResponseWriter, r *http.Request, params CountDefectsParams)
@@ -4861,6 +5106,15 @@ type ServerInterface interface {
 	// ListPeople List the names of the organization's users
 	// (GET /api/v1/people)
 	ListPeople(w http.ResponseWriter, r *http.Request, params ListPeopleParams)
+	// ListPhones List the phones with the driver app, and what they still hold
+	// (GET /api/v1/phones)
+	ListPhones(w http.ResponseWriter, r *http.Request, params ListPhonesParams)
+	// ForgetPhone Take a phone off the list
+	// (DELETE /api/v1/phones/{phone_id})
+	ForgetPhone(w http.ResponseWriter, r *http.Request, phoneId Id)
+	// ReportPhone Say what a phone still holds
+	// (PUT /api/v1/phones/{phone_id})
+	ReportPhone(w http.ResponseWriter, r *http.Request, phoneId Id)
 	// GetPhoto Get a photo
 	// (GET /api/v1/photos/{photo_id})
 	GetPhoto(w http.ResponseWriter, r *http.Request, photoId Id)
@@ -5133,6 +5387,18 @@ func (_ Unimplemented) ListCertificationStatements(w http.ResponseWriter, r *htt
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListCrashReports List crashes of the driver app and the dashboard
+// (GET /api/v1/crash-reports)
+func (_ Unimplemented) ListCrashReports(w http.ResponseWriter, r *http.Request, params ListCrashReportsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ReportCrash Report a crash
+// (PUT /api/v1/crash-reports/{crash_report_id})
+func (_ Unimplemented) ReportCrash(w http.ResponseWriter, r *http.Request, crashReportId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // CountDefects Count the pending and the fixed defects
 // (GET /api/v1/defect-counts)
 func (_ Unimplemented) CountDefects(w http.ResponseWriter, r *http.Request, params CountDefectsParams) {
@@ -5364,6 +5630,24 @@ func (_ Unimplemented) ResetPassword(w http.ResponseWriter, r *http.Request) {
 // ListPeople List the names of the organization's users
 // (GET /api/v1/people)
 func (_ Unimplemented) ListPeople(w http.ResponseWriter, r *http.Request, params ListPeopleParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListPhones List the phones with the driver app, and what they still hold
+// (GET /api/v1/phones)
+func (_ Unimplemented) ListPhones(w http.ResponseWriter, r *http.Request, params ListPhonesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ForgetPhone Take a phone off the list
+// (DELETE /api/v1/phones/{phone_id})
+func (_ Unimplemented) ForgetPhone(w http.ResponseWriter, r *http.Request, phoneId Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ReportPhone Say what a phone still holds
+// (PUT /api/v1/phones/{phone_id})
+func (_ Unimplemented) ReportPhone(w http.ResponseWriter, r *http.Request, phoneId Id) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -6023,6 +6307,78 @@ func (siw *ServerInterfaceWrapper) ListCertificationStatements(w http.ResponseWr
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListCertificationStatements(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCrashReports operation middleware
+func (siw *ServerInterfaceWrapper) ListCrashReports(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCrashReportsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCrashReports(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportCrash operation middleware
+func (siw *ServerInterfaceWrapper) ReportCrash(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "crash_report_id" -------------
+	var crashReportId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "crash_report_id", chi.URLParam(r, "crash_report_id"), &crashReportId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "crash_report_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportCrash(w, r, crashReportId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7710,6 +8066,104 @@ func (siw *ServerInterfaceWrapper) ListPeople(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListPeople(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPhones operation middleware
+func (siw *ServerInterfaceWrapper) ListPhones(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListPhonesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPhones(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ForgetPhone operation middleware
+func (siw *ServerInterfaceWrapper) ForgetPhone(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "phone_id" -------------
+	var phoneId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "phone_id", chi.URLParam(r, "phone_id"), &phoneId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "phone_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ForgetPhone(w, r, phoneId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportPhone operation middleware
+func (siw *ServerInterfaceWrapper) ReportPhone(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "phone_id" -------------
+	var phoneId Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "phone_id", chi.URLParam(r, "phone_id"), &phoneId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "phone_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportPhone(w, r, phoneId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10195,6 +10649,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/api/v1/certification-statements", wrapper.ListCertificationStatements)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/crash-reports", wrapper.ListCrashReports)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/crash-reports/{crash_report_id}", wrapper.ReportCrash)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/defect-counts", wrapper.CountDefects)
 	})
 	r.Group(func(r chi.Router) {
@@ -10310,6 +10770,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/people", wrapper.ListPeople)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/phones", wrapper.ListPhones)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/phones/{phone_id}", wrapper.ForgetPhone)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/phones/{phone_id}", wrapper.ReportPhone)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/photos/{photo_id}", wrapper.GetPhoto)
@@ -10770,6 +11239,79 @@ type ListCertificationStatementsdefaultApplicationProblemPlusJSONResponse struct
 }
 
 func (response ListCertificationStatementsdefaultApplicationProblemPlusJSONResponse) VisitListCertificationStatementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCrashReportsRequestObject struct {
+	Params ListCrashReportsParams
+}
+
+type ListCrashReportsResponseObject interface {
+	VisitListCrashReportsResponse(w http.ResponseWriter) error
+}
+
+type ListCrashReports200JSONResponse CrashReportList
+
+func (response ListCrashReports200JSONResponse) VisitListCrashReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCrashReportsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListCrashReportsdefaultApplicationProblemPlusJSONResponse) VisitListCrashReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportCrashRequestObject struct {
+	CrashReportId Id `json:"crash_report_id"`
+	Body          *ReportCrashJSONRequestBody
+}
+
+type ReportCrashResponseObject interface {
+	VisitReportCrashResponse(w http.ResponseWriter) error
+}
+
+type ReportCrash204Response struct {
+}
+
+func (response ReportCrash204Response) VisitReportCrashResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ReportCrashdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReportCrashdefaultApplicationProblemPlusJSONResponse) VisitReportCrashResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -12371,6 +12913,112 @@ type ListPeopledefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListPeopledefaultApplicationProblemPlusJSONResponse) VisitListPeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPhonesRequestObject struct {
+	Params ListPhonesParams
+}
+
+type ListPhonesResponseObject interface {
+	VisitListPhonesResponse(w http.ResponseWriter) error
+}
+
+type ListPhones200JSONResponse PhoneList
+
+func (response ListPhones200JSONResponse) VisitListPhonesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPhonesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListPhonesdefaultApplicationProblemPlusJSONResponse) VisitListPhonesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ForgetPhoneRequestObject struct {
+	PhoneId Id `json:"phone_id"`
+}
+
+type ForgetPhoneResponseObject interface {
+	VisitForgetPhoneResponse(w http.ResponseWriter) error
+}
+
+type ForgetPhone204Response struct {
+}
+
+func (response ForgetPhone204Response) VisitForgetPhoneResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ForgetPhonedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ForgetPhonedefaultApplicationProblemPlusJSONResponse) VisitForgetPhoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportPhoneRequestObject struct {
+	PhoneId Id `json:"phone_id"`
+	Body    *ReportPhoneJSONRequestBody
+}
+
+type ReportPhoneResponseObject interface {
+	VisitReportPhoneResponse(w http.ResponseWriter) error
+}
+
+type ReportPhone204Response struct {
+}
+
+func (response ReportPhone204Response) VisitReportPhoneResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ReportPhonedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReportPhonedefaultApplicationProblemPlusJSONResponse) VisitReportPhoneResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -15462,6 +16110,12 @@ type StrictServerInterface interface {
 	// ListCertificationStatements Get the statements to sign
 	// (GET /api/v1/certification-statements)
 	ListCertificationStatements(ctx context.Context, request ListCertificationStatementsRequestObject) (ListCertificationStatementsResponseObject, error)
+	// ListCrashReports List crashes of the driver app and the dashboard
+	// (GET /api/v1/crash-reports)
+	ListCrashReports(ctx context.Context, request ListCrashReportsRequestObject) (ListCrashReportsResponseObject, error)
+	// ReportCrash Report a crash
+	// (PUT /api/v1/crash-reports/{crash_report_id})
+	ReportCrash(ctx context.Context, request ReportCrashRequestObject) (ReportCrashResponseObject, error)
 	// CountDefects Count the pending and the fixed defects
 	// (GET /api/v1/defect-counts)
 	CountDefects(ctx context.Context, request CountDefectsRequestObject) (CountDefectsResponseObject, error)
@@ -15579,6 +16233,15 @@ type StrictServerInterface interface {
 	// ListPeople List the names of the organization's users
 	// (GET /api/v1/people)
 	ListPeople(ctx context.Context, request ListPeopleRequestObject) (ListPeopleResponseObject, error)
+	// ListPhones List the phones with the driver app, and what they still hold
+	// (GET /api/v1/phones)
+	ListPhones(ctx context.Context, request ListPhonesRequestObject) (ListPhonesResponseObject, error)
+	// ForgetPhone Take a phone off the list
+	// (DELETE /api/v1/phones/{phone_id})
+	ForgetPhone(ctx context.Context, request ForgetPhoneRequestObject) (ForgetPhoneResponseObject, error)
+	// ReportPhone Say what a phone still holds
+	// (PUT /api/v1/phones/{phone_id})
+	ReportPhone(ctx context.Context, request ReportPhoneRequestObject) (ReportPhoneResponseObject, error)
 	// GetPhoto Get a photo
 	// (GET /api/v1/photos/{photo_id})
 	GetPhoto(ctx context.Context, request GetPhotoRequestObject) (GetPhotoResponseObject, error)
@@ -16021,6 +16684,65 @@ func (sh *strictHandler) ListCertificationStatements(w http.ResponseWriter, r *h
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListCertificationStatementsResponseObject); ok {
 		if err := validResponse.VisitListCertificationStatementsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListCrashReports operation middleware
+func (sh *strictHandler) ListCrashReports(w http.ResponseWriter, r *http.Request, params ListCrashReportsParams) {
+	var request ListCrashReportsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCrashReports(ctx, request.(ListCrashReportsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCrashReports")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCrashReportsResponseObject); ok {
+		if err := validResponse.VisitListCrashReportsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReportCrash operation middleware
+func (sh *strictHandler) ReportCrash(w http.ResponseWriter, r *http.Request, crashReportId Id) {
+	var request ReportCrashRequestObject
+
+	request.CrashReportId = crashReportId
+
+	var body ReportCrashJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReportCrash(ctx, request.(ReportCrashRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReportCrash")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReportCrashResponseObject); ok {
+		if err := validResponse.VisitReportCrashResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -17139,6 +17861,91 @@ func (sh *strictHandler) ListPeople(w http.ResponseWriter, r *http.Request, para
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListPeopleResponseObject); ok {
 		if err := validResponse.VisitListPeopleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPhones operation middleware
+func (sh *strictHandler) ListPhones(w http.ResponseWriter, r *http.Request, params ListPhonesParams) {
+	var request ListPhonesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListPhones(ctx, request.(ListPhonesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPhones")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPhonesResponseObject); ok {
+		if err := validResponse.VisitListPhonesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ForgetPhone operation middleware
+func (sh *strictHandler) ForgetPhone(w http.ResponseWriter, r *http.Request, phoneId Id) {
+	var request ForgetPhoneRequestObject
+
+	request.PhoneId = phoneId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ForgetPhone(ctx, request.(ForgetPhoneRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ForgetPhone")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ForgetPhoneResponseObject); ok {
+		if err := validResponse.VisitForgetPhoneResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReportPhone operation middleware
+func (sh *strictHandler) ReportPhone(w http.ResponseWriter, r *http.Request, phoneId Id) {
+	var request ReportPhoneRequestObject
+
+	request.PhoneId = phoneId
+
+	var body ReportPhoneJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReportPhone(ctx, request.(ReportPhoneRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReportPhone")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReportPhoneResponseObject); ok {
+		if err := validResponse.VisitReportPhoneResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -27,6 +27,7 @@ AuditAction:
     - device.revoked
     - phone.enrolled
     - phone.removed
+    - phone.forgotten
     - sign_in_settings.updated
     - vehicle.created
     - vehicle.updated

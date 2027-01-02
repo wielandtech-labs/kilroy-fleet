@@ -42,6 +42,14 @@ paths:
     $ref: paths/sign_in.yaml#/phones
   /api/v1/enrolled-phones/{enrolled_phone_id}:
     $ref: paths/sign_in.yaml#/phone
+  /api/v1/phones:
+    $ref: paths/phones.yaml#/collection
+  /api/v1/phones/{phone_id}:
+    $ref: paths/phones.yaml#/item
+  /api/v1/crash-reports:
+    $ref: paths/crash_reports.yaml#/collection
+  /api/v1/crash-reports/{crash_report_id}:
+    $ref: paths/crash_reports.yaml#/item
   /api/v1/password:
     $ref: paths/password.yaml#/own
   /api/v1/password/confirm:

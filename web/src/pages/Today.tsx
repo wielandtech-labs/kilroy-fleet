@@ -49,6 +49,7 @@ function Attention({ numbers, site }: { numbers: Numbers; site: string }) {
     { label: t('today.safety_defects'), count: numbers.safety_defects, to: address('/defects', { severity: 'safety' }) },
     { label: t('today.unverified'), count: numbers.unverified_inspections, to: inspections({ verification: 'unverified' }) },
     { label: t('today.rejected'), count: numbers.rejected_inspections, to: inspections({ verification: 'rejected' }) },
+    { label: t('today.phones'), count: numbers.phones_needing_attention, to: '/phones?show=attention' }, // a phone has no site
   ]
   return (
     <>

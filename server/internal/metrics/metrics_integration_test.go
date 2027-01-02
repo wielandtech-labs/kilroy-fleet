@@ -33,6 +33,18 @@ func TestMetrics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_, err = pool.Exec(t.Context(), `WITH org AS (INSERT INTO orgs (id, name, created_at) VALUES (gen_random_uuid(), 'Example', $1) RETURNING id),
+		person AS (INSERT INTO users (id, org_id, name, email, created_at) SELECT gen_random_uuid(), id, 'Sam', 'sam@example.com', $1 FROM org RETURNING id, org_id),
+		phone AS (INSERT INTO phones (id, org_id, name, app_version, platform, reported_by, reported_at)
+			SELECT gen_random_uuid(), org_id, 'Phone', '1', 'android', id, $1 FROM person RETURNING id, org_id, reported_by),
+		crash AS (INSERT INTO crash_reports (id, org_id, source, version, platform, message, stack, happened_at, received_at, user_id)
+			SELECT gen_random_uuid(), org_id, 'app', '1', 'android', 'x', '', $1, $1::timestamptz - age, id FROM person, unnest('{1 hour,25 hours}'::interval[]) age)
+		INSERT INTO phone_unsent (org_id, phone_id, report_id, kind, driver_id, unit_number, signed_at, photo_ids, refusal)
+			SELECT org_id, id, gen_random_uuid(), 'inspection', reported_by, 'T-1', $1::timestamptz - interval '2 hours', '{}', refusal
+			FROM phone, unnest(ARRAY[NULL, NULL, 'invalid']) refusal`, now)
+	if err != nil {
+		t.Fatal(err)
+	}
 	m.Request("PUT /api/v1/inspections/{inspection_id}", 201)
 	m.Request("PUT /api/v1/inspections/{inspection_id}", 500)
 	m.Request("GET /api/v1/users", 500) // not part of the sync
@@ -49,6 +61,11 @@ func TestMetrics(t *testing.T) {
 		`kilroy_build_info{version="1.2.3"} 1`,
 		`kilroy_database_up 1`,
 		`kilroy_expected_inspections_overdue 0`,
+		`kilroy_phone_reports_held{state="waiting"} 2`,
+		`kilroy_phone_reports_held{state="refused"} 1`,
+		`kilroy_phone_reports_held_oldest_seconds 7200`,
+		`kilroy_crash_reports_last_day{source="app"} 1`,
+		`kilroy_crash_reports_last_day{source="dashboard"} 0`,
 		`kilroy_jobs{queue="webhooks",state="available"} 2`,
 		`kilroy_jobs{queue="webhooks",state="retryable"} 1`,
 		`kilroy_jobs{queue="default",state="discarded"} 1`,

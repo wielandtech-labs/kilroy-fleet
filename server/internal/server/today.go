@@ -22,5 +22,6 @@ func (s *Server) GetToday(ctx context.Context, req api.GetTodayRequestObject) (a
 		MissedInspections: n.Missed, LateInspections: n.Late,
 		DoNotOperateVehicles: int(n.DoNotOperate), SafetyDefects: int(n.SafetyDefects),
 		UnverifiedInspections: n.Unverified, RejectedInspections: n.Rejected,
+		PhonesNeedingAttention: int(n.Phones),
 	}, nil
 }

@@ -140,12 +140,25 @@ test('a server that does not answer can be tried again', async () => {
   await heading('Home')
 })
 
-test('a failing screen keeps the header and menu', async () => {
+test('a failing screen keeps the header and menu, and is reported once', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-  fakeServer(userWith('manager'))
-  open('/failing')
+  const server = fakeServer(userWith('manager'))
+  open('/failing?q=Sam')
   await heading('Something went wrong')
   expect(screen.getByRole('navigation')).toBeDefined()
+
+  const reports = () => server.fetch.mock.calls.filter(([url]) => url.startsWith('/api/v1/crash-reports/')).map(([, init]) => JSON.parse(init!.body as string))
+  await vi.waitFor(() => expect(reports()).toHaveLength(1))
+  expect(reports()[0]).toMatchObject({
+    source: 'dashboard', version: '1.0.0', screen: '/failing', message: 'Error: a bug', stack: expect.stringContaining('App.test.tsx'),
+  })
+  // An error that leaves the screen as it is counts too, but the same one only once.
+  const error = new TypeError('another bug')
+  for (let i = 0; i < 2; i++) window.dispatchEvent(new ErrorEvent('error', { error }))
+  window.dispatchEvent(new ErrorEvent('error', { message: 'ResizeObserver loop completed' }))
+  await vi.waitFor(() => expect(reports()).toHaveLength(2))
+  await new Promise((done) => setTimeout(done, 20))
+  expect(reports().map(({ message }) => message)).toEqual(['Error: a bug', 'TypeError: another bug'])
   log.mockRestore()
 })
 

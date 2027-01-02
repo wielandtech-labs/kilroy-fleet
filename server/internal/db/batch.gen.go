@@ -150,6 +150,74 @@ func (b *InsertExpectedInspectionBatchResults) Close() error {
 	return b.br.Close()
 }
 
+const insertPhoneUnsent = `-- name: InsertPhoneUnsent :batchexec
+INSERT INTO phone_unsent (org_id, phone_id, report_id, kind, driver_id, unit_number, signed_at, photo_ids, refusal)
+SELECT u.org_id, $1::uuid, $2::uuid, $3::text, u.id, $4::text, $5::timestamptz, $6::uuid[], $7::text
+FROM users u WHERE u.org_id = $8 AND u.id = $9
+ON CONFLICT DO NOTHING
+`
+
+type InsertPhoneUnsentBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type InsertPhoneUnsentParams struct {
+	PhoneID    uuid.UUID
+	ReportID   uuid.UUID
+	Kind       string
+	UnitNumber string
+	SignedAt   time.Time
+	PhotoIds   []uuid.UUID
+	Refusal    *string
+	OrgID      uuid.UUID
+	DriverID   uuid.UUID
+}
+
+// Adds nothing if the driver is not in the org. A phone can hold the work of someone in another org
+// on the same server.
+func (q *Queries) InsertPhoneUnsent(ctx context.Context, arg []InsertPhoneUnsentParams) *InsertPhoneUnsentBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []any{
+			a.PhoneID,
+			a.ReportID,
+			a.Kind,
+			a.UnitNumber,
+			a.SignedAt,
+			a.PhotoIds,
+			a.Refusal,
+			a.OrgID,
+			a.DriverID,
+		}
+		batch.Queue(insertPhoneUnsent, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &InsertPhoneUnsentBatchResults{br, len(arg), false}
+}
+
+func (b *InsertPhoneUnsentBatchResults) Exec(f func(int, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		if b.closed {
+			if f != nil {
+				f(t, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		_, err := b.br.Exec()
+		if f != nil {
+			f(t, err)
+		}
+	}
+}
+
+func (b *InsertPhoneUnsentBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
 const insertReportReviewDefect = `-- name: InsertReportReviewDefect :batchexec
 INSERT INTO report_review_defects (org_id, review_id, defect_id, revision) VALUES ($1, $2, $3, $4)
 `

@@ -84,6 +84,13 @@ var rules = map[string]access.Rule{
 	"GET /api/v1/devices":                access.SignedIn,
 	"DELETE /api/v1/devices/{device_id}": access.SignedIn,
 
+	// Everyone's phone says what it holds, and every screen can crash.
+	"GET /api/v1/phones":                          managers,
+	"PUT /api/v1/phones/{phone_id}":               access.SignedIn,
+	"DELETE /api/v1/phones/{phone_id}":            adminOnly,
+	"GET /api/v1/crash-reports":                   adminOnly,
+	"PUT /api/v1/crash-reports/{crash_report_id}": access.SignedIn,
+
 	"GET /api/v1/users":             adminOnly,
 	"POST /api/v1/users":            adminOnly,
 	"PATCH /api/v1/users/{user_id}": adminOnly,

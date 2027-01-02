@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+UnsentKind:
+  type: string
+  enum: [inspection, review]
+  description: A signed inspection, or a signed review of a vehicle's last report.
+
+UnsentReport:
+  description: >-
+    An inspection or a review that a driver signed, and that the phone still holds, or some of its
+    photos.
+  type: object
+  required: [id, kind, driver_id, unit_number, signed_at, photo_ids]
+  properties:
+    id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: The ID of the inspection or the review.
+    kind:
+      $ref: "#/UnsentKind"
+    driver_id:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: Who signed it.
+    unit_number:
+      type: string
+      description: The vehicle's unit number, as the phone knew it.
+    signed_at:
+      type: string
+      format: date-time
+      description: By the phone's clock.
+    photo_ids:
+      type: array
+      description: The photos that the phone could not send.
+      items:
+        $ref: common.yaml#/Id
+    refusal:
+      type: string
+      description: >-
+        The code of the error with which the server refused the record or one of its photos for good,
+        or `photo_damaged`. Not set if the phone will try again by itself.
+
+PhoneReport:
+  type: object
+  required: [name, app_version, platform, phone_time_at_sync, unsent]
+  properties:
+    name:
+      type: string
+      description: The phone's own name.
+      example: Dana's Pixel 9
+    app_version:
+      type: string
+      example: 1.4.0
+    platform:
+      type: string
+      description: The system and its version.
+      example: android 36
+    phone_time_at_sync:
+      type: string
+      format: date-time
+      description: The phone's clock when it sends this request.
+    unsent:
+      type: array
+      description: At most 200, the earliest signed first.
+      items:
+        $ref: "#/UnsentReport"
+
+HeldReport:
+  description: A signed inspection or review that the server does not have completely.
+  type: object
+  required: [id, kind, driver_id, unit_number, signed_at, needs_attention]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    kind:
+      $ref: "#/UnsentKind"
+    driver_id:
+      $ref: common.yaml#/Id
+    unit_number:
+      type: string
+    signed_at:
+      type: string
+      format: date-time
+      description: Corrected by how far off the phone's clock was.
+    refusal:
+      type: string
+      description: See `UnsentReport`.
+    needs_attention:
+      type: boolean
+      description: Whether it was refused, or signed more than 24 hours ago.
+
+Phone:
+  type: object
+  required: [id, name, app_version, platform, reported_by, reported_at, held]
+  properties:
+    id:
+      $ref: common.yaml#/Id
+    name:
+      type: string
+    app_version:
+      type: string
+    platform:
+      type: string
+    reported_by:
+      allOf:
+        - $ref: common.yaml#/Id
+      description: The user in whose session the phone last reported.
+    reported_at:
+      type: string
+      format: date-time
+      description: When the phone last said what it holds. Nobody knows what it signed since.
+    held:
+      type: array
+      description: The earliest signed comes first. What has arrived since the phone reported is not in it.
+      items:
+        $ref: "#/HeldReport"
+
+PhoneList:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/Phone"
+    next_cursor:
+      $ref: common.yaml#/NextCursor

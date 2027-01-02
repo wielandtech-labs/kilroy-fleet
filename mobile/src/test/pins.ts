@@ -47,7 +47,7 @@ export class PinServer extends FakeServer {
         return session ? this.begin(session.user) : refuse(401, 'unauthenticated')
       },
     })
-    for (const route of ['GET /api/v1/session', 'GET /api/v1/sync/reference', 'PUT /api/v1/photos/{id}', 'PUT /api/v1/inspections/{id}']) {
+    for (const route of ['GET /api/v1/session', 'GET /api/v1/sync/reference', 'PUT /api/v1/photos/{id}', 'PUT /api/v1/inspections/{id}', 'PUT /api/v1/phones/{id}', 'PUT /api/v1/crash-reports/{id}']) {
       const answer = this.routes[route]
       this.routes[route] = (body, token, query, id) => {
         if (!token?.startsWith('pin-')) return answer(body, token, query, id)

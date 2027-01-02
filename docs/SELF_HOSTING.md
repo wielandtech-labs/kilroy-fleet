@@ -236,6 +236,9 @@ They say nothing about single people or vehicles. Do not open the port to the in
 | `kilroy_job_last_success_timestamp_seconds{kind}` | When this kind of job last worked |
 | `kilroy_sync_requests_total{operation,code}` | Answers to phones that send an `inspection`, `photo` or `review`, or get the `fleet`, by HTTP status. `5xx` is a fault of the server. `401` is normal, because phones then renew their sign-in |
 | `kilroy_expected_inspections_overdue` | Expected inspections that should be marked as missed by now. The job runs every minute, so this is near 0 |
+| `kilroy_phone_reports_held{state}` | Signed inspections and reviews that phones said they still hold: `waiting`, or `refused` by the server. The page "Phones" shows which |
+| `kilroy_phone_reports_held_oldest_seconds` | How long ago the oldest of them was signed, or 0 if phones hold none |
+| `kilroy_crash_reports_last_day{source}` | Crashes of the `app` and the `dashboard` that were reported in the last 24 hours. The page "Crash reports" shows them |
 | `kilroy_build_info{version}` | The version that runs |
 
 The job `missed_inspections` marks missed inspections each minute, and `expected_inspections` plans the coming days once a day. These alerts cover what matters most:

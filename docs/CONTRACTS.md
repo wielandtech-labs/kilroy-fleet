@@ -4,7 +4,7 @@ Names and rules that more than one issue depends on. If an issue and this file d
 
 ## Conventions
 
-- IDs are UUIDv7. The driver app creates IDs for walkarounds, inspections, scans, answers, defects, photos and signatures. The server creates all others, including those of defects that no inspection reported.
+- IDs are UUIDv7. The driver app creates IDs for walkarounds, inspections, scans, answers, defects, photos, signatures, crash reports and for the phone itself. The dashboard creates those of its crash reports. The server creates all others, including those of defects that no inspection reported.
 - Times are RFC 3339 in UTC. A calendar day is a `YYYY-MM-DD` string in the site's time zone.
 - Every table except `orgs` has `org_id`. Every query filters on it.
 - Errors are `application/problem+json` with a stable `code` field.
@@ -161,6 +161,17 @@ Reference: NXP application note AN12196.
 - The time an inspection was completed is the time of its signature, corrected as scan times are, but never later than when the server received it.
 - The template version must be for a vehicle type that the vehicle has or once had, because the type can change while a phone is offline. A retired vehicle and an older version are fine.
 - A walkaround has one driver, and one inspection for each vehicle.
+
+## Phones and crash reports
+
+- While the app is open and connected, and someone is signed in, the phone says with `PUT /api/v1/phones/{id}` which signed inspections and reviews the server does not have completely. It names those of every driver who used the phone. Each request replaces what the phone said before. It is sent when that changes, when the app opens, and every hour. An app that is too old to send its work does this too, so the meaning of these fields must stay the same.
+- The phone makes its ID for each server address. The ID is gone with the app's data. So a phone that lost its data comes back as another one, and the first stays on the list with what it held.
+- The database view `held_reports` decides what counts as held. A report that the server has by now, with all photos that the phone named, does not count.
+- A report needs attention if the server refused it, or if it was signed more than 24 hours ago. The number on Today counts phones, for all sites, because a phone has no site.
+- This list is no record. It says what a phone claimed at a certain time, and nothing in an inspection depends on it.
+- The app saves a crash on the phone together with the server's address, and sends it to no other server. Both the app and the dashboard report an error once until they are opened again. The server takes 50 reports from one user in 24 hours.
+- The server takes out of a crash report what looks like a password, token, PIN, key, tag address or email address, before it stores it. Code that makes an error must still not put a secret or a name into its text.
+- A daily job deletes crash reports after 90 days, and phones that hold nothing and said nothing for 90 days. A phone that holds something stays until an admin takes it off, which the audit log keeps as `phone.forgotten` with what the phone held.
 
 ## Photos
 

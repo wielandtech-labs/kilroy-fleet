@@ -6,6 +6,8 @@ import type {
   InspectionSubmission,
   LastReport,
   Meta,
+  NewCrashReport,
+  PhoneReport,
   ReportReviewRecord,
   ReportReviewSubmission,
   ReviewDefect,
@@ -258,6 +260,16 @@ export class FakeServer {
       this.reviews.set(id, record)
       return json(200, { record })
     },
+    'PUT /api/v1/phones/{id}': (body, token, _, id) => {
+      if (!this.accepts(token)) return refuse(401, 'unauthenticated')
+      this.phones.push({ id, ...(body as unknown as PhoneReport) })
+      return json(204, null)
+    },
+    'PUT /api/v1/crash-reports/{id}': (body, token, _, id) => {
+      if (!this.accepts(token)) return refuse(401, 'unauthenticated')
+      this.crashes.set(id, body as unknown as NewCrashReport)
+      return json(204, null)
+    },
     'DELETE /api/v1/session': (_, token) => {
       if (!this.accepts(token)) return refuse(401, 'unauthenticated')
       this.signedOut = true
@@ -268,6 +280,9 @@ export class FakeServer {
   readonly inspections = new Map<string, InspectionRecord>()
   readonly reviews = new Map<string, ReportReviewRecord>()
   readonly photos = new Set<string>()
+  /** What phones said they hold, one after another. */
+  readonly phones: (PhoneReport & { id: string })[] = []
+  readonly crashes = new Map<string, NewCrashReport>()
   private expired = 0
 
   constructor() {

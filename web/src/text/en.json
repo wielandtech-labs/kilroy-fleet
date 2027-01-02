@@ -22,10 +22,12 @@
     "users": "Users",
     "sign_in_settings": "Sign-in",
     "enroll": "Connect phones",
+    "phones": "Phones",
     "alerts": "Email alerts",
     "webhooks": "Webhooks",
     "retention": "Record retention",
-    "audit_log": "Audit log"
+    "audit_log": "Audit log",
+    "crash_reports": "Crash reports"
   },
   "sign_in": {
     "title": "Sign in",
@@ -74,9 +76,10 @@
     "safety_defects": "Safety-critical defects not resolved yet",
     "unverified": "Inspections with an unverified zone",
     "rejected": "Inspections with a rejected zone",
-    "explained": "Inspections are those of today. Vehicles and defects are counted however old the problem is. An inspection with both an unverified and a rejected zone counts as rejected.",
+    "phones": "Phones with work that is stuck",
+    "explained": "Inspections are those of today. Vehicles, defects and phones are counted however old the problem is. Phones are counted for all sites. An inspection with both an unverified and a rejected zone counts as rejected.",
     "empty": "Nothing to follow up on this page",
-    "empty_text": "There are no missed or late inspections today, no vehicles marked “Do not operate”, no unresolved safety-critical defects, and no unverified or rejected zones. This page only counts what was recorded, and says nothing about the condition of a vehicle. Inspections can only be missed or late where a schedule expects them."
+    "empty_text": "There are no missed or late inspections today, no vehicles marked “Do not operate”, no unresolved safety-critical defects, no unverified or rejected zones, and no phone that said its work is stuck. This page only counts what was recorded, and says nothing about the condition of a vehicle. Inspections can only be missed or late where a schedule expects them."
   },
   "sites": {
     "title": "Sites",
@@ -1201,6 +1204,64 @@
     "empty": "No legal holds",
     "empty_text": "Records are only kept for as long as the setting above says."
   },
+  "phones": {
+    "title": "Phones",
+    "text": "Every phone with the driver app tells the server which signed work it still holds. It can only do so while the app is open, connected and signed in, so this is what each phone held when it last reported.",
+    "todo": "To get waiting work here, open the app on that phone where it has a connection, with the driver who signed the work signed in. If the server refused it, the phone shows why under “Signed inspections”.",
+    "search": "Phone, driver or vehicle",
+    "show": "Show",
+    "show_attention": "Phones with work that is stuck",
+    "show_holding": "Phones that hold any work",
+    "name": "Phone",
+    "app": "App",
+    "version": "Version {{version}}",
+    "reported": "Last reported",
+    "reported_by": "While {{name}} was signed in",
+    "held": "Still on the phone",
+    "nothing": "Nothing",
+    "count_one": "{{count}} report",
+    "count_other": "{{count}} reports",
+    "inspection": "Inspection of {{unit}}",
+    "review": "Review of the last report of {{unit}}",
+    "signed": "Signed by {{driver}}, {{time}}",
+    "waiting": "Waiting",
+    "stuck": "Waiting for more than a day",
+    "refused": "Refused",
+    "refusal": {
+      "inspection_unfinished": "Answers are missing.",
+      "inspection_differs": "The server already has another version of it.",
+      "vehicle_already_inspected": "This walkaround already has an inspection of this vehicle.",
+      "walkaround_taken": "The walkaround belongs to another driver.",
+      "review_differs": "The server already has another version of it.",
+      "not_found": "The server does not know the vehicle or the checklist.",
+      "forbidden": "The driver’s account may not submit it.",
+      "photo_damaged": "A photo is missing or damaged on the phone.",
+      "other": "Reason code: {{code}}"
+    },
+    "unknown_person": "someone unknown",
+    "empty": "No phone has reported yet",
+    "empty_text": "A phone appears here once someone signs in to the driver app on it.",
+    "forget": "Take off the list",
+    "forget_named": "Take off the list: {{name}}",
+    "forget_text": "Do this for a phone that is lost, or that nobody uses any more. The phone comes back to the list if it reports again. Nothing on the phone changes.",
+    "forget_held_one": "{{count}} signed report never reached the server from this phone. The audit log keeps whose it is, and for which vehicle.",
+    "forget_held_other": "{{count}} signed reports never reached the server from this phone. The audit log keeps whose they are, and for which vehicles.",
+    "forgotten": "The phone is off the list."
+  },
+  "crash_reports": {
+    "title": "Crash reports",
+    "text": "When the driver app or this dashboard fails because of a bug, it reports that here, the latest first. The reports stay on this server for 90 days and go to nobody else. To report a bug, copy one into an issue of the Kilroy Fleet project, and read it first.",
+    "message": "Error",
+    "stack": "Where in the code",
+    "at": "When",
+    "where": "Where",
+    "app": "Driver app {{version}}",
+    "dashboard": "Dashboard {{version}}",
+    "device": "Device",
+    "user": "Signed in",
+    "empty": "No crash reports",
+    "empty_text": "Nothing was reported in the last 90 days. A phone sends its reports when it has a connection."
+  },
   "not_found": {
     "title": "Page not found",
     "text": "The address may be wrong, or the page may have moved.",
@@ -1212,7 +1273,7 @@
   },
   "crash": {
     "title": "Something went wrong",
-    "text": "The page could not be shown. Reload it, and tell an admin if this keeps happening.",
+    "text": "The page could not be shown. Reload it, and tell an admin if this keeps happening. Admins can find a report of the problem under “Crash reports”.",
     "reload": "Reload"
   },
   "errors": {
@@ -1395,7 +1456,8 @@
       },
       "phone": {
         "enrolled": "Set up a phone for PINs",
-        "removed": "Removed a phone for PINs"
+        "removed": "Removed a phone for PINs",
+      "forgotten": "Took a phone off the list"
       },
       "sign_in_settings": {
         "updated": "Changed the sign-in settings"
@@ -1494,7 +1556,7 @@
       "org": "Organization",
       "user": "User",
       "device": "Device",
-      "phone": "Phone for PINs",
+      "phone": "Phone",
       "vehicle": "Vehicle",
       "vehicle_type": "Vehicle type",
       "site": "Site",
@@ -1570,7 +1632,8 @@
       "zone_id": "Zone",
       "new_tag_id": "Got a new tag",
       "replaced_by_tag_id": "Replaced by another tag",
-      "verdict": "Verdict of a scan"
+      "verdict": "Verdict of a scan",
+    "held_reports": "Work that it said it still holds"
     },
     "certification": {
       "repaired": "Repaired",
@@ -1588,6 +1651,7 @@
     "scheduled_one": "{{inspection}} by {{deadline}}, and {{count}} more minute",
     "scheduled_other": "{{inspection}} by {{deadline}}, and {{count}} more minutes",
     "alerts_at": "{{site}}: {{alerts}}",
+    "held_report": "{{unit}}, signed by {{driver}} on {{time}}",
     "months_one": "{{count}} month",
     "months_other": "{{count}} months",
     "count": {

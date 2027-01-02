@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { File, Paths } from 'expo-file-system'
 import { shareAsync } from 'expo-sharing'
-import { Platform } from 'react-native'
-import { appVersion, type State } from '../session/session'
+import { appVersion, platform, type State } from '../session/session'
 import { text } from '../text'
 import type { OutboxItem } from './outbox'
 
@@ -13,7 +12,7 @@ import type { OutboxItem } from './outbox'
 export function diagnosticOf(item: OutboxItem, { server, account, connection }: State): object {
   return {
     app_version: appVersion,
-    platform: `${Platform.OS} ${Platform.Version}`,
+    platform,
     server: server?.url,
     connection,
     signed_in_as: account?.user.id,

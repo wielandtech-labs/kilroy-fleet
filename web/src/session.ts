@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { MutationCache, QueryCache, QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
+import { MutationCache, QueryCache, QueryClient, queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getMeta, getSession, type Permission, type Role, type User } from './api/client.gen.ts'
 import { ApiError, call, hasCode } from './api/errors.ts'
 
@@ -57,9 +57,11 @@ export function useSession() {
   })
 }
 
+export const metaQuery = queryOptions({ queryKey: metaKey, queryFn: () => call(getMeta()), staleTime: Infinity })
+
 /** What the server says about itself. */
 export function useMeta() {
-  return useQuery({ queryKey: metaKey, queryFn: () => call(getMeta()), staleTime: Infinity })
+  return useQuery(metaQuery)
 }
 
 /** The organization's name, or '' until it is known. */

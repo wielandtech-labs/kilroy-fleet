@@ -1,24 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Stack } from 'expo-router'
+import { Stack, usePathname } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
+import { useEffect } from 'react'
+import { CrashBoundary } from '../components/CrashBoundary'
 import { useColors } from '../components/theme'
 import { Loading } from '../components/ui'
+import { setCrashPlace, watchForCrashes } from '../crashes'
 import { FleetProvider } from '../fleet/context'
 import { SessionProvider, useSession } from '../session/context'
 import { isAdmin, type State } from '../session/session'
 import { text } from '../text'
 import { PlaceProvider, useSavePlace } from '../walkaround/place'
 
+watchForCrashes()
+
+/** A screen that fails leaves the rest running, so that the phone goes on sending. */
 export default function Layout() {
   return (
-    <SessionProvider>
-      <FleetProvider>
-        <PlaceProvider>
-          <StatusBar style="auto" />
-          <Screens />
-        </PlaceProvider>
-      </FleetProvider>
-    </SessionProvider>
+    <CrashBoundary>
+      <SessionProvider>
+        <FleetProvider>
+          <CrashBoundary>
+            <PlaceProvider>
+              <StatusBar style="auto" />
+              <Screens />
+            </PlaceProvider>
+          </CrashBoundary>
+        </FleetProvider>
+      </SessionProvider>
+    </CrashBoundary>
   )
 }
 
@@ -52,6 +62,8 @@ function Screens() {
   const { state } = useSession()
   const colors = useColors()
   const savePlace = useSavePlace()
+  const screen = usePathname()
+  useEffect(() => setCrashPlace({ screen }), [screen])
   if (!state.loaded) return <Loading />
 
   const organization = state.server?.organizationName ?? ''
