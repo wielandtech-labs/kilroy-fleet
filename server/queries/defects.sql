@@ -9,12 +9,12 @@ UPDATE defects SET status = @status, severity = @severity, assignee_id = @assign
 WHERE org_id = @org_id AND id = @id;
 
 -- name: InsertDefectEvent :exec
-INSERT INTO defect_events (org_id, defect_id, number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work, certification_id, review_id)
-VALUES (@org_id, @defect_id, @number, @kind, @actor_id, @at, @status, @severity, @assignee_id, @text, @inspection_id, @photo_ids, @work, @certification_id, @review_id);
+INSERT INTO defect_events (org_id, defect_id, number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, no_photo_reason, work, certification_id, review_id)
+VALUES (@org_id, @defect_id, @number, @kind, @actor_id, @at, @status, @severity, @assignee_id, @text, @inspection_id, @photo_ids, @no_photo_reason, @work, @certification_id, @review_id);
 
 -- name: GetDefect :one
 SELECT d.id, d.vehicle_id, d.component_id, d.zone_name, d.component_name, d.reported_at, d.status, d.severity, d.assignee_id, d.revision,
-  e.actor_id, e.inspection_id, e.text, e.photo_ids
+  e.actor_id, e.inspection_id, e.text, e.photo_ids, e.no_photo_reason
 FROM defects d JOIN defect_events e ON e.org_id = d.org_id AND e.defect_id = d.id AND e.number = 1
 WHERE d.org_id = @org_id AND d.id = @id;
 
@@ -22,7 +22,7 @@ WHERE d.org_id = @org_id AND d.id = @id;
 -- Safety defects first, and then the oldest, or just the newest first. After the first page, the
 -- after values are those of the last defect on the previous page. CountDefects has the same filters.
 SELECT d.id, d.vehicle_id, d.component_id, d.zone_name, d.component_name, d.reported_at, d.status, d.severity, d.assignee_id, d.revision,
-  e.actor_id, e.inspection_id, e.text, e.photo_ids
+  e.actor_id, e.inspection_id, e.text, e.photo_ids, e.no_photo_reason
 FROM defects d
   JOIN defect_events e ON e.org_id = d.org_id AND e.defect_id = d.id AND e.number = 1
   JOIN vehicles v ON v.org_id = d.org_id AND v.id = d.vehicle_id
@@ -60,7 +60,7 @@ WHERE d.org_id = @org_id
   AND (sqlc.narg('to_time')::timestamptz IS NULL OR d.reported_at < sqlc.narg('to_time'));
 
 -- name: ListDefectEvents :many
-SELECT number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, work, certification_id, review_id FROM defect_events
+SELECT number, kind, actor_id, at, status, severity, assignee_id, text, inspection_id, photo_ids, no_photo_reason, work, certification_id, review_id FROM defect_events
 WHERE org_id = @org_id AND defect_id = @defect_id
 ORDER BY number;
 

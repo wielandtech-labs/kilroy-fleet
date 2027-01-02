@@ -122,6 +122,13 @@ When you add a feature, add the ways to abuse it here. Report a security problem
 - **Not covered:** The app keeps the whole fleet on each phone, so every driver can see all vehicles, their open defects and their last reports. Every user can open a photo if they know its ID.
 - **Tests:** `TestEveryRoleCrossing`, `TestOperationsHaveAccessRules`, `TestOperationWithoutRuleIsClosed`, `TestInspectionAccess`, `TestPINSessionIsOnlyADriver`
 
+### D15. Say that the camera does not work, to report a defect without its photo
+
+- **Stops it:** Nothing, because a driver must always be able to report. Without a photo and without a reason, the server refuses the inspection.
+- **Reveals it:** The signed record, the inspection and the defect say that there is no photo, and which reason the driver gave.
+- **Not covered:** [G4](#g4-photos-that-show-something-else), because a photo proves little either. Nothing counts how often a driver gives a reason.
+- **Tests:** `TestReasonReplacesPhoto`, `TestCheckAgainstTemplate`
+
 ## Certifiers and managers who are dishonest
 
 ### C1. Certify a repair that was not made

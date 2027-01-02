@@ -58,6 +58,9 @@
   "defects.history": "History",
   "photos.one": "1 photo, which is in Kilroy Fleet and not in this document",
   "photos.other": "{count} photos, which are in Kilroy Fleet and not in this document",
+  "no_photo.camera_broken": "None. The driver said that the camera does not work.",
+  "no_photo.camera_blocked": "None. The driver said that the app may not use the camera.",
+  "no_photo.other": "None. The driver could not take one, and chose “other” as the reason.",
   "severity.safety": "Safety-critical",
   "severity.minor": "Minor",
   "status.open": "Open",
@@ -75,6 +78,7 @@
   "certification.reason": "Reason",
 
   "somebody": "The server",
+  "event.no_photo": "Photos: {reason}",
   "event.reported": "{name} reported the defect.",
   "event.still_present": "{name} reported that it was still there.",
   "event.commented": "{name} commented.",

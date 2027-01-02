@@ -148,6 +148,33 @@ test('a tractor and two trailers are signed offline with one tap, saved, and sen
   expect(await screen.findAllByText(/^Sent: /)).toHaveLength(3)
 })
 
+test('a defect without its photo is signed with the reason, and not without it', async () => {
+  await signIn()
+  await fillInTractor()
+  await press('Front, Done, 1 defect')
+  await answer('Glass: Defect')
+  await type('What is wrong with Glass?', 'Cracked')
+  await press('Back to the zones')
+  await button('Front, Not done, 2 defects')
+  expect(screen.queryByRole('button', { name: 'Review and sign' })).toBeNull()
+
+  await press('Front, Not done, 2 defects')
+  await press("I can't take a photo of Glass")
+  await answer('Glass, no photo: The camera does not work')
+  await press('Back to the zones')
+  await button('Front, Done, 2 defects')
+  await press('Review and sign')
+  expect(await screen.findByText('Safety-critical\nFront, Glass: Cracked\nNo photo. The camera does not work.')).toBeTruthy()
+  // Nobody needs a photo of the lights, so there is no reason to give.
+  expect(screen.getByText('Safety-critical\nFront, Lights: Left low beam is out')).toBeTruthy()
+  await press('Sign and submit')
+  expect(await screen.findByText(text('sending.all_sent'))).toBeTruthy()
+  const [{ record }] = await outbox()
+  const defects = (record as InspectionRecord).answers.flatMap(({ defect }) => defect ?? [])
+  const sent = Object.fromEntries(defects.map(({ note, photo_ids, no_photo_reason }) => [note, JSON.stringify({ photo_ids, no_photo_reason })]))
+  expect(sent).toEqual({ 'Left low beam is out': '{"photo_ids":[]}', Cracked: '{"photo_ids":[],"no_photo_reason":"camera_broken"}' })
+})
+
 test('with a connection, it says when the server has everything', async () => {
   await signIn()
   await fillInTractor()

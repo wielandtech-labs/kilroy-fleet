@@ -49,7 +49,7 @@ export function statementFor({ type, inspections }: Walkaround): string {
 
 const photoIds = (photos: SavedPhoto[]) => photos.map(({ id }) => id)
 
-function answerRecord({ id, componentId, result, defectId, note, existingDefectId, photos }: Answer): InspectionAnswer {
+function answerRecord({ id, componentId, result, defectId, note, existingDefectId, noPhotoReason, photos }: Answer): InspectionAnswer {
   const answer = { id, component_id: componentId, result }
   if (result !== 'defect') return answer
   return {
@@ -58,6 +58,7 @@ function answerRecord({ id, componentId, result, defectId, note, existingDefectI
       id: defectId,
       note: printable(note),
       photo_ids: photoIds(photos),
+      ...(photos.length === 0 && noPhotoReason !== null && { no_photo_reason: noPhotoReason }),
       ...(existingDefectId !== null && { existing_defect_id: existingDefectId }),
     },
   }

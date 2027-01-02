@@ -315,6 +315,11 @@
     "phone_no_nfc": "This phone cannot read NFC tags",
     "other": "Something else, such as the camera"
   },
+  "no_photo_reason": {
+    "camera_broken": "The camera does not work",
+    "camera_blocked": "This app may not use the camera",
+    "other": "Something else"
+  },
   "answer": {
     "ok": "OK",
     "defect": "Defect",
@@ -322,6 +327,9 @@
     "note_for": "What is wrong with {{component}}?",
     "note_needed": "A defect needs a note.",
     "photo_needed": "A defect here needs a photo.",
+    "no_photo_for": "I can't take a photo of {{component}}",
+    "no_photo_why": "Why can't you take a photo? The reason goes into the report instead.",
+    "no_photo_reason": "{{component}}, no photo: {{reason}}",
     "photo_for": "Take a photo of {{component}}",
     "photo_number": "Photo {{number}} of {{component}}",
     "scan_photo_number": "Photo {{number}} of the tag's place",
@@ -351,6 +359,7 @@
     "still_there": "Reported before: {{note}}",
     "photos_one": "1 photo",
     "photos_other": "{{count}} photos",
+    "no_photo": "No photo. {{reason}}.",
     "unverified": "{{zone}} is unverified. {{reason}}.",
     "unknown_tag": "{{zone}}: this phone does not know the tag, so the server will check it.",
     "sign_title": "Your signature",

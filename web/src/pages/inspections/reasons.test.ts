@@ -2,9 +2,9 @@
 import { expect, test } from 'vitest'
 import contracts from '../../../../docs/CONTRACTS.md?raw'
 import rules from '../../../../server/internal/verdict/verdict.go?raw'
-import { NoScanReason } from '../../api/client.gen.ts'
+import { NoPhotoReason, NoScanReason } from '../../api/client.gen.ts'
 import en from '../../text/en.json'
-import { flagText, reasonText } from './reasons.ts'
+import { flagText, noPhotoText, reasonText } from './reasons.ts'
 
 /** The text between two markers. Fails if one is gone, so that the test cannot pass on nothing. */
 function between(text: string, start: string, end: string): string {
@@ -25,6 +25,12 @@ test('every reason code in the contract and in the server has a sentence', () =>
   expect(explained(en.scan_reason)).toEqual(inContract.sort())
   expect(explained(en.scan_reason)).toEqual(inServer.sort())
   for (const code of inContract) expect(reasonText(code), code).toMatch(/^[A-Z][^_{}]+\.$/)
+})
+
+test('every reason for a missing photo has a sentence', () => {
+  expect(explained(en.no_photo_reason)).toEqual(Object.values(NoPhotoReason).sort())
+  for (const code of Object.values(NoPhotoReason)) expect(noPhotoText(code), code).toMatch(/^There is no photo\. [^_{}]+\.$/)
+  expect(noPhotoText('new_code')).toContain('new_code')
 })
 
 test('every flag in the contract and in the server has a sentence', () => {
