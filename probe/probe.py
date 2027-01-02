@@ -27,7 +27,8 @@ def test():
     tap(find("^Start an inspection$")); tap(find("^T-0, ")); tap(find("^Start Pre-trip$")); tap(find("^Start the inspection$"))
     tap(find("^Front, Not done$")); find("^Can't scan$"); time.sleep(1)
     counts = collections.Counter(); shown = collections.Counter()
-    kinds = [("none", 0), ("size", 0), ("dark", 0), ("both", 0), ("both", .2), ("both", .5), ("both", 1), ("both", 3), ("stay", 0)]
+    kinds = [("both", d / 10) for d in range(3, 13)] + [("stay", 0)]
+    averted = 0
     end = time.time() + 15 * 60
     while time.time() < end:
         for kind, delay in kinds:
@@ -39,12 +40,14 @@ def test():
             time.sleep(1)
             try: got = where()
             except SystemExit: got = "other"
+            averted += 'NOT SAVED' in adb('logcat', '-d', '-s', 'ReactNativeJS:*')
             counts[kind, delay, got] += 1; shown[kind, delay, got] += 1
             if got != "zone" or shown[kind, delay, got] <= 2:
                 print("==", kind, delay, got, flush=True)
                 print(adb("logcat", "-d", "-v", "time", "-s", "ReactNativeJS:*", "ActivityTaskManager:I", "ActivityManager:I"), flush=True)
             if got == "other": open_app(); got = where()
             if got == "home": to_zone()
+    print('COUNT rounds where the early save was skipped', averted, flush=True)
     for key, n in sorted(counts.items(), key=str): print("COUNT", *key, n, flush=True)
 
 t.add_fleet()
