@@ -213,6 +213,7 @@ export const AuditAction = {
   legal_holdplaced: 'legal_hold.placed',
   legal_holdreleased: 'legal_hold.released',
   backupcreated: 'backup.created',
+  backupsaved: 'backup.saved',
   backuprestored: 'backup.restored',
 } as const;
 

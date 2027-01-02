@@ -17,4 +17,6 @@ docker compose exec -T server kilroy backup --file - "$@" >"$file.part" || statu
 mv "$file.part" "$file"
 echo "$file"
 find backups -name 'kilroy-*.tar' -mtime "+${KEEP_DAYS:-14}" -delete
+# The server warns that there is no recent backup unless it is told that the file is complete.
+docker compose exec -T server kilroy backup confirm >&2
 exit $status

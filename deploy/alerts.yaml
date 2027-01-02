@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# When to warn whoever runs the server. compose.yaml gives these rules to Prometheus if monitoring is on,
+# and they work in any other Prometheus that reads the metrics as the job "kilroy". docs/SELF_HOSTING.md
+# says what to do about each. Prometheus sends them on to Alertmanager, which writes the emails.
+groups:
+  - name: kilroy
+    rules:
+      - alert: KilroyDown
+        expr: up{job="kilroy"} == 0 or kilroy_database_up == 0
+        for: 5m
+        annotations:
+          summary: The server does not work
+          description: The Kilroy server or its database has not answered for 5 minutes. Phones keep what they cannot send.
+
+      # Right after the installation too, until the first backup.
+      - alert: KilroyNoRecentBackup
+        expr: time() - max(kilroy_backup_last_saved_timestamp_seconds) > 30 * 3600
+        annotations:
+          summary: There is no recent backup
+          description: No backup was saved in the last 30 hours. Run backup.sh by hand, and see what it says.
+
+      - alert: KilroyDiskAlmostFull
+        expr: min(kilroy_disk_free_bytes / kilroy_disk_size_bytes) < 0.1
+        for: 10m
+        annotations:
+          summary: The disk is almost full
+          description: 'Only {{ $value | humanizePercentage }} of a disk that Kilroy uses is free. Once it is full, the server can save no more inspections or photos.'
+
+      # Failed webhooks are the business of whoever receives them, and the dashboard shows them. The job
+      # for missed inspections runs again within a minute, and has its own alert below.
+      - alert: KilroyJobFailed
+        expr: time() - max by (kind) (kilroy_job_last_discarded_timestamp_seconds{kind!~"send_webhook|missed_inspections"}) < 3600
+        annotations:
+          summary: 'A background job failed for good: {{ $labels.kind }}'
+          description: The server does not try this job again. Its log says why it failed.
+
+      # A job that is tried again at this very moment is not "retryable", hence the 15 minutes.
+      - alert: KilroyJobsKeepFailing
+        expr: max(max_over_time(kilroy_jobs{queue="default",state="retryable"}[15m])) > 0
+        for: 6h
+        annotations:
+          summary: Background jobs keep failing
+          description: For 6 hours, there were always jobs that failed and wait for another try. The server's log says why.
+
+      - alert: KilroyQueueStuck
+        expr: max by (queue) (kilroy_jobs_oldest_available_seconds) > 600
+        annotations:
+          summary: 'Background jobs do not start: queue {{ $labels.queue }}'
+          description: A job has waited for more than 10 minutes, so emails, exports and other work in the background are late.
+
+      - alert: KilroySyncErrors
+        expr: sum by (operation) (increase(kilroy_sync_requests_total{code=~"5.."}[15m])) > 0
+        annotations:
+          summary: 'Phones get errors: {{ $labels.operation }}'
+          description: The server failed to answer phones in the last 15 minutes. They keep what they cannot send, and try again. The server's log says what went wrong.
+
+      - alert: KilroyServerErrors
+        expr: sum(increase(kilroy_other_requests_total{code=~"5.."}[15m])) > 0
+        annotations:
+          summary: The dashboard or the app gets errors
+          description: The server failed to answer requests in the last 15 minutes. Its log says what went wrong.
+
+      # Of several servers with one database, one has to do these jobs.
+      - alert: KilroyMissedInspectionsNotChecked
+        expr: time() - max(kilroy_job_last_success_timestamp_seconds{kind="missed_inspections"}) > 300 or max(kilroy_expected_inspections_overdue) > 0
+        for: 5m
+        annotations:
+          summary: Missed inspections are not noticed
+          description: The server should look for missed inspections every minute, but has not finished that for at least 5 minutes.
+
+      - alert: KilroyInspectionsNotPlanned
+        expr: time() - max(kilroy_job_last_success_timestamp_seconds{kind="expected_inspections"}) > 2 * 86400
+        annotations:
+          summary: The coming inspections are not planned
+          description: The server has not planned inspections for 2 days. It should do that every day.
+
+      # Always on. It is the sign of life that goes to KILROY_HEARTBEAT_URL, and never becomes an email.
+      - alert: KilroyWatchdog
+        expr: vector(1)
+        annotations:
+          summary: Monitoring works

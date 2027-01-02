@@ -57,6 +57,9 @@ func writeBackup(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, log
 	if err == nil {
 		err = store.Audit(ctx, withTagKeys)
 	}
+	if err == nil && name != standard {
+		err = store.Confirm(ctx)
+	}
 	return errors.Join(err, lost)
 }
 

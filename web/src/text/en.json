@@ -1487,6 +1487,7 @@
       },
       "backup": {
         "created": "Made a backup",
+        "saved": "Saved the file of a backup",
         "restored": "Restored a backup"
       }
     },

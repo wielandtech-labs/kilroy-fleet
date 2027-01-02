@@ -29,7 +29,7 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 
 		defer func() {
 			if route := chi.RouteContext(r.Context()); s.Metrics != nil && route != nil {
-				s.Metrics.Request(r.Method+" "+route.RoutePattern(), wrapped.Status())
+				s.Metrics.Request(r.Method+" "+route.RoutePattern(), wrapped.Status(), r.Context().Err() != nil)
 			}
 			level := slog.LevelInfo
 			if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {

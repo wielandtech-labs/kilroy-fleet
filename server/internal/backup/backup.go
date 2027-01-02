@@ -112,8 +112,21 @@ func (s Store) Write(ctx context.Context, w io.Writer, tagKeys string) error {
 
 type photoID struct{ OrgID, ObjectID uuid.UUID }
 
-// Audit notes in the log of each org that a backup was made. Call it once the backup is saved.
+// Audit notes in the log of each org that a backup was made. Whoever gets it from standard output
+// can still fail to save it, which Confirm is for.
 func (s Store) Audit(ctx context.Context, withTagKeys bool) error {
+	return s.note(ctx, "backup.created", struct {
+		TagKeys bool `json:"includes_tag_keys"`
+	}{withTagKeys})
+}
+
+// Confirm notes in the log of each org that the file of a backup is complete and in its place.
+// The metrics take the time of the last backup from this entry.
+func (s Store) Confirm(ctx context.Context) error {
+	return s.note(ctx, "backup.saved", nil)
+}
+
+func (s Store) note(ctx context.Context, action string, after any) error {
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		orgIDs, err := db.New(tx).ListOrgIDs(ctx)
 		if err != nil {
@@ -121,10 +134,8 @@ func (s Store) Audit(ctx context.Context, withTagKeys bool) error {
 		}
 		for _, id := range orgIDs {
 			err := audit.Write(ctx, tx, audit.Entry{
-				OrgID: id, Actor: audit.CommandLine, Action: "backup.created", Target: audit.Target{Kind: "org", ID: id}, At: s.Clock.Now(),
-				After: struct {
-					TagKeys bool `json:"includes_tag_keys"`
-				}{withTagKeys},
+				OrgID: id, Actor: audit.CommandLine, Action: action, Target: audit.Target{Kind: "org", ID: id}, At: s.Clock.Now(),
+				After: after,
 			})
 			if err != nil {
 				return err

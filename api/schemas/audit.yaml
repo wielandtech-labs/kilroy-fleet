@@ -78,6 +78,7 @@ AuditAction:
     - legal_hold.placed
     - legal_hold.released
     - backup.created
+    - backup.saved
     - backup.restored
 
 AuditRecordKind:

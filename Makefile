@@ -23,7 +23,7 @@ ANDROID_APP := mobile/android/app/build/outputs/apk/release/app-release.apk
 IOS_APP := mobile/ios/build/Build/Products/Release-iphonesimulator/KilroyFleet.app
 FAKE_SCANNER_APP := mobile/android/app/build/outputs/fake-scanner/app.apk
 
-.PHONY: generate generate-db generate-api check check-generated check-licenses check-server check-web check-mobile fuzz test-integration test-browser test-self-hosting test-android test-walkaround build build-android build-android-fake-scanner build-ios image scan-secrets scan-dependencies scan-image dev seed
+.PHONY: generate generate-db generate-api check check-generated check-licenses check-alerts check-server check-web check-mobile fuzz test-integration test-browser test-self-hosting test-android test-walkaround build build-android build-android-fake-scanner build-ios image scan-secrets scan-dependencies scan-image dev seed
 
 generate: generate-db generate-api
 
@@ -41,13 +41,18 @@ generate-api: $(API_DEPS)
 # Generation runs first because it can rewrite files that the other checks read.
 check:
 	$(MAKE) check-generated
-	$(MAKE) check-licenses check-server check-web check-mobile
+	$(MAKE) check-licenses check-alerts check-server check-web check-mobile
 
 check-generated:
 	cd server && go run ./tools/generatedcheck .. $(MAKE) generate
 
 check-licenses:
 	cd server && go run ./tools/licensecheck ..
+
+# Uses the version of Prometheus that compose.yaml runs.
+check-alerts:
+	docker run --rm --user "$$(id -u)" --volume "$(CURDIR)/deploy:/deploy:ro" --workdir /deploy --entrypoint promtool \
+		"$$(sed -n 's/^ *image: \(prom\/prometheus:.*\)/\1/p' deploy/compose.yaml)" test rules alerts_test.yaml
 
 # Some tests read api/ and docs/, and Go's test cache ignores files outside server/.
 check-server:

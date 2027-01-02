@@ -36,6 +36,7 @@ To run Kilroy for a fleet, follow the [self-hosting guide](docs/SELF_HOSTING.md)
 | `kilroy verdicts recompute` | Judges all scans again from the stored data, and prints each verdict that would change. Add `--save` to save the new verdicts too; the old ones stay on record. The server can keep running |
 | `kilroy serve` | Runs the server |
 | `kilroy backup --file backup.tar` | Copies the database and all photos to one new file. The server can keep running. `-` as the file means standard output. The master keys for tags are left out, unless you add `--include-tag-keys`. Ends with status 3 if the backup is good but photos were already lost |
+| `kilroy backup confirm` | Notes that a backup from standard output was saved. Without that, the metrics do not count it, and [an alert](docs/SELF_HOSTING.md#get-alerts) says that there is no recent backup. `deploy/backup.sh` does this by itself |
 | `kilroy restore --file backup.tar` | Fills an empty database and the photo storage from a backup, or leaves the database as it was if anything is wrong. Run `kilroy migrate` afterwards. Everyone then has to sign in again, and no old records are removed until an admin confirms the retention setting and the legal holds |
 
 `backup` and `restore` run `pg_dump` and `psql`, which must be of the version of the database or newer. The container image has them for Postgres 18.
@@ -47,7 +48,7 @@ All commands read their settings from environment variables:
 | `KILROY_DATABASE_URL` | none, required | Postgres address, such as `postgres://user:password@host:5432/kilroy` |
 | `KILROY_PUBLIC_URL` | none, required | Address that people open, such as `https://kilroy.example.com`. It must use HTTPS, except on `localhost` |
 | `KILROY_LISTEN_ADDR` | `127.0.0.1:8080` | Address and port to listen on; `:8080` means every address |
-| `KILROY_METRICS_ADDR` | none | Address and port for [Prometheus metrics](docs/SELF_HOSTING.md#watch-the-server), such as `127.0.0.1:9464`. Do not open it to the internet |
+| `KILROY_METRICS_ADDR` | none | Address and port for [Prometheus metrics](docs/SELF_HOSTING.md#the-metrics), such as `127.0.0.1:9464`. Do not open it to the internet |
 | `KILROY_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `KILROY_TRUSTED_PROXIES` | none | Networks of the reverse proxies in front of the server, such as `127.0.0.1/32,172.16.0.0/12` |
 | `KILROY_TAG_KEYS` | none | Master keys for secure tags, written `version:key` and separated by commas or line breaks |
