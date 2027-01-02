@@ -300,6 +300,14 @@ An inspection's verification level is the weakest verdict among its required zon
 - What must not come back after a restore goes in `afterLoad` in `server/internal/backup/restore.go`: sessions and links that ended since, and emails that may have been sent since. A new table with such records must be added there.
 - A restore pauses the removal of records, as "Retention" says.
 - Making and restoring a backup are in the audit log of every org.
+- `backup.created` means that someone has made a backup, and `backup.saved` that its file is complete and in its place. Only the program that saves the file knows the second, so whoever reads a backup from standard output must run `kilroy backup confirm`. The time of the last backup in the metrics comes from `backup.saved`.
+
+## Metrics and alerts
+
+- Metrics never name a person, a vehicle, an org or a record.
+- The alerts are in `deploy/alerts.yaml`. Each one needs a test in `deploy/alerts_test.yaml`, and a row in `docs/SELF_HOSTING.md` that says what to do. An alert is for something that the person who runs the server can act on, not for the work of drivers or mechanics.
+- A new kind of background job that fails for good starts the alert `KilroyJobFailed`, unless the rule leaves it out. Add what to do about it to the guide.
+- An error that the server sends because the client was gone counts as 499, not as 5xx.
 
 ## Signatures
 

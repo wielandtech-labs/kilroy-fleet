@@ -66,6 +66,9 @@ const usage = `usage: kilroy COMMAND
                 output if FILE is -; the server can keep running
                   --file FILE
                   --include-tag-keys  add the master keys for tags too
+  backup confirm
+                note that a backup from standard output was saved, so that
+                nobody is warned that there is none
   restore       fill an empty database and the photo storage from a backup, or
                 from standard input if FILE is -
                   --file FILE
@@ -126,7 +129,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		}
 		logger.InfoContext(ctx, "database is up to date")
 		return nil
-	case "admin create", "admin reset-link", "verdicts recompute", "backup":
+	case "admin create", "admin reset-link", "verdicts recompute", "backup", "backup confirm":
 		if pending, err := migrate.Pending(ctx, pool); pending || db.IsRoleMissing(err) {
 			return errors.New("the database is not up to date; run `kilroy migrate` first")
 		} else if err != nil {
@@ -134,6 +137,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		}
 		if command == "backup" {
 			return writeBackup(ctx, cfg, pool, logger, opts.file, opts.tagKeys)
+		}
+		if command == "backup confirm" {
+			return backup.Store{Pool: pool, Clock: clock.System{}}.Confirm(ctx)
 		}
 		if command == "verdicts recompute" {
 			return recompute(ctx, cfg, pool, logger, opts.save, out)
@@ -165,7 +171,11 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *s
 	if err != nil {
 		return err
 	}
-	numbers := metrics.New(pool, clock.System{}, logger, version)
+	folders := map[string]string{"temporary": os.TempDir()} // where a backup needs space too
+	if cfg.Photos.Folder != "" {
+		folders["photos"] = cfg.Photos.Folder
+	}
+	numbers := metrics.New(pool, clock.System{}, logger, version, folders)
 	expected := schedules.Store{Pool: pool, Clock: clock.System{}}
 	pictures := photos.Store{Pool: pool, Clock: clock.System{}, Storage: content}
 	network := webhooks.Network{Allowed: cfg.WebhookNetworks}
@@ -303,7 +313,7 @@ func parse(args []string) (command string, opts options, err error) {
 		return "", opts, errUsage
 	}
 	command, args = args[0], args[1:]
-	if command != "backup" && command != "restore" {
+	if command != "backup" && command != "restore" || args[0] == "confirm" {
 		command, args = command+" "+args[0], args[1:]
 	}
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
@@ -322,6 +332,7 @@ func parse(args []string) (command string, opts options, err error) {
 		text(&opts.email, "email")
 	case "verdicts recompute":
 		flags.BoolVar(&opts.save, "save", false, "")
+	case "backup confirm":
 	case "backup":
 		text(&opts.file, "file")
 		flags.BoolVar(&opts.tagKeys, "include-tag-keys", false, "")

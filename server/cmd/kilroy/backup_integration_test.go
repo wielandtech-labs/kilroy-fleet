@@ -78,6 +78,13 @@ func TestBackupAndRestoreCommands(t *testing.T) {
 		t.Error("the backup has other master keys")
 	}
 
+	// Two files were saved, and a third backup went somewhere else.
+	must(env, "backup", "confirm")
+	var saved int
+	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM audit_entries WHERE action = 'backup.saved'").Scan(&saved); err != nil || saved != 3 {
+		t.Errorf("the log has %d saved backups, %v, want 3", saved, err)
+	}
+
 	if _, err := kilroy(env, "restore", "--file", file); !errors.Is(err, backup.ErrNotEmpty) {
 		t.Errorf("restore over a database that is in use: %v", err)
 	}

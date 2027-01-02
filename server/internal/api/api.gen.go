@@ -64,6 +64,7 @@ func (e AnswerResult) Valid() bool {
 const (
 	AuditActionBackupCreated                  AuditAction = "backup.created"
 	AuditActionBackupRestored                 AuditAction = "backup.restored"
+	AuditActionBackupSaved                    AuditAction = "backup.saved"
 	AuditActionDefectAssigned                 AuditAction = "defect.assigned"
 	AuditActionDefectCertified                AuditAction = "defect.certified"
 	AuditActionDefectCommented                AuditAction = "defect.commented"
@@ -139,6 +140,8 @@ func (e AuditAction) Valid() bool {
 	case AuditActionBackupCreated:
 		return true
 	case AuditActionBackupRestored:
+		return true
+	case AuditActionBackupSaved:
 		return true
 	case AuditActionDefectAssigned:
 		return true

@@ -1,0 +1,250 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Checks when each rule in alerts.yaml starts and stops. `make check-alerts` runs it. The clock starts at 0,
+# so "0" as a time means that something happened when the test began. The watchdog always fires.
+rule_files: [alerts.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: nothing is wrong
+    interval: 1m
+    input_series:
+      - series: up{job="kilroy"}
+        values: 1x600
+      - series: kilroy_database_up
+        values: 1x600
+      - series: kilroy_backup_last_saved_timestamp_seconds
+        values: 0x600
+      - series: kilroy_disk_free_bytes{folder="photos"}
+        values: 11x600
+      - series: kilroy_disk_size_bytes{folder="photos"}
+        values: 100x600
+      # Other people's servers fail for days, and a phone without a signal drops its connection.
+      - series: kilroy_jobs{queue="webhooks",state="retryable"}
+        values: 5x600
+      - series: kilroy_jobs{queue="default",state="available"}
+        values: 5x600
+      - series: kilroy_job_last_discarded_timestamp_seconds{kind="send_webhook"}
+        values: 0+60x600
+      - series: kilroy_job_last_discarded_timestamp_seconds{kind="missed_inspections"}
+        values: 0+60x600
+      - series: kilroy_jobs_oldest_available_seconds{queue="default"}
+        values: 600x600
+      - series: kilroy_sync_requests_total{operation="photo",code="499"}
+        values: 0+1x600
+      - series: kilroy_sync_requests_total{operation="photo",code="500"}
+        values: 7x600
+      - series: kilroy_other_requests_total{code="401"}
+        values: 0+1x600
+      - series: kilroy_other_requests_total{code="500"}
+        values: 7x600
+      - series: kilroy_job_last_success_timestamp_seconds{kind="missed_inspections"}
+        values: 0+60x600
+      - series: kilroy_job_last_success_timestamp_seconds{kind="expected_inspections"}
+        values: 0x600
+      - series: kilroy_expected_inspections_overdue
+        values: 0x600
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS)
+        eval_time: 10h
+        exp_samples:
+          - labels: '{alertname="KilroyWatchdog"}'
+            value: 1
+
+  - name: the server does not answer
+    interval: 1m
+    input_series:
+      - series: up{job="kilroy"}
+        values: 1x9 0x10 1x10
+    alert_rule_test:
+      - alertname: KilroyDown
+        eval_time: 14m
+      - alertname: KilroyDown
+        eval_time: 15m
+        exp_alerts:
+          - exp_labels: { job: kilroy }
+            exp_annotations:
+              summary: The server does not work
+              description: The Kilroy server or its database has not answered for 5 minutes. Phones keep what they cannot send.
+      - alertname: KilroyDown
+        eval_time: 21m
+
+  - name: the server answers without its database
+    interval: 1m
+    input_series:
+      - series: up{job="kilroy"}
+        values: 1x10
+      - series: kilroy_database_up
+        values: 0x10
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="KilroyDown",alertstate="firing"})
+        eval_time: 5m
+        exp_samples:
+          - value: 1
+
+  - name: the last backup gets old, and then there is a new one
+    interval: 1h
+    input_series:
+      - series: kilroy_backup_last_saved_timestamp_seconds
+        values: 0x31 115200x5
+    alert_rule_test:
+      - alertname: KilroyNoRecentBackup
+        eval_time: 30h
+      - alertname: KilroyNoRecentBackup
+        eval_time: 31h
+        exp_alerts:
+          - exp_annotations:
+              summary: There is no recent backup
+              description: No backup was saved in the last 30 hours. Run backup.sh by hand, and see what it says.
+      - alertname: KilroyNoRecentBackup
+        eval_time: 32h
+
+  - name: one of two disks fills up
+    interval: 1m
+    input_series:
+      - series: kilroy_disk_free_bytes{folder="temporary"}
+        values: 80x30
+      - series: kilroy_disk_size_bytes{folder="temporary"}
+        values: 100x30
+      - series: kilroy_disk_free_bytes{folder="photos"}
+        values: 20x4 9x25
+      - series: kilroy_disk_size_bytes{folder="photos"}
+        values: 100x30
+    alert_rule_test:
+      - alertname: KilroyDiskAlmostFull
+        eval_time: 14m
+      - alertname: KilroyDiskAlmostFull
+        eval_time: 15m
+        exp_alerts:
+          - exp_annotations:
+              summary: The disk is almost full
+              description: Only 9% of a disk that Kilroy uses is free. Once it is full, the server can save no more inspections or photos.
+
+  - name: a job fails for good
+    interval: 1m
+    input_series:
+      - series: kilroy_job_last_discarded_timestamp_seconds{kind="send_email"}
+        values: _x10 600x100
+    alert_rule_test:
+      - alertname: KilroyJobFailed
+        eval_time: 9m
+      - alertname: KilroyJobFailed
+        eval_time: 10m
+        exp_alerts:
+          - exp_labels: { kind: send_email }
+            exp_annotations:
+              summary: "A background job failed for good: send_email"
+              description: The server does not try this job again. Its log says why it failed.
+      - alertname: KilroyJobFailed
+        eval_time: 70m
+
+  # Every tenth minute, the job is being tried and not waiting. In the other queue it failed for an hour only.
+  - name: jobs keep failing
+    interval: 1m
+    input_series:
+      - series: kilroy_jobs{queue="default",state="retryable"}
+        values: 1x8 _ 1x8 _ 1x8 _ 1x8 _ 1x8 _ 1x8 _ 1x8 _ 1x8 _ 1x8 _ 1x8 _ 1x300
+    alert_rule_test:
+      - alertname: KilroyJobsKeepFailing
+        eval_time: 359m
+      - alertname: KilroyJobsKeepFailing
+        eval_time: 360m
+        exp_alerts:
+          - exp_annotations:
+              summary: Background jobs keep failing
+              description: For 6 hours, there were always jobs that failed and wait for another try. The server's log says why.
+
+  - name: jobs that failed work after an hour
+    interval: 1m
+    input_series:
+      - series: kilroy_jobs{queue="default",state="retryable"}
+        values: 1x60 _x400
+    alert_rule_test:
+      - alertname: KilroyJobsKeepFailing
+        eval_time: 400m
+
+  - name: jobs do not start
+    interval: 1m
+    input_series:
+      - series: kilroy_jobs_oldest_available_seconds{queue="default"}
+        values: 0+60x20
+    alert_rule_test:
+      - alertname: KilroyQueueStuck
+        eval_time: 10m
+      - alertname: KilroyQueueStuck
+        eval_time: 11m
+        exp_alerts:
+          - exp_labels: { queue: default }
+            exp_annotations:
+              summary: "Background jobs do not start: queue default"
+              description: A job has waited for more than 10 minutes, so emails, exports and other work in the background are late.
+
+  - name: the server fails to answer
+    interval: 1m
+    input_series:
+      - series: kilroy_sync_requests_total{operation="photo",code="500"}
+        values: 0x9 1x40
+      - series: kilroy_other_requests_total{code="500"}
+        values: 0x19 1x30
+    alert_rule_test:
+      - alertname: KilroySyncErrors
+        eval_time: 9m
+      - alertname: KilroySyncErrors
+        eval_time: 11m
+        exp_alerts:
+          - exp_labels: { operation: photo }
+            exp_annotations:
+              summary: "Phones get errors: photo"
+              description: The server failed to answer phones in the last 15 minutes. They keep what they cannot send, and try again. The server's log says what went wrong.
+      - alertname: KilroySyncErrors
+        eval_time: 30m
+      - alertname: KilroyServerErrors
+        eval_time: 19m
+      - alertname: KilroyServerErrors
+        eval_time: 21m
+        exp_alerts:
+          - exp_annotations:
+              summary: The dashboard or the app gets errors
+              description: The server failed to answer requests in the last 15 minutes. Its log says what went wrong.
+
+  - name: the job for missed inspections stops
+    interval: 1m
+    input_series:
+      - series: kilroy_job_last_success_timestamp_seconds{kind="missed_inspections"}
+        values: 0+60x10 600x20
+    alert_rule_test:
+      - alertname: KilroyMissedInspectionsNotChecked
+        eval_time: 20m
+      - alertname: KilroyMissedInspectionsNotChecked
+        eval_time: 21m
+        exp_alerts: &not-checked
+          - exp_annotations:
+              summary: Missed inspections are not noticed
+              description: The server should look for missed inspections every minute, but has not finished that for at least 5 minutes.
+
+  # After a restart, there is no time of a last success.
+  - name: the job for missed inspections never works
+    interval: 1m
+    input_series:
+      - series: kilroy_expected_inspections_overdue
+        values: 0x4 2x20
+    alert_rule_test:
+      - alertname: KilroyMissedInspectionsNotChecked
+        eval_time: 9m
+      - alertname: KilroyMissedInspectionsNotChecked
+        eval_time: 10m
+        exp_alerts: *not-checked
+
+  - name: nobody plans the coming inspections
+    interval: 1h
+    input_series:
+      - series: kilroy_job_last_success_timestamp_seconds{kind="expected_inspections"}
+        values: 0x60
+    alert_rule_test:
+      - alertname: KilroyInspectionsNotPlanned
+        eval_time: 48h
+      - alertname: KilroyInspectionsNotPlanned
+        eval_time: 49h
+        exp_alerts:
+          - exp_annotations:
+              summary: The coming inspections are not planned
+              description: The server has not planned inspections for 2 days. It should do that every day.

@@ -50,7 +50,7 @@ services:
       - photos:/photos
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    networks: [front, back]
+    networks: [front, back, watch]
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -90,6 +90,86 @@ services:
     stop_grace_period: 1m
     restart: unless-stopped
 
+  # These two run only with COMPOSE_PROFILES=monitoring in .env. Prometheus reads the metrics of the
+  # server, and decides with alerts.yaml when something is wrong.
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: [monitoring]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=1GB
+    user: nobody
+    environment:
+      # Compose starts a container anew if this changes, but not if only alerts.yaml does.
+      KILROY_VERSION: ${KILROY_VERSION}
+    configs:
+      - source: prometheus
+        target: /etc/prometheus/prometheus.yml
+      - source: alerts
+        target: /etc/prometheus/alerts.yaml
+    volumes:
+      - prometheus:/prometheus
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [watch]
+    healthcheck: &ready
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:9090/-/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+    restart: unless-stopped
+
+  # Writes the emails, and sends the sign of life.
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    profiles: [monitoring]
+    entrypoint: [sh, /start.sh]
+    user: nobody
+    environment:
+      KILROY_VERSION: ${KILROY_VERSION} # as above, for alertmanager.sh
+      KILROY_DOMAIN: ${KILROY_DOMAIN}
+      KILROY_ALERT_EMAIL: ${KILROY_ALERT_EMAIL-}
+      KILROY_HEARTBEAT_URL: ${KILROY_HEARTBEAT_URL-}
+      KILROY_SMTP_ADDR: ${KILROY_SMTP_ADDR-}
+      KILROY_SMTP_FROM: ${KILROY_SMTP_FROM-}
+      KILROY_SMTP_SECURITY: ${KILROY_SMTP_SECURITY-}
+      KILROY_SMTP_USERNAME: ${KILROY_SMTP_USERNAME-}
+      KILROY_SMTP_PASSWORD: ${KILROY_SMTP_PASSWORD-}
+    configs:
+      - source: alertmanager
+        target: /start.sh
+    volumes:
+      - alertmanager:/alertmanager
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [front, watch]
+    healthcheck:
+      <<: *ready
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:9093/-/ready"]
+    restart: unless-stopped
+
+configs:
+  alertmanager:
+    file: ./alertmanager.sh
+  alerts:
+    file: ./alerts.yaml
+  prometheus:
+    content: |
+      global:
+        scrape_interval: 30s
+        evaluation_interval: 30s
+      rule_files: [alerts.yaml]
+      scrape_configs:
+        - job_name: kilroy
+          static_configs:
+            - targets: ["server:9464"]
+      alerting:
+        alertmanagers:
+          - static_configs:
+              - targets: ["alertmanager:9093"]
+
 networks:
   front:
     ipam:
@@ -98,8 +178,13 @@ networks:
   # Postgres is only here, and has no way to the internet.
   back:
     internal: true
+  # For the metrics.
+  watch:
+    internal: true
 
 volumes:
+  alertmanager:
   certificates:
   photos:
+  prometheus:
   postgres:

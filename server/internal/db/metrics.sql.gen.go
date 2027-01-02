@@ -64,3 +64,50 @@ func (q *Queries) CountWaitingJobs(ctx context.Context) ([]CountWaitingJobsRow, 
 	}
 	return items, nil
 }
+
+const getLastSavedBackup = `-- name: GetLastSavedBackup :one
+SELECT coalesce(max(last.at), 'epoch')::timestamptz AS saved_at FROM orgs o
+CROSS JOIN LATERAL (
+  SELECT e.at FROM audit_entries e WHERE e.org_id = o.id AND e.action = 'backup.saved' AND e.at >= $1 ORDER BY e.at DESC LIMIT 1
+) last
+`
+
+// The start of 1970 if none was saved since the given time, which keeps this from reading the
+// whole audit log. Each backup is in the log of every org that there was at the time.
+func (q *Queries) GetLastSavedBackup(ctx context.Context, since time.Time) (time.Time, error) {
+	row := q.db.QueryRow(ctx, getLastSavedBackup, since)
+	var saved_at time.Time
+	err := row.Scan(&saved_at)
+	return saved_at, err
+}
+
+const listFailedJobKinds = `-- name: ListFailedJobKinds :many
+SELECT kind, max(finalized_at)::timestamptz AS failed_at FROM river_job
+WHERE state = 'discarded' AND finalized_at IS NOT NULL GROUP BY kind ORDER BY kind
+`
+
+type ListFailedJobKindsRow struct {
+	Kind     string
+	FailedAt time.Time
+}
+
+// When a job of each kind last failed for good. River forgets these jobs after a week.
+func (q *Queries) ListFailedJobKinds(ctx context.Context) ([]ListFailedJobKindsRow, error) {
+	rows, err := q.db.Query(ctx, listFailedJobKinds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFailedJobKindsRow
+	for rows.Next() {
+		var i ListFailedJobKindsRow
+		if err := rows.Scan(&i.Kind, &i.FailedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

@@ -1,6 +1,6 @@
 # Run Kilroy Fleet on your own server
 
-One person can run Kilroy on one small Linux server. Four containers do the work: a proxy that gets HTTPS certificates by itself, the Kilroy server, Postgres, and a short one that updates the database before the server starts. None of them runs as root.
+One person can run Kilroy on one small Linux server. Four containers do the work: a proxy that gets HTTPS certificates by itself, the Kilroy server, Postgres, and a short one that updates the database before the server starts. None of them runs as root. Two more can [watch the server](#get-alerts) and email you if something is wrong.
 
 CI runs the commands on this page against every change, apart from those marked as not tested.
 
@@ -23,6 +23,8 @@ Look up the latest version on the [releases page](https://github.com/wielandtech
    mkdir kilroy && cd kilroy
    curl -fsSLO https://raw.githubusercontent.com/wielandtech-labs/kilroy-fleet/v0.1.0/deploy/compose.yaml
    curl -fsSLO https://raw.githubusercontent.com/wielandtech-labs/kilroy-fleet/v0.1.0/deploy/backup.sh
+   curl -fsSLO https://raw.githubusercontent.com/wielandtech-labs/kilroy-fleet/v0.1.0/deploy/alerts.yaml
+   curl -fsSLO https://raw.githubusercontent.com/wielandtech-labs/kilroy-fleet/v0.1.0/deploy/alertmanager.sh
    chmod +x backup.sh
    ```
 
@@ -86,7 +88,7 @@ cosign verify ghcr.io/wielandtech-labs/kilroy-fleet:0.1.0 \
 
 This saves one file in `backups/`, with the database and all photos as they were at that moment. The server keeps running. The script then deletes backups that are older than 14 days, or than `KEEP_DAYS` days.
 
-- **Run it every day**, for example with `crontab -e` and the line `15 3 * * * /home/dana/kilroy/backup.sh`. Watch that it works: it ends with an error if there is no new backup.
+- **Run it every day**, for example with `crontab -e` and the line `15 3 * * * /home/dana/kilroy/backup.sh`. It ends with an error if there is no new backup, and [an alert](#get-alerts) can tell you.
 - **Copy the file to another place.** A backup on the same server is lost with it.
 - **Keep it private.** It holds inspection records, names, photos, password hashes and the secrets of webhooks and of the sign-in provider. It is not encrypted, so encrypt it before you give it to anyone, for example with `age` or `gpg`.
 - **Try a restore** now and then, on another computer.
@@ -114,7 +116,7 @@ If the backup says that a photo is lost, the photo folder or bucket no longer ha
 
 This also moves Kilroy to another server.
 
-1. Install Docker on the new server, and make a folder with `compose.yaml`, `backup.sh`, your copy of `.env`, and the backup in `backups/`. If `.env` is lost, write a new one as in [Install](#install). The password for the database can be a new one, but the master key for tags cannot. The version must be that of the backup or a later one.
+1. Install Docker on the new server, and make a folder with `compose.yaml`, `backup.sh`, `alerts.yaml`, `alertmanager.sh`, your copy of `.env`, and the backup in `backups/`. If `.env` is lost, write a new one as in [Install](#install). The password for the database can be a new one, but the master key for tags cannot. The version must be that of the backup or a later one.
 
 2. Start only Postgres, and fill it. Use the name of your backup:
 
@@ -151,6 +153,7 @@ After a restore:
   3. Choose **Continue the removal**, look at how many records would go, and confirm. You cannot undo a removal.
 
   Until then, records only pile up. Legal holds that were released after the backup are in force again, so release them again if they are no longer needed.
+- The server has no backup of its own yet, so make one.
 - Webhooks can get events that they had before, with the same ID. Emails that were waiting at the time of the backup are not sent.
 
 ## Upgrade
@@ -162,6 +165,8 @@ Read the notes of the new release first. Then make a backup, get the new files, 
 ./backup.sh
 curl -fsSLO https://raw.githubusercontent.com/wielandtech-labs/kilroy-fleet/v0.2.0/deploy/compose.yaml
 curl -fsSLO https://raw.githubusercontent.com/wielandtech-labs/kilroy-fleet/v0.2.0/deploy/backup.sh
+curl -fsSLO https://raw.githubusercontent.com/wielandtech-labs/kilroy-fleet/v0.2.0/deploy/alerts.yaml
+curl -fsSLO https://raw.githubusercontent.com/wielandtech-labs/kilroy-fleet/v0.2.0/deploy/alertmanager.sh
 sed -i 's/^KILROY_VERSION=.*/KILROY_VERSION=0.2.0/' .env
 docker compose up --detach --wait
 ```
@@ -216,48 +221,87 @@ Then change `POSTGRES_PASSWORD` in `.env`, and run `docker compose up --detach -
 - **Sign-in provider:** change its secret in the dashboard, under **Sign-in**.
 - **Webhooks:** each has its own secret. Add a webhook with the same address, and delete the old one.
 
-## Watch the server
+## Get alerts
 
-The server has metrics for [Prometheus](https://prometheus.io) at `http://127.0.0.1:9464/metrics`, only for programs on the server itself:
+Kilroy can email you when something is wrong with the server. Two more containers then watch it: [Prometheus](https://prometheus.io) and Alertmanager, which together need about 100 MB of memory. Without the first line below, they do not run.
+
+1. Set up a mail server in `.env`, with the `KILROY_SMTP` settings in the [README](../README.md#run-the-server). Kilroy uses it for its own emails too.
+
+2. Turn on the alerts, with the address that gets them:
+
+   <!-- test: monitoring -->
+   ```sh
+   cat >> .env <<EOF
+   COMPOSE_PROFILES=monitoring
+   KILROY_ALERT_EMAIL=dana@example.com
+   EOF
+   docker compose up --detach --wait
+   ```
+
+3. Send yourself a test:
+
+   <!-- test: test-alert -->
+   ```sh
+   docker compose exec alertmanager amtool --alertmanager.url=http://localhost:9093 alert add Test --annotation=summary="This is only a test"
+   ```
+
+   The email comes within a minute, and about 5 to 10 minutes later another one says that it is over. If none comes, look at `docker compose logs alertmanager`.
+
+An alert is sent again every 24 hours for as long as it lasts. To turn the alerts off, run `docker compose rm --stop prometheus alertmanager`, and then remove `COMPOSE_PROFILES=monitoring` from `.env`.
+
+### Watch from outside
+
+A server that is off, or has lost its connection, cannot send you an email. So let something that runs elsewhere watch it too. Both of these work with many free services, and with one that you run yourself on another computer:
+
+- **A check of the website**, every few minutes, of `https://kilroy.example.com/readyz`. It answers with status 200 if phones and browsers can reach the server and it works. Many services also warn before a certificate expires. The proxy renews it by itself, so such a warning means that something is wrong.
+- **A sign of life from the server.** Services such as [Healthchecks](https://healthchecks.io) give you an address, and warn you if nothing comes there for some time. Set it as `KILROY_HEARTBEAT_URL` in `.env`, and run `docker compose up --detach --wait`. Alertmanager then sends a short message there every 5 minutes, which holds nothing about your fleet. Choose 15 minutes as the time to wait. This shows that the alerts themselves work, apart from the mail server.
+
+### What the alerts mean
+
+The rules are in `alerts.yaml`. Start with `docker compose ps --all` and `docker compose logs --since 1h server`.
+
+| Alert | What it means, and what to do |
+| --- | --- |
+| `KilroyDown` | The server or the database has not answered for 5 minutes. Look at the logs of `server` and `postgres`. Phones keep their work until the server is back |
+| `KilroyNoRecentBackup` | `backup.sh` has not saved a backup in the last 30 hours. Run it by hand, and see what it says. Then check that `crontab -l` still has it. You also get this alert after a new installation or a restore, until the first backup |
+| `KilroyDiskAlmostFull` | Less than 10% is free on a disk that Kilroy uses. `docker system df` shows what Docker needs, and `docker image prune --all` removes the images of old versions. Move backups to another place, or get a larger disk. Never delete files from the volumes |
+| `KilroyJobFailed` | The server has given up on a job. For `send_email`, the address or the mail server may be wrong, and that email is lost. For `make_export`, try the export again. Jobs that begin with `remove_` or end with `_inspections` run again by themselves. For `dispatch_event`, emails and webhooks about one event were not sent |
+| `KilroyJobsKeepFailing` | For 6 hours, some jobs have failed again and again. Often, this is the mail server or the bucket for photos |
+| `KilroyQueueStuck` | Jobs wait, but none starts. `docker compose restart server` can help. Nothing is lost by it |
+| `KilroySyncErrors` | Phones sent work or asked for the fleet, and the server failed. They try again by themselves. If it goes on, look for `request failed` in the log |
+| `KilroyServerErrors` | The same for all other requests |
+| `KilroyMissedInspectionsNotChecked` | Nobody hears about missed inspections until this works again. Look at the log |
+| `KilroyInspectionsNotPlanned` | Inspections are planned 7 days ahead, so there is time to look at the log |
+
+The alerts do not show a phone that holds work and never connects, or a backup that was not copied to another place. They look at the disk where Docker keeps its data, and at the one with the photos. If you have moved the volume of the database to another disk, watch that one yourself.
+
+If something in an alert looks like a fault in Kilroy, [open an issue](https://github.com/wielandtech-labs/kilroy-fleet/issues) with the lines from the log. Leave out names and other details of your fleet.
+
+### The metrics
+
+The server has its metrics at `http://127.0.0.1:9464/metrics`, only for programs on the server itself:
 
 <!-- test: metrics -->
 ```sh
 curl -fsS http://127.0.0.1:9464/metrics
 ```
 
-They say nothing about single people or vehicles. Do not open the port to the internet all the same.
+They say nothing about single people or vehicles. Do not open the port to the internet all the same. If you already have a Prometheus, let it read them as the job `kilroy`, and use the rules in `alerts.yaml`.
 
 | Metric | Meaning |
 | --- | --- |
 | `kilroy_database_up` | 0 if the server cannot read the database |
+| `kilroy_backup_last_saved_timestamp_seconds` | When a backup was last saved, or 0 if none was in the last 30 days |
+| `kilroy_disk_free_bytes{folder}`, `kilroy_disk_size_bytes{folder}` | The disk that holds the `photos`, unless they are in a bucket, and the one for `temporary` files. In a container, the second is the disk where Docker keeps its data |
 | `kilroy_jobs{queue,state}` | Background jobs that are not finished. `retryable` ones failed and are tried again, `discarded` ones failed for good. The queue `webhooks` waits for other people's servers |
 | `kilroy_jobs_oldest_available_seconds{queue}` | How long the oldest job that is ready has waited. There is no value if none waits |
 | `kilroy_job_runs_total{kind,result}` | Finished runs, `ok` or `failed` |
 | `kilroy_job_last_success_timestamp_seconds{kind}` | When this kind of job last worked |
-| `kilroy_sync_requests_total{operation,code}` | Answers to phones that send an `inspection`, `photo` or `review`, or get the `fleet`, by HTTP status. `5xx` is a fault of the server. `401` is normal, because phones then renew their sign-in |
+| `kilroy_job_last_discarded_timestamp_seconds{kind}` | When this kind of job last failed for good. There is no value if none did in the last 7 days |
+| `kilroy_sync_requests_total{operation,code}` | Answers to phones that send an `inspection`, `photo` or `review`, or get the `fleet`, by HTTP status. `5xx` is a fault of the server. `401` is normal, because phones then renew their sign-in. `499` means that the phone was gone before the answer |
+| `kilroy_other_requests_total{code}` | The same for all other requests, apart from `/healthz` and `/readyz` |
 | `kilroy_expected_inspections_overdue` | Expected inspections that should be marked as missed by now. The job runs every minute, so this is near 0 |
 | `kilroy_build_info{version}` | The version that runs |
-
-The job `missed_inspections` marks missed inspections each minute, and `expected_inspections` plans the coming days once a day. These alerts cover what matters most:
-
-```yaml
-groups:
-  - name: kilroy
-    rules:
-      - alert: KilroyDown
-        expr: up{job="kilroy"} == 0 or kilroy_database_up == 0
-        for: 5m
-      - alert: KilroySyncErrors
-        expr: sum by (operation) (increase(kilroy_sync_requests_total{code=~"5.."}[15m])) > 0
-      - alert: KilroyQueueStuck
-        expr: kilroy_jobs_oldest_available_seconds > 600
-      - alert: KilroyMissedInspectionsNotChecked
-        expr: time() - kilroy_job_last_success_timestamp_seconds{kind="missed_inspections"} > 600
-      - alert: KilroyInspectionsNotPlanned
-        expr: time() - kilroy_job_last_success_timestamp_seconds{kind="expected_inspections"} > 2 * 86400
-```
-
-If several servers share one database, take the `max` of the last two over all of them.
 
 ## Use your own proxy
 
