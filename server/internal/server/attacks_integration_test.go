@@ -97,6 +97,17 @@ var attacks = map[string]attack{
 			"amendment_ids":["{amendment_id}"],"defects":[{"id":"{certified_defect_id}","revision":2}],"fleet_synced_at":"` + attackSigned + `",
 			"signer_id":"{signer_id}","signed_at":"` + attackSigned + `","statement":"I reviewed the last report."}}`,
 	},
+	"PUT /api/v1/phones/{phone_id}": {
+		creates: true,
+		body: `{"name":"Sam's phone","app_version":"1.4.0","platform":"android 36","phone_time_at_sync":"` + attackSent + `","unsent":[
+			{"id":"{unsent_report_id}","kind":"inspection","driver_id":"{driver_id}","unit_number":"T-1","signed_at":"` + attackSigned + `","photo_ids":["{photo_id}"]}]}`,
+	},
+	"PUT /api/v1/crash-reports/{crash_report_id}": {
+		creates: true,
+		fresh:   []string{"crash_report_id"},
+		body: `{"source":"app","version":"1.4.0","platform":"android 36","message":"Test","stack":"","happened_at":"` + attackSigned + `",
+			"phone_time_at_sync":"` + attackSent + `","phone_id":"{phone_id}"}`,
+	},
 	"PUT /api/v1/photos/{photo_id}": {creates: true, fresh: []string{"photo_id"}, query: "sha256=" + hexHash(testPhoto), body: testPhoto},
 
 	"GET /api/v1/audit-log":                                    {use: map[string]string{"actor_id": "signer_id", "record_id": "vehicle_id"}},
@@ -198,6 +209,10 @@ func newWorld(t *testing.T, s *Server, admin access.Actor) world {
 	devices := decode[api.DeviceList](t, send(t, s, admin, http.MethodGet, devicesPath+"?user_id="+g.driver.UserID.String(), ""), http.StatusOK)
 	hook := decode[api.CreatedWebhook](t, send(t, s, admin, http.MethodPost, webhooksPath, webhookBody("https://127.0.0.1/hook", "defect.reported")), http.StatusCreated)
 
+	phone, unsent, crash := newID(), newID(), newID()
+	g.reportPhone(g.driver, phone, api.UnsentReport{Id: unsent, Kind: api.UnsentKindInspection, DriverId: g.driver.UserID, UnitNumber: "T-1", SignedAt: g.clock.Now()})
+	g.reportCrash(g.driver, crash, api.NewCrashReport{Message: "Test", PhoneId: &phone})
+
 	var other uuid.UUID // the component on the rear
 	for _, z := range g.version.Zones {
 		if z.Id == g.rear {
@@ -220,6 +235,7 @@ func newWorld(t *testing.T, s *Server, admin access.Actor) world {
 		"legal_hold_id":   post(legalHoldsPath, fmt.Sprintf(`{"vehicle_id":%q,"reason":"Lawsuit"}`, g.truck.Id)),
 		"export_id":       export.Id, "webhook_id": hook.Webhook.Id, "enrolled_phone_id": phones.Items[0].Id, "device_id": devices.Items[0].Id,
 		"user_id": g.driver.UserID, "driver_id": g.driver.UserID, "assignee_id": g.mechanic.UserID,
+		"phone_id": phone, "unsent_report_id": unsent, "crash_report_id": crash,
 		"signer_id": admin.UserID, "emergency_admin_id": admin.UserID,
 	}
 	w := world{actor: admin, ids: map[string]string{"public_id": g.tag.PublicId}}
@@ -532,7 +548,7 @@ func TestEveryIDOfAnotherOrg(t *testing.T) {
 var (
 	ownAccount = []string{
 		"DELETE /api/v1/session", "PUT /api/v1/password", "POST /api/v1/password/confirm", "DELETE /api/v1/devices/{device_id}",
-		"PUT /api/v1/photos/{photo_id}",
+		"PUT /api/v1/photos/{photo_id}", "PUT /api/v1/phones/{phone_id}", "PUT /api/v1/crash-reports/{crash_report_id}",
 	}
 	workOnDefects = []string{
 		"POST /api/v1/defects/{defect_id}/status", "POST /api/v1/defects/{defect_id}/severity", "POST /api/v1/defects/{defect_id}/assignee",

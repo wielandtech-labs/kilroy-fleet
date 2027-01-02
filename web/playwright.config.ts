@@ -26,8 +26,9 @@ export default defineConfig({
     { name: 'defects', testMatch: 'defects.spec.ts', dependencies: ['tag-problems'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     // Reports defects that stay, which the tests before it do not expect.
     { name: 'holds', testMatch: 'holds.spec.ts', dependencies: ['defects'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
+    { name: 'phones', testMatch: 'phones.spec.ts', dependencies: ['holds'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     // Counts what the tests before it left.
-    { name: 'today', testMatch: 'today.spec.ts', dependencies: ['holds'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
+    { name: 'today', testMatch: 'today.spec.ts', dependencies: ['phones'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     { name: 'alerts', testMatch: 'alerts.spec.ts', dependencies: ['today'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },
     // Adds a user, whom the tests before it do not expect.
     { name: 'sign-in', testMatch: 'sign-in.spec.ts', dependencies: ['alerts'], use: { baseURL: process.env.KILROY_PUBLIC_URL } },

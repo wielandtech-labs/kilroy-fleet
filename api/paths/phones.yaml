@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+collection:
+  get:
+    operationId: listPhones
+    summary: List the phones with the driver app, and what they still hold
+    description: >-
+      Managers and admins. The earliest come first. A phone without a connection, or whose app is
+      closed, cannot say what it holds, so `reported_at` belongs to every answer.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of phones.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/phones.yaml#/PhoneList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+item:
+  parameters:
+    - name: phone_id
+      in: path
+      required: true
+      description: The app makes it up when it first connects to this server.
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  put:
+    operationId: reportPhone
+    summary: Say what a phone still holds
+    description: >-
+      The driver app sends this each time it opens, and when something changes. It replaces what the
+      phone said before. The work of every driver who used the phone is in it, and the server leaves
+      out that of people who are not in the organization.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/phones.yaml#/PhoneReport
+    responses:
+      "204":
+        description: The server knows it now.
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+  delete:
+    operationId: forgetPhone
+    summary: Take a phone off the list
+    description: >-
+      Admins only, for a phone that is lost or was reset. This deletes nothing on the phone, and if
+      it reports again, it is back on the list. The audit log keeps what it held.
+    security:
+      - session: []
+      - bearer: []
+    responses:
+      "204":
+        description: The phone is off the list.
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

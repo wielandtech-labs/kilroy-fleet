@@ -6,7 +6,7 @@ import { Fleet } from '../fleet/fleet'
 import { photoFile } from '../photos/photos'
 import { Session } from '../session/session'
 import { PinServer } from '../test/pins'
-import { FakeServer, json, kilroyUrl, refuse, tagText, walkaroundFleet } from '../test/server'
+import { FakeServer, json, kilroyUrl, meta, refuse, tagText, walkaroundFleet } from '../test/server'
 import { newId } from '../walkaround/ids'
 import {
   addPhoto,
@@ -19,6 +19,7 @@ import {
 } from '../walkaround/walkaround'
 import { countUnsent, itemState, loadOutbox, clearRefusals } from './outbox'
 import { Queue } from './queue'
+import { Reporter } from './reporter'
 import { signWalkaround, statementFor } from './sign'
 
 const mockFiles = new Map<string, string>()
@@ -42,7 +43,7 @@ jest.mock('expo-file-system', () => {
       return mockHash(mockFiles.get(this.uri)!)
     }
   }
-  return { File, Directory: File, Paths: { document: 'document' } }
+  return { File, Directory: File, Paths: { document: 'document', cache: 'cache' } }
 })
 const mockHash = (content: string) => createHash('sha256').update(content).digest('hex')
 
@@ -70,6 +71,7 @@ class Phone {
   readonly session = new Session()
   readonly fleet = new Fleet(this.session)
   readonly queue = new Queue(this.session, this.fleet)
+  readonly reporter = new Reporter(this.session, this.fleet)
   stop = () => {}
 
   static async open(): Promise<Phone> {
@@ -648,5 +650,147 @@ describe('on a phone that drivers share', () => {
     await phone.session.signInWithPin('A1', '493817')
     await phone.settle()
     expect([...shared.sentBy.values()].toSorted()).toEqual(['ana', 'ben'])
+  })
+})
+
+describe('what the phone tells the server about itself', () => {
+  const second = 1000
+  const minute = 60 * second
+
+  /** From here on, time passes only with `wait`. */
+  function startReporter(phone: Phone) {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] })
+    const stopRest = phone.stop
+    const stop = phone.reporter.start()
+    phone.stop = () => {
+      stop()
+      stopRest()
+    }
+  }
+  async function wait(ms: number) {
+    jest.advanceTimersByTime(ms)
+    for (let i = 0; i < 50; i++) await new Promise((done) => setImmediate(done))
+  }
+  const last = () => server.phones.at(-1)!
+
+  test('names a report whose photo is refused, until the server has it all', async () => {
+    const phone = await signedIn()
+    const savePhoto = server.routes[photoRoute]
+    server.routes[photoRoute] = () => refuse(422, 'bad_photo')
+    await signTractor(phone)
+    await phone.settle()
+    const [item] = await phone.outbox()
+    expect(server.inspections.size).toBe(1)
+
+    startReporter(phone)
+    await wait(3 * second)
+    expect(server.phones).toHaveLength(1)
+    expect(last()).toEqual({
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      name: expect.any(String),
+      app_version: expect.any(String),
+      platform: expect.any(String),
+      phone_time_at_sync: new Date().toISOString(),
+      unsent: [
+        {
+          id: item.id,
+          kind: 'inspection',
+          driver_id: phone.user,
+          unit_number: 'T-1',
+          signed_at: (item.record as InspectionRecord).signature.signed_at,
+          photo_ids: item.photos.map(({ id }) => id),
+          refusal: 'bad_photo',
+        },
+      ],
+    })
+
+    server.routes[photoRoute] = savePhoto
+    await phone.fleet.write((database) => clearRefusals(database, item.id))
+    await phone.settle()
+    await wait(3 * second)
+    expect(last().unsent).toEqual([])
+    expect(last().id).toBe(server.phones[0].id)
+  })
+
+  test('is repeated every hour, and not before', async () => {
+    const phone = await signedIn()
+    startReporter(phone)
+    await wait(3 * second)
+    await phone.fleet.sync()
+    await wait(50 * minute)
+    expect(server.phones).toHaveLength(1)
+    await wait(10 * minute)
+    expect(server.phones).toHaveLength(2)
+  })
+
+  test('is repeated when the app is opened', async () => {
+    const phone = await signedIn()
+    startReporter(phone)
+    await wait(3 * second)
+    phone.reporter.repeat()
+    await wait(3 * second)
+    expect(server.phones).toHaveLength(2)
+  })
+
+  test('is tried again a few minutes after it failed', async () => {
+    const route = 'PUT /api/v1/phones/{id}'
+    const phone = await signedIn()
+    const answer = server.routes[route]
+    const broken = jest.fn(() => refuse(503, 'unavailable'))
+    server.routes[route] = broken
+    startReporter(phone)
+    await wait(3 * second)
+    await wait(4 * minute)
+    expect(broken).toHaveBeenCalledTimes(1)
+    server.routes[route] = answer
+    await wait(minute)
+    expect(server.phones).toHaveLength(1)
+  })
+
+  test('names the work of a driver who signed out, while another one uses the phone', async () => {
+    const phone = await signedIn()
+    const dana = phone.user
+    await phone.goOffline()
+    await signTractor(phone)
+    await phone.session.signOut()
+    server.online = true
+    const signIn = server.routes['POST /api/v1/app-session']
+    server.routes['POST /api/v1/app-session'] = async (...request) => {
+      const session = await (await signIn(...request)).json()
+      return json(200, { ...session, user: { ...session.user, id: 'mia' } })
+    }
+    await phone.session.signIn('mia@example.com', 'correct horse')
+    await phone.settle()
+    startReporter(phone)
+    await wait(3 * second)
+    expect(phone.user).toBe('mia')
+    expect(last().unsent).toMatchObject([{ unit_number: 'T-1', driver_id: dana }])
+  })
+
+  test('also comes from an app that is too old to send', async () => {
+    const phone = await signedIn()
+    await phone.goOffline()
+    await signTractor(phone)
+    server.routes['GET /api/v1/meta'] = () => json(200, { ...meta, minimum_app_version: '99.0.0' })
+    server.online = true
+    await phone.session.check()
+    await phone.queue.send()
+    expect(phone.session.getState().updateRequired).toBe(true)
+    expect(server.inspections.size).toBe(0)
+    startReporter(phone)
+    await wait(3 * second)
+    expect(last().unsent).toMatchObject([{ unit_number: 'T-1', driver_id: phone.user }])
+    expect(last().unsent[0].refusal).toBeUndefined()
+  })
+
+  test('waits for a connection', async () => {
+    const phone = await signedIn()
+    await phone.goOffline()
+    startReporter(phone)
+    await wait(2 * 60 * minute)
+    expect(server.phones).toHaveLength(0)
+    await phone.goOnline()
+    await wait(3 * second)
+    expect(server.phones).toHaveLength(1)
   })
 })

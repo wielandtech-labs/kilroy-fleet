@@ -359,6 +359,7 @@ func TestEveryPhotoColumnIsChecked(t *testing.T) {
 	rows, _ := s.Pool.Query(t.Context(), `SELECT table_name || '.' || column_name FROM information_schema.columns
 		WHERE table_schema = 'public' AND column_name ~ 'photo' AND table_name !~ 'photo'
 			AND column_name <> 'no_photo_reason' -- says why there is none
+			AND table_name NOT IN ('phone_unsent', 'held_reports') -- photos that a phone could not send, which is no reason to keep one
 		ORDER BY 1`)
 	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	want := []string{"answers.defect_photo_ids", "defect_events.photo_ids", "zone_scans.photo_ids"}

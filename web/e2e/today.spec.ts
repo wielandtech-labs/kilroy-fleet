@@ -10,16 +10,16 @@ test('a manager opens the list behind each number, and it is as long as the numb
   await page.goto('/')
   await signIn(page, 'manager@example.com')
   const numbers = page.getByRole('main').getByRole('listitem').getByRole('link')
-  await expect(numbers).toHaveCount(6)
+  await expect(numbers).toHaveCount(7)
   await checkPage(page, 'today')
   await page.setViewportSize(sizes[1])
 
   const texts = await numbers.allTextContents()
   const counts = texts.map((text) => parseInt(text, 10))
-  // Do not operate, safety-critical defects, and inspections with a rejected zone. No inspection
+  // Do not operate, safety-critical defects, inspections with a rejected zone, and phones. No inspection
   // can be missed or late yet, because schedules start tomorrow.
   expect([counts[0], counts[1]]).toEqual([0, 0])
-  for (const count of [counts[2], counts[3], counts[5]]) expect(count).toBeGreaterThan(0)
+  for (const count of [counts[2], counts[3], counts[5], counts[6]]) expect(count).toBeGreaterThan(0)
 
   for (const [i, count] of counts.entries()) {
     await numbers.nth(i).click()
@@ -28,7 +28,7 @@ test('a manager opens the list behind each number, and it is as long as the numb
     await expect(count > 0 ? rows.first() : page.getByText('Nothing matches these filters.'), texts[i]).toBeVisible()
     await expect(rows, texts[i]).toHaveCount(count)
     await page.goBack()
-    await expect(numbers).toHaveCount(6)
+    await expect(numbers).toHaveCount(7)
   }
 
   await page.route('**/api/v1/today*', async (route) => {

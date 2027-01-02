@@ -26,6 +26,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/config"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/dashboard"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/devices"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/exports"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/inspections"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/jobs"
@@ -181,6 +182,7 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, logger *s
 		jobs.Every(24*time.Hour, notify.Cleaner{Pool: pool, Clock: clock.System{}, Logger: logger}, notify.CleanArgs{}),
 		jobs.Work(exports.Worker{Store: exports.Store{Pool: pool, Clock: clock.System{}}}),
 		jobs.Every(time.Hour, exports.Cleaner{Store: exports.Store{Pool: pool, Clock: clock.System{}}, Logger: logger}, exports.CleanArgs{}),
+		jobs.Every(24*time.Hour, devices.Cleaner{Store: devices.Store{Pool: pool, Clock: clock.System{}}, Logger: logger}, devices.CleanArgs{}),
 	)
 	if err != nil {
 		return err

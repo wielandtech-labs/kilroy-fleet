@@ -64,6 +64,10 @@ test('records without a simple form are put into words too', () => {
   })).toEqual(['Verdict of a scan: from Pending to Strong'])
   expect(lines('tag.assigned', { record_kind: 'tag', vehicle_id: 'v1', before: { status: 'unassigned' }, after: { status: 'active', vehicle_id: 'v1', zone_id: 'z1' } }))
     .toEqual(['Status: from Unassigned to Active', 'Zone: Front'])
+  expect(lines('phone.forgotten', {
+    record_kind: 'phone',
+    before: { name: 'Yard phone', held_reports: [{ id: 'r1', driver_id: 'p2', unit_number: 'T-104', signed_at: '2026-12-28T12:00:00Z' }] },
+  })).toEqual(['Name: Yard phone', expect.stringMatching(/^Work that it said it still holds: T-104, signed by Sam Ortiz on Dec 28, 2026/)])
   expect(lines('expected_inspection.excuse_undone', {
     record_kind: 'expected_inspection',
     before: { vehicle_id: 'v1', day: '2026-12-28', inspection_type: 'pre_trip', status: 'excused' },

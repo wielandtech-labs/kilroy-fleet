@@ -129,6 +129,13 @@ When you add a feature, add the ways to abuse it here. Report a security problem
 - **Not covered:** [G4](#g4-photos-that-show-something-else), because a photo proves little either. Nothing counts how often a driver gives a reason.
 - **Tests:** `TestReasonReplacesPhoto`, `TestCheckAgainstTemplate`
 
+### D16. Get rid of a signed report before it is sent
+
+- **Stops it:** Nothing. Someone can delete the app, or break the phone.
+- **Reveals it:** The phone said which signed reports it holds. It stays on the page "Phones" with them, and on Today after 24 hours. Only an admin can take it off, and the audit log keeps what it held.
+- **Not covered:** A phone that had no connection after the signature, or a modified app, says nothing. Then only the missed inspection shows, as in [D12](#d12-skip-an-inspection).
+- **Tests:** `TestPhonesSayWhatTheyHold`, `TestForgetPhone`, `TestOldDeviceReportsAreRemoved`
+
 ## Certifiers and managers who are dishonest
 
 ### C1. Certify a repair that was not made
@@ -242,10 +249,10 @@ When you add a feature, add the ways to abuse it here. Report a security problem
 
 ### O5. Overload the server with large files
 
-- **Stops it:** A request can have 1 MiB, and a photo 10 MiB. The server reads no more than that. It looks at a photo's size in pixels before it decodes the picture.
+- **Stops it:** A request can have 1 MiB, and a photo 10 MiB. The server reads no more than that. It looks at a photo's size in pixels before it decodes the picture. It takes 50 crash reports a day from one user, and cuts long ones.
 - **Reveals it:** The log and the metrics.
 - **Not covered:** [G13](#g13-floods-of-requests)
-- **Tests:** `TestEndlessBodies`, `TestLargeBodyIsRefused`, `TestUploadRefusals`, `TestCleanLimitsTheSides`
+- **Tests:** `TestEndlessBodies`, `TestLargeBodyIsRefused`, `TestUploadRefusals`, `TestCleanLimitsTheSides`, `TestCrashReportsAreLimited`
 
 ### O6. Upload something harmful as a photo or a CSV file
 
@@ -270,10 +277,10 @@ When you add a feature, add the ways to abuse it here. Report a security problem
 
 ### O9. Read secrets in the database, the logs or an answer
 
-- **Stops it:** Passwords and PINs are stored as Argon2id hashes, and tokens as hashes. Master keys are only in the settings, and nothing prints them.
+- **Stops it:** Passwords and PINs are stored as Argon2id hashes, and tokens as hashes. Master keys are only in the settings, and nothing prints them. An error can quote what someone typed or scanned, so the server takes what looks like a secret out of a crash report before it stores it. Only admins read crash reports.
 - **Reveals it:** Nothing.
-- **Not covered:** The secrets of webhooks and of the sign-in provider are in the database as they are, because the server needs them. See [G14](#g14-a-stolen-backup).
-- **Tests:** `TestSecretsStayOutOfDatabaseAuditAndLogs`, `TestPasswordHashes`, `TestKeysAreNeverShown`
+- **Not covered:** The secrets of webhooks and of the sign-in provider are in the database as they are, because the server needs them. See [G14](#g14-a-stolen-backup). A secret in an unusual form, or a person's name, can stay in a crash report.
+- **Tests:** `TestSecretsStayOutOfDatabaseAuditAndLogs`, `TestPasswordHashes`, `TestKeysAreNeverShown`, `TestCrashReportsHoldNoSecrets`
 
 ### O10. Listen to the connection, or pretend to be the server
 

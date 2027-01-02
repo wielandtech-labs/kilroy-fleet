@@ -166,6 +166,7 @@ export const AuditAction = {
   devicerevoked: 'device.revoked',
   phoneenrolled: 'phone.enrolled',
   phoneremoved: 'phone.removed',
+  phoneforgotten: 'phone.forgotten',
   sign_in_settingsupdated: 'sign_in_settings.updated',
   vehiclecreated: 'vehicle.created',
   vehicleupdated: 'vehicle.updated',
@@ -459,6 +460,36 @@ export interface CertificationStatement {
 
 export interface CertificationStatements {
   statements: CertificationStatement[];
+}
+
+export type CrashSource = typeof CrashSource[keyof typeof CrashSource];
+
+
+export const CrashSource = {
+  app: 'app',
+  dashboard: 'dashboard',
+} as const;
+
+export interface CrashReport {
+  /** Corrected by how far off the clock was. */
+  happened_at: string;
+  id: Id;
+  message: string;
+  /** Not set for the dashboard, or if the phone is not on the list of phones. */
+  phone_name?: string;
+  platform: string;
+  received_at: string;
+  screen?: string;
+  source: CrashSource;
+  stack: string;
+  /** Who was signed in when the report was sent. On a shared phone, this can be another driver than the one who saw the crash. */
+  user_id: Id;
+  version: string;
+}
+
+export interface CrashReportList {
+  items: CrashReport[];
+  next_cursor: NextCursor | null;
 }
 
 /**
@@ -783,6 +814,33 @@ export const FmcsaItem = {
  * The FMCSA items that this component covers. Left out if there are none.
  */
 export type FmcsaItems = FmcsaItem[];
+
+/**
+ * A signed inspection, or a signed review of a vehicle's last report.
+ */
+export type UnsentKind = typeof UnsentKind[keyof typeof UnsentKind];
+
+
+export const UnsentKind = {
+  inspection: 'inspection',
+  review: 'review',
+} as const;
+
+/**
+ * A signed inspection or review that the server does not have completely.
+ */
+export interface HeldReport {
+  driver_id: Id;
+  id: Id;
+  kind: UnsentKind;
+  /** Whether it was refused, or signed more than 24 hours ago. */
+  needs_attention: boolean;
+  /** See `UnsentReport`. */
+  refusal?: string;
+  /** Corrected by how far off the phone's clock was. */
+  signed_at: string;
+  unit_number: string;
+}
 
 export interface HoldReason {
   /**
@@ -1153,6 +1211,26 @@ export interface NewCertification {
   statement_version: number;
 }
 
+export interface NewCrashReport {
+  /** By the clock of the phone or computer. */
+  happened_at: string;
+  /** The error. The server keeps the first 1000 characters. */
+  message: string;
+  /** The phone, by the ID with which it says what it holds. */
+  phone_id?: Id;
+  /** The same clock when it sends this request. */
+  phone_time_at_sync: string;
+  /** The phone's system and its version, or the browser's name for itself. */
+  platform: string;
+  /** The path of the screen that was open, without its query. */
+  screen?: string;
+  source: CrashSource;
+  /** Where in the code it happened. The server keeps the first 20000 characters. */
+  stack: string;
+  /** Of the app, or of the server that the dashboard came from. */
+  version: string;
+}
+
 export interface NewDefect {
   /** A component from any published template of the vehicle's type. */
   component_id?: Id;
@@ -1402,10 +1480,59 @@ export interface PersonList {
   next_cursor: NextCursor | null;
 }
 
+export interface Phone {
+  app_version: string;
+  /** The earliest signed comes first. What has arrived since the phone reported is not in it. */
+  held: HeldReport[];
+  id: Id;
+  name: string;
+  platform: string;
+  /** When the phone last said what it holds. Nobody knows what it signed since. */
+  reported_at: string;
+  /** The user in whose session the phone last reported. */
+  reported_by: Id;
+}
+
 export interface PhoneEnrollment {
   phone: EnrolledPhone;
   /** Proves that a request comes from this phone. It cannot be shown again. */
   phone_secret: string;
+}
+
+export interface PhoneList {
+  items: Phone[];
+  next_cursor: NextCursor | null;
+}
+
+/**
+ * An inspection or a review that a driver signed, and that the phone still holds, or some of its photos.
+ */
+export interface UnsentReport {
+  /** Who signed it. */
+  driver_id: Id;
+  /** The ID of the inspection or the review. */
+  id: Id;
+  kind: UnsentKind;
+  /** The photos that the phone could not send. */
+  photo_ids: Id[];
+  /** The code of the error with which the server refused the record or one of its photos for good, or `photo_damaged`. Not set if the phone will try again by itself. */
+  refusal?: string;
+  /** By the phone's clock. */
+  signed_at: string;
+  /** The vehicle's unit number, as the phone knew it. */
+  unit_number: string;
+}
+
+export interface PhoneReport {
+  app_version: string;
+  /** The phone's own name. */
+  name: string;
+  /** The phone's clock when it sends this request. */
+  phone_time_at_sync: string;
+  /** The system and its version. */
+  platform: string;
+  /** At most 200, the earliest signed first. */
+  unsent: UnsentReport[];
 }
 
 export interface PinCredentials {
@@ -2166,6 +2293,8 @@ export interface Today {
   late_inspections: number;
   /** In the inspection log, with the result `missed`. */
   missed_inspections: number;
+  /** In the list of phones, with a report that needs attention. Phones belong to no site, so a site changes nothing here. */
+  phones_needing_attention: number;
   /** In the inspection log, with the verification level `rejected`. */
   rejected_inspections: number;
   /** In the list of defects, with the severity `safety` and the status `open`, `in_progress` or `waiting_parts`, whatever the day. */
@@ -2443,6 +2572,17 @@ export type ListAuditEntriesParams = {
   cursor?: CursorParameter;
 };
 
+export type ListCrashReportsParams = {
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
 export type CountDefectsParams = {
   /** Leave out defects with another severity. */
   severity?: DefectSeverity;
@@ -2647,6 +2787,17 @@ export type StartWorkAccountSignInParams = {
 };
 
 export type ListPeopleParams = {
+  /**
+   * The most items to return.
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: LimitParameter;
+  /** The `next_cursor` of the previous page. Leave it out for the first page. */
+  cursor?: CursorParameter;
+};
+
+export type ListPhonesParams = {
   /**
    * The most items to return.
    * @minimum 1
@@ -3239,6 +3390,114 @@ export const listCertificationStatements = async ( options?: RequestInit): Promi
 
   const data: listCertificationStatementsResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as listCertificationStatementsResponse
+}
+
+
+
+export type listCrashReportsResponse200 = {
+  data: CrashReportList
+  status: 200
+}
+
+export type listCrashReportsResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listCrashReportsResponseSuccess = (listCrashReportsResponse200) & {
+  headers: Headers;
+};
+export type listCrashReportsResponseError = (listCrashReportsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listCrashReportsResponse = (listCrashReportsResponseSuccess | listCrashReportsResponseError)
+
+export const getListCrashReportsUrl = (params?: ListCrashReportsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${getServerUrl()}/api/v1/crash-reports?${stringifiedParams}` : `${getServerUrl()}/api/v1/crash-reports`
+}
+
+/**
+ * Admins only. The last one to arrive comes first. Reports are deleted after 90 days.
+ * @summary List crashes of the driver app and the dashboard
+ */
+export const listCrashReports = async (params?: ListCrashReportsParams, options?: RequestInit): Promise<listCrashReportsResponse> => {
+
+  const res = await fetch(getListCrashReportsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listCrashReportsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listCrashReportsResponse
+}
+
+
+
+export type reportCrashResponse204 = {
+  data: void
+  status: 204
+}
+
+export type reportCrashResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type reportCrashResponseSuccess = (reportCrashResponse204) & {
+  headers: Headers;
+};
+export type reportCrashResponseError = (reportCrashResponseDefault) & {
+  headers: Headers;
+};
+
+export type reportCrashResponse = (reportCrashResponseSuccess | reportCrashResponseError)
+
+export const getReportCrashUrl = (crashReportId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/crash-reports/${crashReportId}`
+}
+
+/**
+ * The server removes what looks like a password, token, PIN, tag address or email address before it stores the report. Fails with `too_many_crash_reports` if the user sent 50 within 24 hours.
+ * @summary Report a crash
+ */
+export const reportCrash = async (crashReportId: Id,
+    newCrashReport: NewCrashReport, options?: RequestInit): Promise<reportCrashResponse> => {
+
+  const res = await fetch(getReportCrashUrl(crashReportId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', newCrashReport, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: reportCrashResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as reportCrashResponse
 }
 
 
@@ -5304,6 +5563,165 @@ export const listPeople = async (params?: ListPeopleParams, options?: RequestIni
 
   const data: listPeopleResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as listPeopleResponse
+}
+
+
+
+export type listPhonesResponse200 = {
+  data: PhoneList
+  status: 200
+}
+
+export type listPhonesResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listPhonesResponseSuccess = (listPhonesResponse200) & {
+  headers: Headers;
+};
+export type listPhonesResponseError = (listPhonesResponseDefault) & {
+  headers: Headers;
+};
+
+export type listPhonesResponse = (listPhonesResponseSuccess | listPhonesResponseError)
+
+export const getListPhonesUrl = (params?: ListPhonesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `${getServerUrl()}/api/v1/phones?${stringifiedParams}` : `${getServerUrl()}/api/v1/phones`
+}
+
+/**
+ * Managers and admins. The earliest come first. A phone without a connection, or whose app is closed, cannot say what it holds, so `reported_at` belongs to every answer.
+ * @summary List the phones with the driver app, and what they still hold
+ */
+export const listPhones = async (params?: ListPhonesParams, options?: RequestInit): Promise<listPhonesResponse> => {
+
+  const res = await fetch(getListPhonesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listPhonesResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listPhonesResponse
+}
+
+
+
+export type forgetPhoneResponse204 = {
+  data: void
+  status: 204
+}
+
+export type forgetPhoneResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type forgetPhoneResponseSuccess = (forgetPhoneResponse204) & {
+  headers: Headers;
+};
+export type forgetPhoneResponseError = (forgetPhoneResponseDefault) & {
+  headers: Headers;
+};
+
+export type forgetPhoneResponse = (forgetPhoneResponseSuccess | forgetPhoneResponseError)
+
+export const getForgetPhoneUrl = (phoneId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/phones/${phoneId}`
+}
+
+/**
+ * Admins only, for a phone that is lost or was reset. This deletes nothing on the phone, and if it reports again, it is back on the list. The audit log keeps what it held.
+ * @summary Take a phone off the list
+ */
+export const forgetPhone = async (phoneId: Id, options?: RequestInit): Promise<forgetPhoneResponse> => {
+
+  const res = await fetch(getForgetPhoneUrl(phoneId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: forgetPhoneResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as forgetPhoneResponse
+}
+
+
+
+export type reportPhoneResponse204 = {
+  data: void
+  status: 204
+}
+
+export type reportPhoneResponseDefault = {
+  data: ErrorResponse
+  status: Exclude<HTTPStatusCodes, 204>
+}
+
+export type reportPhoneResponseSuccess = (reportPhoneResponse204) & {
+  headers: Headers;
+};
+export type reportPhoneResponseError = (reportPhoneResponseDefault) & {
+  headers: Headers;
+};
+
+export type reportPhoneResponse = (reportPhoneResponseSuccess | reportPhoneResponseError)
+
+export const getReportPhoneUrl = (phoneId: Id,) => {
+
+
+
+
+  return `${getServerUrl()}/api/v1/phones/${phoneId}`
+}
+
+/**
+ * The driver app sends this each time it opens, and when something changes. It replaces what the phone said before. The work of every driver who used the phone is in it, and the server leaves out that of people who are not in the organization.
+ * @summary Say what a phone still holds
+ */
+export const reportPhone = async (phoneId: Id,
+    phoneReport: PhoneReport, options?: RequestInit): Promise<reportPhoneResponse> => {
+
+  const res = await fetch(getReportPhoneUrl(phoneId),
+  {
+    ...options,
+    ...jsonRequestOptions('PUT', phoneReport, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: reportPhoneResponse['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as reportPhoneResponse
 }
 
 

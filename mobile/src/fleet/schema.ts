@@ -193,4 +193,12 @@ export const migrations = [
   -- Why the driver took no photo of a defect. It only counts for a defect without one.
   ALTER TABLE answers ADD COLUMN no_photo_reason TEXT;
   `,
+  `
+  -- The ID with which this phone tells the server what it holds. It is gone together with the work
+  -- here, so that a phone that lost its data counts as another one.
+  CREATE TABLE this_phone (
+    id TEXT NOT NULL,
+    one INTEGER PRIMARY KEY DEFAULT 1 CHECK (one = 1)
+  );
+  `,
 ]

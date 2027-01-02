@@ -11,6 +11,7 @@ Today:
     - safety_defects
     - unverified_inspections
     - rejected_inspections
+    - phones_needing_attention
   properties:
     as_of:
       type: string
@@ -46,3 +47,8 @@ Today:
     rejected_inspections:
       type: integer
       description: In the inspection log, with the verification level `rejected`.
+    phones_needing_attention:
+      type: integer
+      description: >-
+        In the list of phones, with a report that needs attention. Phones belong to no site, so a site
+        changes nothing here.

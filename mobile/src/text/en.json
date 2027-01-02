@@ -3,6 +3,12 @@
   "loading": "Loading…",
   "something_wrong": "Something went wrong. Try again.",
   "cancel": "Cancel",
+  "crash": {
+    "title": "This page stopped working",
+    "text": "What you signed is still on this phone. If this page comes back, close the app and open it again.",
+    "reported": "Your fleet's admins get a report of the problem once this phone has a connection.",
+    "again": "Try again"
+  },
   "connect": {
     "title": "Connect to your fleet",
     "intro": "Scan the QR code from your fleet's dashboard, or type the address of its server.",

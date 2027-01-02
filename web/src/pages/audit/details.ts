@@ -51,6 +51,7 @@ const countsText = (counts: Values) => countKinds
   .map((kind) => t(`audit.count.${kind}`, { number: Number(counts[kind]).toLocaleString('en') })).join(', ')
 
 interface Scheduled { inspection_type: string; deadline: string; grace_minutes: number }
+interface Held { unit_number: string; driver_id: string; signed_at: string }
 interface Alerts { site_id: string; alerts: string[] }
 
 function statusText(value: unknown, entry: AuditEntry): string {
@@ -124,6 +125,8 @@ const formats: Record<string, (value: unknown, lookups: Lookups, entry: AuditEnt
   zone_id: (value, { zones }) => named(zones.flatMap((vehicle) => vehicle.zones).find((zone) => zone.zone_id === value)?.name),
   new_tag_id: () => t('users.yes'),
   replaced_by_tag_id: () => t('users.yes'),
+  held_reports: (value, { people }) => (value as Held[]).map(({ unit_number: unit, driver_id: driver, signed_at: time }) =>
+    t('audit.held_report', { unit, driver: named(nameIn(people, driver)), time: dateTime(time) })).join('; '),
   reason: String,
 }
 

@@ -44,7 +44,7 @@ const temporary = [401, 408, 425, 429]
  * Whether an error is the server's final answer. Without a code, something in between answered, such
  * as the sign-in page of a public network.
  */
-function refusalOf(error: unknown): Refusal | null {
+export function refusalOf(error: unknown): Refusal | null {
   if (!(error instanceof ApiError) || error.status < 400 || error.status >= 500 || temporary.includes(error.status)) return null
   // The photo was damaged on its way.
   if (error.code === 'hash_mismatch') return null

@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+collection:
+  get:
+    operationId: listCrashReports
+    summary: List crashes of the driver app and the dashboard
+    description: >-
+      Admins only. The last one to arrive comes first. Reports are deleted after 90 days.
+    security:
+      - session: []
+      - bearer: []
+    parameters:
+      - $ref: ../openapi.yaml#/components/parameters/Limit
+      - $ref: ../openapi.yaml#/components/parameters/Cursor
+    responses:
+      "200":
+        description: One page of reports.
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/crash_reports.yaml#/CrashReportList
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error
+
+item:
+  parameters:
+    - name: crash_report_id
+      in: path
+      required: true
+      description: The app or the dashboard makes it up, so that sending a report again adds nothing.
+      schema:
+        $ref: ../schemas/common.yaml#/Id
+  put:
+    operationId: reportCrash
+    summary: Report a crash
+    description: >-
+      The server removes what looks like a password, token, PIN, tag address or email address before
+      it stores the report. Fails with `too_many_crash_reports` if the user sent 50 within 24 hours.
+    security:
+      - session: []
+      - bearer: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../schemas/crash_reports.yaml#/NewCrashReport
+    responses:
+      "204":
+        description: The server has the report.
+      default:
+        $ref: ../openapi.yaml#/components/responses/Error

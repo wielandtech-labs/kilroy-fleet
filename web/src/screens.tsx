@@ -13,6 +13,8 @@ import VehicleTypes from './pages/fleet/VehicleTypes.tsx'
 import Home from './pages/Home.tsx'
 import InspectionPage from './pages/inspections/InspectionPage.tsx'
 import Inspections from './pages/inspections/Inspections.tsx'
+import CrashReports from './pages/phones/CrashReports.tsx'
+import Phones from './pages/phones/Phones.tsx'
 import Retention from './pages/retention/Retention.tsx'
 import SignInSettings from './pages/sign-in/SignInSettings.tsx'
 import SpareTags from './pages/tags/SpareTags.tsx'
@@ -66,7 +68,9 @@ export const screens: Screen[] = [
   { path: '/retention', roles: [], menu: t('nav.retention'), element: <Retention /> },
   { path: '/audit-log', roles: [], menu: t('nav.audit_log'), element: <AuditLog /> },
   { path: '/enroll', roles: ['manager'], menu: t('nav.enroll'), element: <Enroll /> },
+  { path: '/phones', roles: ['manager'], menu: t('nav.phones'), element: <Phones /> },
   { path: '/alerts', roles: ['manager', 'mechanic'], menu: t('nav.alerts'), element: <Alerts /> },
   { path: '/webhooks', roles: [], menu: t('nav.webhooks'), element: <Webhooks /> },
   { path: '/webhooks/:webhookId', roles: [], element: <WebhookPage /> },
+  { path: '/crash-reports', roles: [], menu: t('nav.crash_reports'), element: <CrashReports /> },
 ]

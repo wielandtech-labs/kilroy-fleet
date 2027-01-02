@@ -16,6 +16,7 @@ import (
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/api"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/clock"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/db"
+	"github.com/wielandtech-labs/kilroy-fleet/server/internal/devices"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/fleet"
 	"github.com/wielandtech-labs/kilroy-fleet/server/internal/inspections"
 )
@@ -36,6 +37,7 @@ type Numbers struct {
 
 	Missed, Late, Unverified, Rejected int   // inspections
 	DoNotOperate, SafetyDefects        int64 // whatever the day
+	Phones                             int64 // with a report that needs attention, whatever the day and site
 }
 
 // Count reads the numbers of an org, or of one of its sites. It returns
@@ -85,6 +87,9 @@ func (s Store) Count(ctx context.Context, orgID uuid.UUID, siteID *uuid.UUID) (N
 	if n.DoNotOperate, err = q.CountDoNotOperate(ctx, db.CountDoNotOperateParams{OrgID: orgID, SiteID: siteID}); err != nil {
 		return Numbers{}, err
 	}
-	n.SafetyDefects, err = q.CountPendingSafetyDefects(ctx, db.CountPendingSafetyDefectsParams{OrgID: orgID, SiteID: siteID})
+	if n.SafetyDefects, err = q.CountPendingSafetyDefects(ctx, db.CountPendingSafetyDefectsParams{OrgID: orgID, SiteID: siteID}); err != nil {
+		return Numbers{}, err
+	}
+	n.Phones, err = devices.CountNeedingAttention(ctx, q, orgID, n.AsOf)
 	return n, err
 }

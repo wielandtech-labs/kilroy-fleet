@@ -125,7 +125,7 @@ Four roles share one set of records. A person can hold more than one role.
 
 ### Dashboard (fleet manager)
 
-- **DSH-1** Today view: due, done, late and missed inspections, unverified zones, open safety defects, and vehicles out of service.
+- **DSH-1** Today view: due, done, late and missed inspections, unverified zones, open safety defects, vehicles out of service, and phones whose signed work is stuck.
 - **DSH-2** Inspection list with filters for site, vehicle, driver, date, type, result and verification level.
 - **DSH-3** Inspection detail: answers, photos, scan verdicts with reasons, signatures and amendments.
 - **DSH-4** Defect list by status, age, severity and vehicle, for both pending and fixed defects.

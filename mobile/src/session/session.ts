@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import Constants from 'expo-constants'
+import { Platform } from 'react-native'
 import {
   enrollPhone,
   getSession,
@@ -22,6 +23,8 @@ import { forgetEarlierInstallation, load, store, type DriverName } from './stora
 import { newVerifier, WorkAccountError } from './workAccount'
 
 export const appVersion = Constants.expoConfig?.version ?? '0.0.0'
+/** The phone's system and its version, such as `android 36`. */
+export const platform = `${Platform.OS} ${Platform.Version}`
 
 export interface Server {
   url: string

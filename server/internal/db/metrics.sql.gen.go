@@ -10,6 +10,23 @@ import (
 	"time"
 )
 
+const countCrashReports = `-- name: CountCrashReports :one
+SELECT count(*) FILTER (WHERE source = 'app') AS app, count(*) FILTER (WHERE source = 'dashboard') AS dashboard
+FROM crash_reports WHERE received_at > $1
+`
+
+type CountCrashReportsRow struct {
+	App       int64
+	Dashboard int64
+}
+
+func (q *Queries) CountCrashReports(ctx context.Context, after time.Time) (CountCrashReportsRow, error) {
+	row := q.db.QueryRow(ctx, countCrashReports, after)
+	var i CountCrashReportsRow
+	err := row.Scan(&i.App, &i.Dashboard)
+	return i, err
+}
+
 const countOverdueExpectations = `-- name: CountOverdueExpectations :one
 SELECT count(*) FROM expected_inspections WHERE status = 'due' AND grace_ends_at <= $1
 `
@@ -63,4 +80,24 @@ func (q *Queries) CountWaitingJobs(ctx context.Context) ([]CountWaitingJobsRow, 
 		return nil, err
 	}
 	return items, nil
+}
+
+const measureHeldReports = `-- name: MeasureHeldReports :one
+SELECT count(*) FILTER (WHERE refusal IS NULL) AS waiting, count(*) FILTER (WHERE refusal IS NOT NULL) AS refused,
+  coalesce(min(signed_at), $1)::timestamptz AS oldest
+FROM held_reports
+`
+
+type MeasureHeldReportsRow struct {
+	Waiting int64
+	Refused int64
+	Oldest  time.Time
+}
+
+// What phones said they hold and the server does not have. The oldest is now if there is none.
+func (q *Queries) MeasureHeldReports(ctx context.Context, now time.Time) (MeasureHeldReportsRow, error) {
+	row := q.db.QueryRow(ctx, measureHeldReports, now)
+	var i MeasureHeldReportsRow
+	err := row.Scan(&i.Waiting, &i.Refused, &i.Oldest)
+	return i, err
 }

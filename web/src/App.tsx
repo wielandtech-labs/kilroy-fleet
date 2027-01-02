@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { QueryClientProvider } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { NotificationsProvider } from './components/Notifications.tsx'
+import { watchForCrashes } from './crashes.ts'
 import Crash from './pages/Crash.tsx'
 import { NoAccess, NotFound } from './pages/NotFound.tsx'
 import ResetPassword from './pages/ResetPassword.tsx'
@@ -42,6 +43,7 @@ function routes(screens: Screen[]): RouteObject[] {
 export default function App({ screens = allScreens }: { screens?: Screen[] }) {
   const [client] = useState(newQueryClient)
   const [router] = useState(() => createBrowserRouter(routes(screens)))
+  useEffect(() => watchForCrashes(client), [client])
   return (
     <QueryClientProvider client={client}>
       <NotificationsProvider>

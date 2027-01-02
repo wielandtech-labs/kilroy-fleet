@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { InspectionRecord, InspectionType, ReportReviewRecord } from '../../api/client.gen'
+import type { InspectionRecord, InspectionType, ReportReviewRecord, UnsentReport } from '../../api/client.gen'
 import type { FleetDatabase } from '../fleet/database'
 import type { SavedPhoto } from '../photos/photos'
+import { newId } from '../walkaround/ids'
 
 /** Why something will not be accepted, however often it is sent. */
 export interface Refusal {
@@ -79,6 +80,33 @@ export async function countUnsent(database: FleetDatabase, user: string | null):
   const states = (await loadOutbox(database, user)).map(itemState)
   const count = (wanted: ItemState) => states.filter((state) => state === wanted).length
   return { waiting: count('waiting'), attention: count('attention') }
+}
+
+/** More would not tell a manager more. */
+const maxHeld = 200
+
+/** What the server does not have completely, of everyone who used this phone. The earliest signed comes first. */
+export async function loadHeld({ db }: FleetDatabase): Promise<UnsentReport[]> {
+  const rows = await db.getAllAsync<Omit<UnsentReport, 'photo_ids' | 'refusal'> & { photo_ids: string; refusal: string | null }>(
+    `SELECT id, kind, user_id AS driver_id, unit_number, signed_at,
+      (SELECT json_group_array(photo.id) FROM submission_photos AS photo WHERE photo.submission_id = submissions.id AND photo.sent_at IS NULL) AS photo_ids,
+      coalesce(refusal, (SELECT photo.refusal FROM submission_photos AS photo WHERE photo.submission_id = submissions.id AND photo.refusal IS NOT NULL)) AS refusal
+    FROM submissions
+    WHERE sent_at IS NULL OR EXISTS (SELECT 1 FROM submission_photos AS photo WHERE photo.submission_id = submissions.id AND photo.sent_at IS NULL)
+    ORDER BY signed_at, id LIMIT ?`,
+    maxHeld,
+  )
+  return rows.map(({ photo_ids, refusal, ...row }) => ({
+    ...row,
+    photo_ids: JSON.parse(photo_ids) as string[],
+    ...(refusal !== null && { refusal: (JSON.parse(refusal) as Refusal).code }),
+  }))
+}
+
+/** The ID of this phone on this server. */
+export async function phoneId({ db }: FleetDatabase): Promise<string> {
+  await db.runAsync('INSERT OR IGNORE INTO this_phone (id) VALUES (?)', newId())
+  return (await db.getFirstAsync<{ id: string }>('SELECT id FROM this_phone'))!.id
 }
 
 export async function savePhotoResult({ db }: FleetDatabase, id: string, refusal: Refusal | null): Promise<void> {

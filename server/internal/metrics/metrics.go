@@ -110,6 +110,9 @@ var (
 	jobsNow    = prometheus.NewDesc("kilroy_jobs", "Background jobs that are not finished, and those that failed for good (discarded).", []string{"queue", "state"}, nil)
 	oldestJob  = prometheus.NewDesc("kilroy_jobs_oldest_available_seconds", "How long the oldest job that is ready to start has waited.", []string{"queue"}, nil)
 	overdue    = prometheus.NewDesc("kilroy_expected_inspections_overdue", "Expected inspections that should be marked as missed by now. The job runs every minute, so this is near zero while it works.", nil, nil)
+	held       = prometheus.NewDesc("kilroy_phone_reports_held", "Signed inspections and reviews that phones said they hold and the server does not have: waiting, or refused for good.", []string{"state"}, nil)
+	oldestHeld = prometheus.NewDesc("kilroy_phone_reports_held_oldest_seconds", "How long ago the oldest of them was signed, or 0 if there is none.", nil, nil)
+	crashes    = prometheus.NewDesc("kilroy_crash_reports_last_day", "Crash reports that arrived within the last 24 hours.", []string{"source"}, nil)
 )
 
 // database reads numbers that every server shares.
@@ -120,7 +123,7 @@ type database struct {
 }
 
 func (database) Describe(ch chan<- *prometheus.Desc) {
-	for _, desc := range []*prometheus.Desc{databaseUp, jobsNow, oldestJob, overdue} {
+	for _, desc := range []*prometheus.Desc{databaseUp, jobsNow, oldestJob, overdue, held, oldestHeld, crashes} {
 		ch <- desc
 	}
 }
@@ -137,6 +140,14 @@ func (d database) Collect(ch chan<- prometheus.Metric) {
 	if err == nil {
 		late, err = q.CountOverdueExpectations(ctx, now)
 	}
+	var phones db.MeasureHeldReportsRow
+	if err == nil {
+		phones, err = q.MeasureHeldReports(ctx, now)
+	}
+	var crashed db.CountCrashReportsRow
+	if err == nil {
+		crashed, err = q.CountCrashReports(ctx, now.Add(-24*time.Hour))
+	}
 	if err != nil {
 		d.logger.WarnContext(ctx, "metrics cannot be read from the database", "error", err)
 		gauge(databaseUp, 0)
@@ -144,6 +155,11 @@ func (d database) Collect(ch chan<- prometheus.Metric) {
 	}
 	gauge(databaseUp, 1)
 	gauge(overdue, float64(late))
+	gauge(held, float64(phones.Waiting), "waiting")
+	gauge(held, float64(phones.Refused), "refused")
+	gauge(oldestHeld, max(0, now.Sub(phones.Oldest).Seconds()))
+	gauge(crashes, float64(crashed.App), "app")
+	gauge(crashes, float64(crashed.Dashboard), "dashboard")
 	for _, row := range jobs {
 		gauge(jobsNow, float64(row.Jobs), row.Queue, row.State)
 		if row.State == "available" {
